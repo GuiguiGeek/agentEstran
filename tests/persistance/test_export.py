@@ -16,7 +16,7 @@ from estran.persistance.export import (
     lignes_modifiees,
 )
 from estran.persistance.schema.agent import Carte, Projet
-from estran.persistance.schema.socle import maintenant
+from estran.persistance.schema.socle import VERSION_SCHEMA_AGENT, maintenant
 
 
 def _projet_et_carte(session: Session) -> Carte:
@@ -33,7 +33,7 @@ def test_ligne_contient_les_colonnes_obligatoires(session_agent: Session) -> Non
     carte = _projet_et_carte(session_agent)
     donnees = ligne(carte)
     assert {"id", "cree_le", "modifie_le", "version_schema"} <= set(donnees)
-    assert donnees["version_schema"] == 1
+    assert donnees["version_schema"] == VERSION_SCHEMA_AGENT
     assert donnees["cree_le"].endswith("Z")
 
 

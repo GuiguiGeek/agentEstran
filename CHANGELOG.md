@@ -7,6 +7,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Kanban (étape 1.2, ADR 0006) : machine d'états des cartes en fonctions pures (sept états,
+  transitions par acteur, terminaison seulement par verdict, escalade puis blocage), graphe de
+  dépendances acyclique, prise de carte par priorité avec verrou à bail et reprise après
+  panne, mises à jour conditionnelles, implémentation SQLite `kanban.sqlite` du contrat
+  `Kanban` 0.2.0, ordonnanceur, migration `0002` de `agent.db` (EF-KAN, ET-BUS-07).
 - Événements (étape 1.4, ADR 0005) : spans au format OpenTelemetry nommés
   `<module>.<opération>`, imbriqués boucle, tour, appel ; attributs de contexte (agent,
   projet, carte, boucle, tour) et GenAI ; instrumentation automatique d'une implémentation

@@ -11,3 +11,4 @@ celle qui la remplace.
 | [0003](0003-registre-de-modeles-et-litellm.md) | Registre de modèles, réessais et LiteLLM | proposée |
 | [0004](0004-systeme-de-themes.md) | Système de thèmes accessibles | proposée |
 | [0005](0005-evenements-et-telemetrie.md) | Événements, spans et telemetrie.db | proposée |
+| [0006](0006-kanban.md) | Kanban : machine d'états, dépendances et verrous à bail | proposée |
