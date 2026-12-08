@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=./schemas/estran.schema.json
+# Configuration d'installation d'Estran (non rechargée à chaud : redémarrer après modification).
+# Toute valeur peut être surchargée par une variable d'environnement ESTRAN_<CHEMIN>,
+# niveaux séparés par deux soulignés, par exemple ESTRAN_API__PORT=8800.
+# Aucun secret ici : on ne référence que leur NOM, la valeur vit dans le coffre du système.
+
+version_format: 1
+
+# Dossier racine de toutes les données. Vide = dossier par défaut du système :
+#   Windows : %LOCALAPPDATA%\Estran   macOS : ~/Library/Application Support/Estran
+#   Linux et Raspberry Pi : ~/.local/share/estran
+dossier_donnees: null
+
+# auto, pc, serveur ou raspberrypi (règle le nombre d'agents et de cœurs d'indexation).
+profil_materiel: auto
+
+langue: fr
+
+api:
+  hote: 127.0.0.1   # interface de bouclage uniquement par défaut (ET-SEC-06)
+  port: 8765        # remplacé automatiquement s'il est occupé (ET-PLT-04)
+
+canaux:
+  telegram:
+    actif: false
+    secret_jeton: telegram_jeton
+    utilisateurs_autorises: []
+  email:
+    actif: false
+    secret_mot_de_passe: email_mot_de_passe
+    adresses_autorisees: []
+
+sauvegardes:
+  automatiques: true
+  intervalle_minutes: 60
+
+depot_etat:
+  chemin: etat-estran
+  distant: null              # ex. https://github.com/<compte>/etat-estran (dépôt privé exigé)
+  secret_jeton: github_jeton_etat
+  chiffrement: true

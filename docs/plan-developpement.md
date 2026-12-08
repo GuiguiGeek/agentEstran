@@ -1,0 +1,96 @@
+# Plan de développement par lots
+
+Ce plan découpe les sept lots des spécifications fonctionnelles (section 13.1) en étapes
+livrables, chacune réalisée dans une branche et une pull request. Chaque lot est utilisable
+seul ; l'accessibilité et le multiplateforme s'appliquent dès le lot 1.
+
+Principes communs à toutes les étapes :
+
+- une étape = une pull request revue, avec la CI Linux verte ; la matrice multiplateforme
+  est lancée à la main avant la fin de chaque lot ;
+- chaque exigence `DOIT` traitée a au moins un test qui cite son identifiant ;
+- un contrat modifié change de version, et sa suite de conformité est mise à jour ;
+- toute nouvelle dépendance est ajoutée par `uv add`, donc verrouillée.
+
+## Lot 0 : squelette (cette pull request)
+
+- [x] Paquet `estran` (uv, Python 3.12), disposition `src/`.
+- [x] 23 contrats de modules versionnés et erreurs typées (ET-CTR-01, ET-CTR-03).
+- [x] Configuration `estran.yaml` validée, surcharge `ESTRAN_*`, `.env` non versionné, schéma
+      JSON publié (ET-CFG-01, ET-CFG-04).
+- [x] Chargeur de plugins par points d'entrée avec contrôle de version (ET-PLG-01, ET-PLG-02).
+- [x] Plateforme par défaut : détection du système et dossier de données (ET-DON-01).
+- [x] Test d'architecture du sens des dépendances (ET-ARC-01).
+- [x] CI gratuite : lint, format, typage strict et tests sur Linux x64 à chaque push ; matrice
+      Linux arm64, Windows, macOS ARM et Intel lancée à la main (ET-QUA-01, ET-QUA-02).
+
+## Lot 1 : socle
+
+Objectif : un agent qui traite des cartes en boucle, survit à un crash sans action en double,
+et se sauvegarde dans Git. Couvre ROUT-04, ROUT-08, KAN, MOD-01 à 08, PLT, QUA-01, MON-01 à 03,
+VER, SAV, ACC.
+
+| Étape | Contenu | Exigences |
+| --- | --- | --- |
+| 1.1 Persistance | SQLite WAL, SQLAlchemy 2, migrations Alembic, ULID, `agent.db` et `commun.db`, stockage adressé par contenu | ET-DON-01 à 04 |
+| 1.2 Kanban | Machine d'états des cartes, dépendances acycliques, verrou par mise à jour conditionnelle | KAN, ET-BUS-07 |
+| 1.3 Registre de modèles | Schémas de `modeles.yaml` et `roles.yaml`, adaptateur LiteLLM, commande « tester ce modèle », réessais et repli | MOD-03, MOD-04, ROUT-04, ET-BCL-02, ET-CFG-05 |
+| 1.4 Événements | Décorateur de span commun, file bornée, `telemetrie.db` | MON-01 à 03, ET-CTR-04, ET-OBS-01 à 03 |
+| 1.5 Boucle et reprise | Boucle complète avec points de reprise, journal d'actions idempotent, détecteur de non-progrès | QUA-01, ET-BCL-01, 03, 04 |
+| 1.6 Superviseur | Processus agents, battement, redémarrage avec délai croissant, arrêt propre, rechargement transactionnel de la config | ET-ARC-02, 03, ET-CFG-02 |
+| 1.7 Dépôt d'état et sauvegardes | Export déterministe, dulwich, scanner de secrets, points de sauvegarde et restauration, verrou d'instance | VER, SAV, ET-VER-01 à 04, ET-SAV-01 à 05 |
+| 1.8 Interface minimale | API FastAPI locale, SPA React Aria : kanban, état des agents, journal ; tests axe-core | ACC, ET-UI-01, ET-ACC-01, 02 |
+| 1.9 Démarrage automatique | systemd utilisateur, LaunchAgent, tâche planifiée Windows | PLT-03 |
+| 1.10 Recette du lot | Test de reprise par injection de pannes, prototype de mesures de performance (section 13.3) | QUA-01 |
+
+## Lot 2 : contexte et mémoire
+
+Compaction (micro puis par modèle, archive et outil de rappel), curateur de fin de boucle,
+bible de projet, mémoire à quatre étages avec file de validation des conflits, compétences.
+Couvre CMP, CUR, MEM, BIB, CMPT.
+
+Étapes : 2.1 comptage de tokens et micro-compaction ; 2.2 compaction par modèle et archive ;
+2.3 bible ; 2.4 mémoire et recherche ; 2.5 curateur ; 2.6 compétences ; 2.7 mesure de perte
+après compaction dans `evals/`.
+
+## Lot 3 : RAG
+
+Connecteurs dossier et dépôt Git, puis sites web ; découpage par structure ; embedding ONNX CPU
+(multilingual-e5-small int8) ; index vectoriel sqlite-vec, plein texte FTS5 trigram et
+RapidFuzz, hashtags ; fusion RRF pondérée. Couvre RAG sauf e-mails.
+
+Étapes : 3.1 extraction et découpage ; 3.2 embedding et index vectoriel ; 3.3 index plein texte
+flou ; 3.4 étiquetage ; 3.5 fusion et mise en forme balisée ; 3.6 connecteur web ;
+3.7 rappel@10 et performances sur Raspberry Pi 5.
+
+## Lot 4 : contrôle
+
+Routeur par règles puis modèle de classement, escalade ; budgets ; politique d'approbation et
+contrôleur indépendant ; Telegram et e-mail ; planification ; mode proactif en lecture seule ;
+outils de base, MCP et bac à sable par plateforme. Couvre ROUT, BUD, HUM, PLA, PRO, OUT.
+
+## Lot 5 : interface et monitoring
+
+Vues graphiques (ECharts accessibles, carte des composants, chronologie), alertes, application
+Tauri, installateurs natifs signés, assistant de premier lancement, système de thèmes et
+réglages d'adaptation, migration entre machines. Couvre VIS, TDB, ALR, INS, GUI, THM, MIG.
+
+## Lot 6 : multi-agents
+
+Profils d'agents, annuaire, broker de messages (forum et canaux directs), kanban partagé,
+délégation et sous-agents. Couvre AGT, FOR, DIR, COO.
+
+## Lot 7 : consolidation
+
+Connecteur e-mail (IMAP en lecture seule) pour le RAG, jeu de tâches de référence complet,
+audit RGAA complet, endurance 72 h et tests de charge sur Raspberry Pi. Couvre RAG-02, QUA-06,
+ACC-10, QUA-02.
+
+## Points à trancher avant le lot 1
+
+- Licence du projet.
+- Protection de la branche `main` et revue obligatoire (ET-QUA-02) : à activer dans les
+  réglages GitHub.
+- Développement sans aucun surcoût (décidé le 8 décembre 2026) : la CI automatique se limite
+  à Linux x64 et ne doit pas dépasser le quota gratuit. Si le dépôt devient public, toutes les
+  plateformes deviennent gratuites et peuvent repasser en automatique.
