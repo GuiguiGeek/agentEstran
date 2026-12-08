@@ -1,10 +1,11 @@
 """RAG à trois niveaux : vectoriel, hashtags et plein texte flou (lot 3, EF-RAG).
 
 Ce paquet fournit les briques ; le pipeline qui les enchaîne (indexation et recherche)
-arrive avec l'index vectoriel. Briques disponibles :
+arrive dans une étape suivante. Briques disponibles :
 
 - découpage par structure et extraction (``decoupage``, ``extraction``) ;
 - connecteurs dossier et dépôt Git (``connecteurs``) ;
+- embedding ONNX sur CPU et index vectoriel sqlite-vec (``embedding``, ``vectoriel``) ;
 - index plein texte flou FTS5 + RapidFuzz (``texte``) ;
 - étiquetage, normalisation et index des hashtags (``etiquetage``) ;
 - analyse de la requête (``requete``) ;
@@ -16,6 +17,13 @@ Tous les index d'un agent partagent un fichier ``rag.db`` (:class:`BaseRag`), re
 
 from estran.modules.rag.connecteurs import ConnecteurDepotGit, ConnecteurDossier
 from estran.modules.rag.decoupage import DecoupeurStructure, type_document_pour
+from estran.modules.rag.embedding import (
+    CATALOGUE,
+    E5_SMALL_INT8,
+    EmbedderONNX,
+    EmbedderReseau,
+    telecharger_modele,
+)
 from estran.modules.rag.etiquetage import (
     EtiqueteurModele,
     EtiqueteurRegles,
@@ -26,20 +34,27 @@ from estran.modules.rag.fusion import FusionRRF, mettre_en_forme
 from estran.modules.rag.requete import AnalyseRequete, analyser_requete
 from estran.modules.rag.stockage import BaseRag
 from estran.modules.rag.texte import IndexTexteSQLite
+from estran.modules.rag.vectoriel import IndexVectorielSQLite
 
 __all__ = [
+    "CATALOGUE",
+    "E5_SMALL_INT8",
     "AnalyseRequete",
     "BaseRag",
     "ConnecteurDepotGit",
     "ConnecteurDossier",
     "DecoupeurStructure",
+    "EmbedderONNX",
+    "EmbedderReseau",
     "EtiqueteurModele",
     "EtiqueteurRegles",
     "FusionRRF",
     "IndexHashtags",
     "IndexTexteSQLite",
+    "IndexVectorielSQLite",
     "analyser_requete",
     "mettre_en_forme",
     "normaliser_hashtag",
+    "telecharger_modele",
     "type_document_pour",
 ]

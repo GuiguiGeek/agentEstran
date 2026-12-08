@@ -63,7 +63,8 @@ RapidFuzz, hashtags ; fusion RRF pondérée. Couvre RAG sauf e-mails.
 
 - [x] 3.1 Extraction et découpage par structure, connecteurs dossier et dépôt Git
       (EF-RAG-01, 04 ; [ADR 0007](adr/0007-rag-briques.md)).
-- [ ] 3.2 Embedding ONNX CPU et index vectoriel sqlite-vec (EF-RAG-05, ET-RAG-01, 02).
+- [x] 3.2 Embedding ONNX CPU et index vectoriel sqlite-vec, commande `estran rag modele`
+      (EF-RAG-05, ET-RAG-01, 02 ; [ADR 0009](adr/0009-rag-embedding-et-vectoriel.md)).
 - [x] 3.3 Index plein texte flou : FTS5 trigram et RapidFuzz (EF-RAG-07).
 - [x] 3.4 Étiquetage par modèle avec secours à règles, normalisation et index des hashtags
       (EF-RAG-06) ; voisins sémantiques des hashtags avec le pipeline.

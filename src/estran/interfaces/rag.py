@@ -22,11 +22,17 @@ class Decoupeur(Protocol):
 
 
 @runtime_checkable
-@contrat("Embedder", "0.1.0")
+@contrat("Embedder", "0.2.0")
 class Embedder(Protocol):
-    """Vectoriser des textes, sur CPU par défaut (EF-RAG-05)."""
+    """Vectoriser des textes, sur CPU par défaut (EF-RAG-05).
 
-    async def vectoriser(self, textes: Sequence[str]) -> list[list[float]]: ...
+    0.2.0 : ``requete`` distingue une requête d'un document, car certains modèles (e5)
+    attendent un préfixe différent pour chacun.
+    """
+
+    async def vectoriser(
+        self, textes: Sequence[str], requete: bool = False
+    ) -> list[list[float]]: ...
 
     @property
     def dimension(self) -> int: ...

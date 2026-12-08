@@ -15,6 +15,7 @@ Commandes du squelette :
   estran donnees initialiser [--racine DOSSIER] [--agent NOM]...
   estran donnees etat [--racine DOSSIER]
   estran modeles verifier | lister | tester <nom> | schema {modeles,roles}
+  estran rag modele telecharger | etat [--racine DOSSIER]
 """
 
 from __future__ import annotations
@@ -37,7 +38,12 @@ from estran.core.registre_modeles import (
     schema_registre,
     schema_roles,
 )
-from estran.interfaces.erreurs import ErreurConfiguration, ErreurEstran
+from estran.interfaces.erreurs import (
+    ErreurConfiguration,
+    ErreurEstran,
+    ErreurPermanente,
+    ErreurTemporaire,
+)
 from estran.modules.plateforme import PlateformeLocale
 from estran.modules.plateforme.demarrage import (
     appliquer,
@@ -153,6 +159,13 @@ def _analyseur() -> argparse.ArgumentParser:
     tester.add_argument("nom", help="Nom du modèle dans le registre")
     schema = sous_modeles.add_parser("schema", help="Afficher un schéma JSON")
     schema.add_argument("fichier", choices=["modeles", "roles"])
+
+    rag = sous.add_parser("rag", help="RAG : modèle d'embedding et index")
+    sous_rag = rag.add_subparsers(dest="objet", required=True)
+    rag_modele = sous_rag.add_parser("modele", help="Modèle d'embedding local")
+    rag_modele.add_argument("action", choices=["telecharger", "etat"])
+    rag_modele.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
+    rag_modele.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
     return p
 
 
@@ -206,6 +219,36 @@ def _dossier_donnees(args: argparse.Namespace) -> DossierDonnees:
         return DossierDonnees(args.racine)
     config = charger_config(args.fichier)
     return DossierDonnees(resoudre_racine(config, PlateformeLocale()))
+
+
+def _commande_rag(args: argparse.Namespace) -> int:
+    from estran.modules.rag.embedding import (
+        E5_SMALL_INT8,
+        dossier_modele,
+        modele_present,
+        telecharger_modele,
+    )
+
+    try:
+        dossier = dossier_modele(_dossier_donnees(args).racine, E5_SMALL_INT8)
+        if args.action == "etat":
+            present = modele_present(E5_SMALL_INT8, dossier)
+            print(f"{E5_SMALL_INT8.identifiant}\t{'présent' if present else 'absent'}\t{dossier}")
+            return 0 if present else 1
+        dernier = [-1]
+
+        def progression(fichier: str, recu: int, total: int) -> None:
+            pourcent = recu * 100 // max(total, 1)
+            if pourcent // 10 != dernier[0]:
+                dernier[0] = pourcent // 10
+                print(f"{fichier} : {pourcent} %", flush=True)
+
+        telecharger_modele(E5_SMALL_INT8, dossier, progression=progression)
+    except (ErreurConfiguration, ErreurPermanente, ErreurTemporaire) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    print(f"Modèle {E5_SMALL_INT8.identifiant} prêt et vérifié dans {dossier}")
+    return 0
 
 
 def _afficher_etats(liste: list[EtatMigration]) -> None:
@@ -347,6 +390,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.commande == "modeles":
         return _commande_modeles(args)
+    if args.commande == "rag":
+        return _commande_rag(args)
     if args.commande == "modules":
         for module in lister_modules():
             print(f"{module.nom}\t{module.cible}")

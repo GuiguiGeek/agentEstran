@@ -15,6 +15,9 @@ MODULES = {
     "rag.etiqueteur.modele": "Etiqueteur",
     "rag.etiqueteur.regles": "Etiqueteur",
     "rag.fusion.rrf": "Fusion",
+    "rag.embedder.onnx": "Embedder",
+    "rag.embedder.reseau": "Embedder",
+    "rag.vectoriel.sqlite": "IndexVectoriel",
 }
 
 
