@@ -7,6 +7,8 @@ Commandes du squelette :
   estran plateforme
   estran modules
   estran demarrage installer|desinstaller|etat [--mode utilisateur|systeme] [--simuler]
+  estran donnees initialiser [--racine DOSSIER] [--agent NOM]...
+  estran donnees etat [--racine DOSSIER]
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from estran.modules.plateforme.demarrage import (
     appliquer,
     executable_windows_sans_console,
 )
+from estran.persistance import DossierDonnees, EtatMigration, etats, initialiser, resoudre_racine
 
 #: Sous-commande lancée par le démarrage automatique : le superviseur (étape 1.6).
 SOUS_COMMANDE_SERVICE = "superviseur"
@@ -89,6 +92,17 @@ def _analyseur() -> argparse.ArgumentParser:
                 nargs=argparse.REMAINDER,
                 help="Commande à lancer, après « -- » (défaut : python -m estran superviseur)",
             )
+
+    donnees = sous.add_parser("donnees", help="Bases de données et dossier de données")
+    sous_donnees = donnees.add_subparsers(dest="action", required=True)
+    init = sous_donnees.add_parser(
+        "initialiser", help="Créer le dossier de données et migrer toutes les bases"
+    )
+    init.add_argument("--agent", action="append", default=[], help="Agent à créer (répétable)")
+    etat = sous_donnees.add_parser("etat", help="Révision de schéma de chaque base")
+    for commande in (init, etat):
+        commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
+        commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
     return p
 
 
@@ -137,6 +151,19 @@ def _demarrage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _dossier_donnees(args: argparse.Namespace) -> DossierDonnees:
+    if args.racine is not None:
+        return DossierDonnees(args.racine)
+    config = charger_config(args.fichier)
+    return DossierDonnees(resoudre_racine(config, PlateformeLocale()))
+
+
+def _afficher_etats(liste: list[EtatMigration]) -> None:
+    for e in liste:
+        statut = "à jour" if e.a_jour else "en retard"
+        print(f"{e.base.value}\t{e.actuelle or '-'}\t{statut}\t{e.chemin}")
+
+
 def main(argv: list[str] | None = None) -> int:
     _forcer_utf8()
     args = _analyseur().parse_args(argv)
@@ -159,6 +186,18 @@ def main(argv: list[str] | None = None) -> int:
             "dossier_donnees": str(plateforme.dossier_donnees())
         }
         print(json.dumps(infos, indent=2, ensure_ascii=False))
+        return 0
+    if args.commande == "donnees":
+        try:
+            dossier = _dossier_donnees(args)
+            if args.action == "initialiser":
+                _afficher_etats(initialiser(dossier, args.agent))
+                print(f"Données prêtes dans {dossier.racine}")
+            else:
+                _afficher_etats(etats(dossier))
+        except ErreurConfiguration as exc:
+            print(exc, file=sys.stderr)
+            return 1
         return 0
     if args.commande == "modules":
         for module in lister_modules():

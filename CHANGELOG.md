@@ -7,6 +7,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Persistance (étape 1.1) : dossier de données unique, `commun.db` et une `agent.db` par
+  agent en SQLite WAL, SQLAlchemy 2, migrations Alembic réversibles précédées d'une copie à
+  chaud, identifiants ULID, magasin d'objets adressé par SHA-256, sérialisation déterministe et
+  incrémentale pour l'export Git, commandes `estran donnees initialiser` et `estran donnees
+  etat` (ET-DON-01 à 04).
+- Licence Apache 2.0.
 - Démarrage automatique avec la machine (EF-PLT-03, étape 1.9) : service systemd utilisateur
   avec persistance de session sous Linux et Raspberry Pi, service systemd système en option
   (Pi, VPS), LaunchAgent sous macOS, tâche planifiée à l'ouverture de session sous Windows avec

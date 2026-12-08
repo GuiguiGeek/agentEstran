@@ -27,6 +27,8 @@ uv run estran --version
 uv run estran plateforme                  # système détecté et dossier de données
 uv run estran config verifier             # valide config/estran.yaml (+ .env s'il existe)
 uv run estran modules                     # implémentations et plugins installés
+uv run estran donnees initialiser --agent principal   # dossier de données et bases à jour
+uv run estran donnees etat                # révision de schéma de chaque base
 ```
 
 ### Démarrage automatique
@@ -78,6 +80,7 @@ src/estran/
   core/          noyau : boucle, ordonnanceur, chargeur de modules, configuration, événements
   interfaces/    contrats versionnés des modules (protocoles typés) et erreurs typées
   modules/       implémentations par défaut, déclarées comme des plugins
+  persistance/   bases SQLite, migrations Alembic, magasin d'objets, export déterministe
   api/           API locale HTTP et WebSocket (lot 1)
   cli.py         ligne de commande « estran »
 config/          configuration par défaut et schémas JSON publiés
@@ -95,7 +98,9 @@ de contrat qu'elle implémente ; le chargeur refuse une version incompatible.
 
 ## Contribuer
 
-- Une branche et une pull request par étape du plan ; la branche `main` est protégée.
+- Une branche et une pull request par étape du plan, fusionnée seulement avec la CI verte et
+  l'accord du propriétaire (la protection de `main` est payante sur un dépôt privé ; elle sera
+  activée si le dépôt devient public).
 - Chaque exigence couverte est citée par son identifiant (`EF-*`, `ET-*`) dans le code ou les
   tests, pour la matrice de traçabilité.
 - Une décision d'architecture = un fichier dans `docs/adr/`.
@@ -104,4 +109,4 @@ de contrat qu'elle implémente ; le chargeur refuse une version incompatible.
 
 ## Licence
 
-À définir.
+Estran est distribué sous [licence Apache 2.0](LICENSE).
