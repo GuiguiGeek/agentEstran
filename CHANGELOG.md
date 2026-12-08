@@ -7,6 +7,20 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Événements (étape 1.4, ADR 0004) : spans au format OpenTelemetry nommés
+  `<module>.<opération>`, imbriqués boucle, tour, appel ; attributs de contexte (agent,
+  projet, carte, boucle, tour) et GenAI ; instrumentation automatique d'une implémentation
+  de contrat, décorateur `@tracer`, `span` et `signaler` ; masquage des secrets ; puits
+  SQLite à file bornée non bloquante (échantillonnage puis rejet compté), vidage par lots
+  dans un fil dédié, nouvelle base `telemetrie.db` avec agrégats par minute et par jour et
+  purge selon la rétention (`telemetrie:` dans `estran.yaml`). Les appels de modèles émettent
+  `modeles.appel` et `modeles.generer` (ET-CTR-04, ET-OBS-01 à 03, EF-MON-01 à 04).
+
+### Modifié
+
+- Contrat `PuitsEvenements` 0.2.0 : `Evenement` gagne `id_span`, un statut typé et
+  `duree_ms`.
+
 - Persistance (étape 1.1) : dossier de données unique, `commun.db` et une `agent.db` par
   agent en SQLite WAL, SQLAlchemy 2, migrations Alembic réversibles précédées d'une copie à
   chaud, identifiants ULID, magasin d'objets adressé par SHA-256, sérialisation déterministe et
