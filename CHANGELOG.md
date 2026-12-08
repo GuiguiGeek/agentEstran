@@ -7,6 +7,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Registre de modèles (étape 1.3) : `modeles.yaml` et `roles.yaml` validés ensemble, erreurs
+  avec fichier et ligne en français, schémas JSON publiés, surcharges par agent ; appels avec
+  réessais exponentiels et repli (ET-BCL-02) ; adaptateur LiteLLM pour Claude, Gemini, OpenAI
+  et serveurs compatibles OpenAI (Ollama, vLLM) ; commandes `estran modeles verifier`,
+  `lister`, `tester` et `schema`.
+- Délai de carence de 7 jours sur les dépendances (`exclude-newer`), LiteLLM épinglé.
 - Squelette du projet : paquet Python `estran` (uv, Python 3.12), 23 contrats de modules
   versionnés, configuration `estran.yaml` validée avec surcharge `ESTRAN_*`, chargeur de
   plugins par points d'entrée, plateforme par défaut, ligne de commande `estran`.

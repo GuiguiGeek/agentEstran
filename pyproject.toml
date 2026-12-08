@@ -17,6 +17,7 @@ dependencies = [
     "pydantic>=2.9",
     "pyyaml>=6.0",
     "python-dotenv>=1.0",
+    "litellm==1.111.1",
 ]
 
 [project.scripts]
@@ -25,6 +26,7 @@ estran = "estran.cli:main"
 # Les implémentations par défaut sont déclarées comme points d'entrée,
 # exactement comme le ferait un plugin tiers (ET-PLG-01).
 [project.entry-points."estran.modules"]
+"modeles.litellm" = "estran.modules.modeles:FournisseurLiteLLM"
 "plateforme.defaut" = "estran.modules.plateforme:PlateformeLocale"
 
 [dependency-groups]
@@ -61,3 +63,12 @@ packages = ["estran"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+filterwarnings = [
+    # Avertissements internes de LiteLLM, sans effet sur Estran.
+    "ignore:.*ReadOnly. qualifier:UserWarning",
+]
+
+[tool.uv]
+# Délai de carence contre les attaques de la chaîne d'approvisionnement : uv ignore toute
+# version publiée depuis moins de 7 jours (LiteLLM a été compromis deux fois en 2026).
+exclude-newer = "7 days"

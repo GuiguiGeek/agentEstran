@@ -27,6 +27,9 @@ uv run estran --version
 uv run estran plateforme                  # système détecté et dossier de données
 uv run estran config verifier             # valide config/estran.yaml (+ .env s'il existe)
 uv run estran modules                     # implémentations et plugins installés
+uv run estran modeles verifier            # valide config/modeles.yaml et config/roles.yaml
+uv run estran modeles lister              # modèles du registre et affectations
+uv run estran modeles tester <nom>        # connexion, tokens, latence, capacités
 ```
 
 Pour le développement local, copier `.env.example` en `.env` (fichier jamais versionné). Toute
