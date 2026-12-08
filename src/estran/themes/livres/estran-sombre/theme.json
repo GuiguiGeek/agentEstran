@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "estran-sombre",
+  "nom": "Estran sombre",
+  "description": "Thème de base sombre : la grève à la nuit tombée. Référence d'accessibilité.",
+  "mode": "sombre",
+  "herite_de": "estran-clair"
+}

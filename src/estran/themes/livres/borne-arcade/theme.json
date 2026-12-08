@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "id": "borne-arcade",
+  "nom": "Borne d'arcade",
+  "description": "Salle de jeux des années 80 : nuit bleue, couleurs franches, pixels carrés et lignes de balayage.",
+  "mode": "sombre",
+  "pop_culture": true,
+  "decorations": {
+    "fond": "repeating-linear-gradient(0deg, rgb(255 255 255 / 0.035) 0 1px, transparent 1px 4px)"
+  },
+  "revue_originalite": {
+    "date": "2026-12-08",
+    "relecteur": "Claude (agent de développement), à confirmer par Guillaume",
+    "inspiration": "Jeux vidéo d'arcade et consoles 8 bits des années 1980 (genre)",
+    "elements_verifies": [
+      "Nom générique, sans nom d'œuvre, de marque, de studio ni de personnage",
+      "Couleurs choisies pour Estran, sans reprendre la charte d'une œuvre précise",
+      "Polices : uniquement des polices système ou génériques, aucune police d'œuvre",
+      "Décorations : motifs CSS abstraits écrits pour Estran (aucune image ni logo)",
+      "Aucun son livré",
+      "Aucun sprite, personnage, logo de console ou de fabricant ; motif de balayage générique"
+    ],
+    "conclusion": "Création originale qui évoque un genre ou une époque sans reprendre d'élément protégé."
+  }
+}

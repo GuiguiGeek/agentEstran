@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=./schemas/interface.schema.json
+# Apparence de l'interface (rechargée à chaud). Modifiable aussi depuis l'interface.
+# Les réglages d'adaptation l'emportent toujours sur le thème (EF-THM-07).
+
+version_format: 1
+
+# « systeme » suit le clair ou sombre du système ; sinon l'identifiant d'un thème
+# (liste : uv run estran theme lister).
+theme: systeme
+langue: fr
+
+reglages:
+  taille_texte: 100            # en %, de 100 à 200
+  focus_epaisseur: null        # en px (2 à 10) ; null = valeur du thème
+  focus_decalage: null         # en px (0 à 10)
+  curseur_agrandi: false
+  interlignage: null           # 1,5 à 3 ; null = valeur du thème
+  espacement_lettres: null     # en em (0 à 0,4)
+  espacement_mots: null        # en em (0 à 1)
+  espacement_paragraphes: null # en multiple de la taille du texte (0 à 4)
+  police: theme                # theme, lisibilite (basse vision) ou dyslexie
+  schema_couleurs: systeme     # systeme, clair ou sombre (quand theme vaut « systeme »)
+  contraste: systeme           # systeme, normal ou eleve
+  sombre_attenue: false        # mode sombre à luminance réduite
+  animations: systeme          # systeme, reduites ou normales
+  transparences: systeme       # systeme, reduites ou normales
+  palette_graphiques: theme    # theme, protanopie, deuteranopie, tritanopie, achromatopsie
+  decorations: true            # fonds et ornements du thème
+  sons: false                  # sons d'interface, coupés par défaut

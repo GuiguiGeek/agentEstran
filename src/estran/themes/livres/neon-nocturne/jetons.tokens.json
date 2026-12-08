@@ -1,0 +1,356 @@
+{
+  "couleur": {
+    "$type": "color",
+    "fond": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0471,
+          0.0235,
+          0.0784
+        ],
+        "hex": "#0c0614"
+      }
+    },
+    "surface": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0824,
+          0.0431,
+          0.1333
+        ],
+        "hex": "#150b22"
+      }
+    },
+    "surface-relevee": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1216,
+          0.0627,
+          0.1882
+        ],
+        "hex": "#1f1030"
+      }
+    },
+    "texte": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9569,
+          0.9216,
+          1.0
+        ],
+        "hex": "#f4ebff"
+      }
+    },
+    "texte-attenue": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7647,
+          0.698,
+          0.8549
+        ],
+        "hex": "#c3b2da"
+      }
+    },
+    "lien": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3725,
+          0.949,
+          1.0
+        ],
+        "hex": "#5ff2ff"
+      }
+    },
+    "accent": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.2353,
+          0.7059
+        ],
+        "hex": "#ff3cb4"
+      }
+    },
+    "texte-sur-accent": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0471,
+          0.0235,
+          0.0784
+        ],
+        "hex": "#0c0614"
+      }
+    },
+    "bordure-controle": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6039,
+          0.498,
+          0.7686
+        ],
+        "hex": "#9a7fc4"
+      }
+    },
+    "separateur": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2,
+          0.1255,
+          0.302
+        ],
+        "hex": "#33204d"
+      }
+    },
+    "focus": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3725,
+          0.949,
+          1.0
+        ],
+        "hex": "#5ff2ff"
+      }
+    },
+    "selection-fond": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2902,
+          0.1137,
+          0.4196
+        ],
+        "hex": "#4a1d6b"
+      }
+    },
+    "selection-texte": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      }
+    },
+    "succes": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4275,
+          1.0,
+          0.6902
+        ],
+        "hex": "#6dffb0"
+      }
+    },
+    "alerte": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.8784,
+          0.4
+        ],
+        "hex": "#ffe066"
+      }
+    },
+    "erreur": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.4784,
+          0.6118
+        ],
+        "hex": "#ff7a9c"
+      }
+    },
+    "info": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3725,
+          0.949,
+          1.0
+        ],
+        "hex": "#5ff2ff"
+      }
+    }
+  },
+  "graphique": {
+    "$type": "color",
+    "fond": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0824,
+          0.0431,
+          0.1333
+        ],
+        "hex": "#150b22"
+      }
+    },
+    "serie-1": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.2353,
+          0.7059
+        ],
+        "hex": "#ff3cb4"
+      }
+    },
+    "serie-2": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3725,
+          0.949,
+          1.0
+        ],
+        "hex": "#5ff2ff"
+      }
+    },
+    "serie-3": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.8784,
+          0.4
+        ],
+        "hex": "#ffe066"
+      }
+    },
+    "serie-4": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6157,
+          0.4824,
+          1.0
+        ],
+        "hex": "#9d7bff"
+      }
+    },
+    "serie-5": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4275,
+          1.0,
+          0.6902
+        ],
+        "hex": "#6dffb0"
+      }
+    },
+    "serie-6": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.5608,
+          0.3529
+        ],
+        "hex": "#ff8f5a"
+      }
+    }
+  },
+  "arrondi": {
+    "$type": "dimension",
+    "petit": {
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      }
+    },
+    "moyen": {
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      }
+    },
+    "grand": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      }
+    }
+  },
+  "ombre": {
+    "relief": {
+      "$type": "shadow",
+      "$value": [
+        {
+          "color": {
+            "colorSpace": "srgb",
+            "components": [
+              1.0,
+              0.2353,
+              0.7059
+            ],
+            "alpha": 0.35,
+            "hex": "#ff3cb4"
+          },
+          "offsetX": {
+            "value": 0,
+            "unit": "px"
+          },
+          "offsetY": {
+            "value": 0,
+            "unit": "px"
+          },
+          "blur": {
+            "value": 14,
+            "unit": "px"
+          },
+          "spread": {
+            "value": 0,
+            "unit": "px"
+          }
+        },
+        {
+          "color": {
+            "colorSpace": "srgb",
+            "components": [
+              0.3725,
+              0.949,
+              1.0
+            ],
+            "alpha": 0.4,
+            "hex": "#5ff2ff"
+          },
+          "offsetX": {
+            "value": 0,
+            "unit": "px"
+          },
+          "offsetY": {
+            "value": 0,
+            "unit": "px"
+          },
+          "blur": {
+            "value": 2,
+            "unit": "px"
+          },
+          "spread": {
+            "value": 0,
+            "unit": "px"
+          }
+        }
+      ]
+    }
+  }
+}
