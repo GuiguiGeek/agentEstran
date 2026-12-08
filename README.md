@@ -29,6 +29,26 @@ uv run estran config verifier             # valide config/estran.yaml (+ .env s'
 uv run estran modules                     # implémentations et plugins installés
 ```
 
+### Démarrage automatique
+
+```sh
+uv run estran demarrage installer --simuler   # montre les fichiers et commandes, ne modifie rien
+uv run estran demarrage installer             # lance Estran avec la machine, relance après crash
+uv run estran demarrage etat
+uv run estran demarrage desinstaller
+sudo estran demarrage installer --mode systeme   # Raspberry Pi ou VPS : service systemd système
+```
+
+| Système | Méthode | Où |
+| --- | --- | --- |
+| Linux, Raspberry Pi | service systemd utilisateur + `loginctl enable-linger` (démarre à l'allumage) | `~/.config/systemd/user/estran.service` |
+| Raspberry Pi, VPS (`--mode systeme`) | service systemd système, données dans `/var/lib/estran` | `/etc/systemd/system/estran.service` |
+| macOS | LaunchAgent utilisateur (à l'ouverture de session) | `~/Library/LaunchAgents/io.github.guiguigeek.estran.plist` |
+| Windows | tâche planifiée à l'ouverture de session, repli sur la clé Run | tâche « Estran » |
+
+Par défaut, la commande lancée est `python -m estran superviseur` ; elle n'existe qu'à partir
+de l'étape 1.6, d'ici là il faut préciser la commande après `--`.
+
 Pour le développement local, copier `.env.example` en `.env` (fichier jamais versionné). Toute
 valeur de `estran.yaml` peut être surchargée par une variable `ESTRAN_<CHEMIN>`, les niveaux
 étant séparés par deux soulignés : `ESTRAN_API__PORT=8800`. Les secrets ne sont jamais écrits

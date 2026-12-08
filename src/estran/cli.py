@@ -6,6 +6,7 @@ Commandes du squelette :
   estran config schema
   estran plateforme
   estran modules
+  estran demarrage installer|desinstaller|etat [--mode utilisateur|systeme] [--simuler]
 """
 
 from __future__ import annotations
@@ -18,8 +19,23 @@ from pathlib import Path
 from estran import __version__
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
-from estran.interfaces.erreurs import ErreurConfiguration
+from estran.interfaces.erreurs import ErreurConfiguration, ErreurEstran
 from estran.modules.plateforme import PlateformeLocale
+from estran.modules.plateforme.demarrage import (
+    appliquer,
+    executable_windows_sans_console,
+)
+
+#: Sous-commande lancée par le démarrage automatique : le superviseur (étape 1.6).
+SOUS_COMMANDE_SERVICE = "superviseur"
+
+
+def commande_par_defaut(systeme: str) -> list[str]:
+    """Commande lancée au démarrage : l'interpréteur courant, donc le bon environnement."""
+    executable = sys.executable
+    if systeme == "windows":
+        executable = executable_windows_sans_console(executable)
+    return [executable, "-m", "estran", SOUS_COMMANDE_SERVICE]
 
 
 def _forcer_utf8() -> None:
@@ -44,7 +60,81 @@ def _analyseur() -> argparse.ArgumentParser:
 
     sous.add_parser("plateforme", help="Afficher la plateforme détectée")
     sous.add_parser("modules", help="Lister les modules et plugins installés")
+
+    demarrage = sous.add_parser(
+        "demarrage", help="Démarrage automatique avec la machine (EF-PLT-03)"
+    )
+    sous_demarrage = demarrage.add_subparsers(dest="action", required=True)
+    for nom, aide in (
+        ("installer", "Lancer Estran au démarrage et le relancer après un crash"),
+        ("desinstaller", "Retirer le démarrage automatique"),
+        ("etat", "Indiquer si le démarrage automatique est en place"),
+    ):
+        action = sous_demarrage.add_parser(nom, help=aide)
+        action.add_argument(
+            "--mode",
+            choices=("utilisateur", "systeme"),
+            default="utilisateur",
+            help="systeme : service systemd système (Linux, Raspberry Pi), demande sudo",
+        )
+        if nom != "etat":
+            action.add_argument(
+                "--simuler",
+                action="store_true",
+                help="Afficher les fichiers et commandes sans rien modifier",
+            )
+        if nom == "installer":
+            action.add_argument(
+                "commande_service",
+                nargs=argparse.REMAINDER,
+                help="Commande à lancer, après « -- » (défaut : python -m estran superviseur)",
+            )
     return p
+
+
+def _sous_commandes() -> set[str]:
+    """Sous-commandes de premier niveau déclarées dans l'analyseur."""
+    for action in _analyseur()._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            return set(action.choices)
+    return set()
+
+
+def _demarrage(args: argparse.Namespace) -> int:
+    plateforme = PlateformeLocale(mode_demarrage=args.mode)
+    try:
+        if args.action == "etat":
+            installe = plateforme.demarrage_auto_installe()
+            print("Démarrage automatique : " + ("installé" if installe else "non installé"))
+            return 0 if installe else 3
+        if args.action == "installer":
+            commande = [a for a in args.commande_service if a != "--"]
+            if not commande:
+                if SOUS_COMMANDE_SERVICE not in _sous_commandes() and not args.simuler:
+                    print(
+                        f"La commande « estran {SOUS_COMMANDE_SERVICE} » n'existe pas encore "
+                        "(étape 1.6 du plan). Préciser la commande à lancer après « -- ».",
+                        file=sys.stderr,
+                    )
+                    return 2
+                commande = commande_par_defaut(plateforme.nom)
+            plan = plateforme.plan_installation_demarrage(commande)
+        else:
+            plan = plateforme.plan_retrait_demarrage()
+        if args.simuler:
+            print("Simulation : rien n'est modifié.\n")
+            print(plan.decrire())
+            return 0
+        for ligne in appliquer(plan):
+            print(ligne)
+    except ErreurEstran as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    fait = "installé" if args.action == "installer" else "retiré"
+    print(f"Démarrage automatique {fait} ({plan.methode}).")
+    for remarque in plan.remarques:
+        print(f"À savoir : {remarque}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -74,6 +164,9 @@ def main(argv: list[str] | None = None) -> int:
         for module in lister_modules():
             print(f"{module.nom}\t{module.cible}")
         return 0
+
+    if args.commande == "demarrage":
+        return _demarrage(args)
 
     _analyseur().print_help()
     return 0
