@@ -71,7 +71,9 @@ RapidFuzz, hashtags ; fusion RRF pondérée. Couvre RAG sauf e-mails.
 - [x] 3.5 Fusion RRF pondérée, analyse de la requête et mise en forme balisée (EF-RAG-08).
 - [x] Pipeline d'indexation incrémentale et de recherche, commandes `estran rag indexer`,
       `chercher` et `evaluer` (rappel@k, ET-RAG-05) ; [ADR 0010](adr/0010-rag-pipeline.md).
-- [ ] 3.6 Connecteur web.
+- [x] Extraction PDF, Office et OpenDocument ([ADR 0011](adr/0011-rag-web-et-documents.md)).
+- [x] 3.6 Connecteur web : robots.txt, requêtes conditionnelles, commande
+      `estran rag indexer --web` (EF-RAG-03).
 - [ ] 3.7 Rappel@10 et performances sur Raspberry Pi 5 (ET-RAG-03, 05).
 
 ## Lot 4 : contrôle

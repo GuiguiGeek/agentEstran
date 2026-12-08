@@ -11,6 +11,7 @@ MODULES = {
     "rag.decoupeur": "Decoupeur",
     "rag.connecteur.dossier": "Connecteur",
     "rag.connecteur.git": "Connecteur",
+    "rag.connecteur.web": "Connecteur",
     "rag.texte.sqlite": "IndexTexte",
     "rag.etiqueteur.modele": "Etiqueteur",
     "rag.etiqueteur.regles": "Etiqueteur",
