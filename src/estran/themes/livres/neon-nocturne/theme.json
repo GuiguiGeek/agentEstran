@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "id": "neon-nocturne",
+  "nom": "Néon nocturne",
+  "description": "Ville futuriste sous la pluie : violet profond, magenta et cyan lumineux, halos de néon.",
+  "mode": "sombre",
+  "pop_culture": true,
+  "decorations": {
+    "fond": "linear-gradient(180deg, transparent 60%, rgb(255 60 180 / 0.08)), repeating-linear-gradient(90deg, rgb(95 242 255 / 0.05) 0 1px, transparent 1px 48px)"
+  },
+  "revue_originalite": {
+    "date": "2026-12-08",
+    "relecteur": "Claude (agent de développement), à confirmer par Guillaume",
+    "inspiration": "Science-fiction urbaine et esthétique néon (genre cyberpunk)",
+    "elements_verifies": [
+      "Nom générique, sans nom d'œuvre, de marque, de studio ni de personnage",
+      "Couleurs choisies pour Estran, sans reprendre la charte d'une œuvre précise",
+      "Polices : uniquement des polices système ou génériques, aucune police d'œuvre",
+      "Décorations : motifs CSS abstraits écrits pour Estran (aucune image ni logo)",
+      "Aucun son livré",
+      "Aucune référence à un film, un roman, un jeu ou une ville fictive précise"
+    ],
+    "conclusion": "Création originale qui évoque un genre ou une époque sans reprendre d'élément protégé."
+  }
+}

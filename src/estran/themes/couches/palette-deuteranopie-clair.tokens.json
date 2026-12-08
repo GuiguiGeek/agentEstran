@@ -1,0 +1,83 @@
+{
+  "$description": "Séries de graphiques pour la deuteranopie (absence de cônes M (vert)), fond clair. Calculées pour Estran par optimisation de l'écart perçu (simulation de Machado et al., 2009).",
+  "graphique": {
+    "$type": "color",
+    "fond": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      }
+    },
+    "serie-1": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9765,
+          0.3765,
+          0.1216
+        ],
+        "hex": "#f9601f"
+      }
+    },
+    "serie-2": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5412,
+          0.3255,
+          0.2471
+        ],
+        "hex": "#8a533f"
+      }
+    },
+    "serie-3": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0784,
+          0.2157,
+          0.0471
+        ],
+        "hex": "#14370c"
+      }
+    },
+    "serie-4": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.251,
+          0.3412,
+          0.8549
+        ],
+        "hex": "#4057da"
+      }
+    },
+    "serie-5": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1569,
+          0.0,
+          0.5176
+        ],
+        "hex": "#280084"
+      }
+    },
+    "serie-6": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8078,
+          0.4392,
+          0.7804
+        ],
+        "hex": "#ce70c7"
+      }
+    }
+  }
+}

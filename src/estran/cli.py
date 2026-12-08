@@ -6,6 +6,11 @@ Commandes du squelette :
   estran config schema
   estran plateforme
   estran modules
+  estran theme lister
+  estran theme verifier <id | dossier> [--corriger]
+  estran theme compiler [--config config/interface.yaml] [--sortie fichier.css]
+  estran theme apercu --sortie galerie.html
+  estran theme schema
   estran demarrage installer|desinstaller|etat [--mode utilisateur|systeme] [--simuler]
   estran donnees initialiser [--racine DOSSIER] [--agent NOM]...
   estran donnees etat [--racine DOSSIER]
@@ -39,6 +44,11 @@ from estran.modules.plateforme.demarrage import (
     executable_windows_sans_console,
 )
 from estran.persistance import DossierDonnees, EtatMigration, etats, initialiser, resoudre_racine
+from estran.themes.apercu import generer_apercu
+from estran.themes.catalogue import Catalogue, ErreurTheme, charger_theme
+from estran.themes.compilateur import compiler_css
+from estran.themes.modele import charger_config_interface, schema_interface
+from estran.themes.validateur import corriger, verifier
 
 #: Sous-commande lancée par le démarrage automatique : le superviseur (étape 1.6).
 SOUS_COMMANDE_SERVICE = "superviseur"
@@ -74,6 +84,21 @@ def _analyseur() -> argparse.ArgumentParser:
 
     sous.add_parser("plateforme", help="Afficher la plateforme détectée")
     sous.add_parser("modules", help="Lister les modules et plugins installés")
+
+    theme = sous.add_parser("theme", help="Thèmes de l'interface")
+    sous_theme = theme.add_subparsers(dest="action", required=True)
+    sous_theme.add_parser("lister", help="Lister les thèmes disponibles")
+    t_verifier = sous_theme.add_parser("verifier", help="Contrôler l'accessibilité d'un thème")
+    t_verifier.add_argument("theme", help="Identifiant d'un thème, ou chemin de son dossier")
+    t_verifier.add_argument(
+        "--corriger", action="store_true", help="Afficher aussi le résultat après correction"
+    )
+    t_compiler = sous_theme.add_parser("compiler", help="Produire les propriétés CSS")
+    t_compiler.add_argument("--config", type=Path, default=Path("config/interface.yaml"))
+    t_compiler.add_argument("--sortie", type=Path, help="Fichier CSS (sinon sortie standard)")
+    t_apercu = sous_theme.add_parser("apercu", help="Générer la galerie HTML des thèmes")
+    t_apercu.add_argument("--sortie", type=Path, required=True)
+    sous_theme.add_parser("schema", help="Afficher le schéma JSON de interface.yaml")
 
     demarrage = sous.add_parser(
         "demarrage", help="Démarrage automatique avec la machine (EF-PLT-03)"
@@ -189,6 +214,47 @@ def _afficher_etats(liste: list[EtatMigration]) -> None:
         print(f"{e.base.value}\t{e.actuelle or '-'}\t{statut}\t{e.chemin}")
 
 
+def _commande_theme(args: argparse.Namespace) -> int:
+    if args.action == "schema":
+        print(json.dumps(schema_interface(), indent=2, ensure_ascii=False))
+        return 0
+    try:
+        chemin = Path(args.theme) if args.action == "verifier" else None
+        extra = [chemin.parent] if chemin is not None and chemin.is_dir() else []
+        catalogue = Catalogue(extra)
+        if args.action == "lister":
+            for t in catalogue.themes():
+                genre = "pop culture" if t.manifeste.pop_culture else "base"
+                print(f"{t.id}\t{t.manifeste.mode}\t{genre}\t{t.manifeste.nom}")
+            return 0
+        if args.action == "verifier":
+            identifiant = charger_theme(chemin).id if extra and chemin else args.theme
+            theme = catalogue.theme(identifiant)
+            corriges, rapport = corriger(theme.jetons, theme.manifeste.decorations)
+            print(f"Thème {identifiant} : {rapport.texte()}")
+            if args.corriger and not rapport.conforme:
+                apres = verifier(corriges, theme.manifeste.decorations)
+                print(f"Après correction automatique : {apres.texte()}")
+            return 0 if rapport.conforme else 1
+        if args.action == "compiler":
+            config = charger_config_interface(args.config)
+            css = compiler_css(catalogue, config)
+            if args.sortie:
+                args.sortie.write_text(css, encoding="utf-8", newline="\n")
+                print(f"Feuille écrite : {args.sortie}")
+            else:
+                print(css, end="")
+            return 0
+        if args.action == "apercu":
+            args.sortie.write_text(generer_apercu(catalogue), encoding="utf-8", newline="\n")
+            print(f"Galerie écrite : {args.sortie}")
+            return 0
+    except (ErreurTheme, ErreurConfiguration) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 2
+
+
 def _commande_modeles(args: argparse.Namespace) -> int:
     if args.action == "schema":
         contenu = schema_registre() if args.fichier == "modeles" else schema_roles()
@@ -265,6 +331,8 @@ def main(argv: list[str] | None = None) -> int:
         }
         print(json.dumps(infos, indent=2, ensure_ascii=False))
         return 0
+    if args.commande == "theme":
+        return _commande_theme(args)
     if args.commande == "donnees":
         try:
             dossier = _dossier_donnees(args)
