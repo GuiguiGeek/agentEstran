@@ -7,7 +7,7 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
-- Événements (étape 1.4, ADR 0004) : spans au format OpenTelemetry nommés
+- Événements (étape 1.4, ADR 0005) : spans au format OpenTelemetry nommés
   `<module>.<opération>`, imbriqués boucle, tour, appel ; attributs de contexte (agent,
   projet, carte, boucle, tour) et GenAI ; instrumentation automatique d'une implémentation
   de contrat, décorateur `@tracer`, `span` et `signaler` ; masquage des secrets ; puits

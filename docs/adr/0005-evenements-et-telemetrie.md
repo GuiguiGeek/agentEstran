@@ -1,4 +1,4 @@
-# ADR 0004 : événements et télémétrie
+# ADR 0005 : événements et télémétrie
 
 - Statut : proposée
 - Date : 2026-12-08
