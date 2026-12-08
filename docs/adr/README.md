@@ -13,3 +13,4 @@ celle qui la remplace.
 | [0005](0005-evenements-et-telemetrie.md) | Événements, spans et telemetrie.db | proposée |
 | [0006](0006-kanban.md) | Kanban : machine d'états, dépendances et verrous à bail | proposée |
 | [0008](0008-boucle-agentique.md) | Boucle agentique, points de reprise et journal d'actions | proposée |
+| [0011](0011-superviseur.md) | Superviseur, processus d'agents et liaison par flux standard | proposée |

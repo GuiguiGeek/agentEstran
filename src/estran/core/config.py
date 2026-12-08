@@ -15,11 +15,11 @@ import os
 from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import yaml
 from dotenv import load_dotenv
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from estran.interfaces.erreurs import ErreurConfiguration
 
@@ -106,6 +106,42 @@ class ConfigBoucle(Strict):
     seuil_compaction_tokens: int = Field(default=100_000, ge=1000)
 
 
+class ConfigSuperviseur(Strict):
+    """Supervision des processus d'agents (étape 1.6, ET-ARC-02, ET-ARC-03, ET-CFG-02)."""
+
+    #: Période des battements envoyés par chaque agent.
+    intervalle_battement_s: float = Field(default=2.0, gt=0, le=5)
+    #: Silence au-delà duquel un agent est déclaré bloqué, tué puis relancé. Avec la
+    #: vérification à la seconde, un crash est détecté en moins de 10 s (ET-ARC-02).
+    battement_max_s: float = Field(default=8.0, gt=0, le=60)
+    #: Arrêt propre : délai laissé au tour en cours avant interruption (ET-ARC-03). Reste
+    #: sous le délai d'arrêt du service (60 s, étape 1.9).
+    delai_arret_s: float = Field(default=30.0, ge=1, le=50)
+    #: Redémarrage après crash : délai initial, doublé à chaque crash, plafonné.
+    redemarrage_initial_s: float = Field(default=1.0, gt=0)
+    redemarrage_max_s: float = Field(default=300.0, gt=0)
+    #: Durée de fonctionnement après laquelle le délai de redémarrage revient au minimum.
+    stabilite_s: float = Field(default=60.0, gt=0)
+    #: Attente entre deux recherches de carte quand il n'y a rien à faire (doublée jusqu'au
+    #: maximum, remise au minimum dès qu'une carte est traitée).
+    attente_min_s: float = Field(default=2.0, gt=0)
+    attente_max_s: float = Field(default=30.0, gt=0)
+    #: Période de surveillance des fichiers de configuration rechargés à chaud.
+    surveillance_config_s: float = Field(default=2.0, gt=0, le=60)
+
+    @model_validator(mode="after")
+    def _coherence(self) -> Self:
+        if self.battement_max_s < 2 * self.intervalle_battement_s:
+            raise ValueError(
+                "battement_max_s doit valoir au moins deux fois intervalle_battement_s."
+            )
+        if self.redemarrage_max_s < self.redemarrage_initial_s:
+            raise ValueError("redemarrage_max_s doit être supérieur à redemarrage_initial_s.")
+        if self.attente_max_s < self.attente_min_s:
+            raise ValueError("attente_max_s doit être supérieur à attente_min_s.")
+        return self
+
+
 class ConfigEstran(Strict):
     """Contenu de ``estran.yaml`` : paramètres d'installation, non rechargés à chaud."""
 
@@ -119,6 +155,7 @@ class ConfigEstran(Strict):
     depot_etat: ConfigDepotEtat = Field(default_factory=ConfigDepotEtat)
     telemetrie: ConfigTelemetrie = Field(default_factory=ConfigTelemetrie)
     boucle: ConfigBoucle = Field(default_factory=ConfigBoucle)
+    superviseur: ConfigSuperviseur = Field(default_factory=ConfigSuperviseur)
 
 
 def _surcharges_env(env: Mapping[str, str]) -> dict[str, Any]:

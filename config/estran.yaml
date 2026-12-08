@@ -60,3 +60,16 @@ boucle:
   bail_s: 300                       # verrou d'une carte, renouvelé à chaque tour
   longueur_resultat_max: 20000      # caractères d'un résultat d'outil remis au modèle
   seuil_compaction_tokens: 100000   # appel du compacteur (lot 2) au-delà
+
+# Superviseur (« estran superviseur ») : un processus par agent, relancé après un crash.
+# modeles.yaml et roles.yaml sont relus à chaud ; ce fichier-ci demande un redémarrage.
+superviseur:
+  intervalle_battement_s: 2       # chaque agent signale qu'il est vivant
+  battement_max_s: 8              # silence au-delà : agent tué puis relancé (détection < 10 s)
+  delai_arret_s: 30               # arrêt propre : délai laissé au tour en cours
+  redemarrage_initial_s: 1        # délai avant relance, doublé à chaque crash…
+  redemarrage_max_s: 300          # … plafonné à 5 minutes
+  stabilite_s: 60                 # après une minute sans crash, le délai revient au minimum
+  attente_min_s: 2                # rien à faire : nouvelle recherche de carte après 2 s…
+  attente_max_s: 30               # … puis de plus en plus espacée, jusqu'à 30 s
+  surveillance_config_s: 2        # contrôle des modifications de modeles.yaml et roles.yaml

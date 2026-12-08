@@ -482,6 +482,7 @@ def test_et_bcl_04_meme_appel_repete_declenche_le_coupe_circuit(banc: Banc) -> N
     assert carte.etat is E.BLOQUE and "Coupe-circuit" in (carte.motif or "")
     assert canal.envoyes and "bloquée" in canal.envoyes[0]
     assert fin.recu is not None and fin.recu.statut is StatutBoucle.INTERROMPUE
+    assert fin.coupe_circuit  # le superviseur suspendra l'agent
 
 
 def test_et_bcl_04_tours_sans_element_nouveau_declenchent_le_coupe_circuit(banc: Banc) -> None:
@@ -493,6 +494,7 @@ def test_et_bcl_04_tours_sans_element_nouveau_declenchent_le_coupe_circuit(banc:
     assert fin is not None and fin.statut is StatutBoucle.INTERROMPUE
     assert len(lire.executions) == 3  # 1 tour utile puis 2 tours sans nouveauté
     assert "sans élément nouveau" in (banc.lire(id_carte).motif or "")
+    assert fin.coupe_circuit
 
 
 def test_et_bcl_04_les_compteurs_survivent_a_un_crash(banc: Banc) -> None:

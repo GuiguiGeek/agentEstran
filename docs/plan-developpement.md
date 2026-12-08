@@ -37,7 +37,7 @@ VER, SAV, ACC.
 | 1.3 Registre de modèles | Schémas de `modeles.yaml` et `roles.yaml`, adaptateur LiteLLM, commande « tester ce modèle », réessais et repli | MOD-03, MOD-04, ROUT-04, ET-BCL-02, ET-CFG-05 |
 | 1.4 Événements | Décorateur de span commun, file bornée, `telemetrie.db` | MON-01 à 03, ET-CTR-04, ET-OBS-01 à 03 |
 | 1.5 Boucle et reprise ✓ | Boucle complète avec points de reprise, journal d'actions idempotent, détecteur de non-progrès | QUA-01, ET-BCL-01, 03, 04 |
-| 1.6 Superviseur | Processus agents, battement, redémarrage avec délai croissant, arrêt propre, rechargement transactionnel de la config | ET-ARC-02, 03, ET-CFG-02 |
+| 1.6 Superviseur ✓ | Processus agents, battement, redémarrage avec délai croissant, arrêt propre, rechargement transactionnel de la config | ET-ARC-02, 03, ET-CFG-02 |
 | 1.7 Dépôt d'état et sauvegardes | Export déterministe, dulwich, scanner de secrets, points de sauvegarde et restauration, verrou d'instance | VER, SAV, ET-VER-01 à 04, ET-SAV-01 à 05 |
 | 1.8 Interface minimale | API FastAPI locale, SPA React Aria : kanban, état des agents, journal ; tests axe-core | ACC, ET-UI-01, ET-ACC-01, 02 |
 | 1.9 Démarrage automatique | systemd utilisateur (ou système sur Pi et VPS), LaunchAgent, tâche planifiée Windows, commande `estran demarrage` | PLT-03 |

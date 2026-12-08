@@ -51,8 +51,21 @@ sudo estran demarrage installer --mode systeme   # Raspberry Pi ou VPS : service
 | macOS | LaunchAgent utilisateur (à l'ouverture de session) | `~/Library/LaunchAgents/io.github.guiguigeek.estran.plist` |
 | Windows | tâche planifiée à l'ouverture de session, repli sur la clé Run | tâche « Estran » |
 
-Par défaut, la commande lancée est `python -m estran superviseur` ; elle n'existe qu'à partir
-de l'étape 1.6, d'ici là il faut préciser la commande après `--`.
+Par défaut, la commande lancée est `python -m estran superviseur`.
+
+### Superviseur
+
+```sh
+uv run estran donnees initialiser --agent principal   # créer un agent
+uv run estran superviseur                             # lancer les agents (Ctrl+C : arrêt propre)
+uv run estran superviseur --etat                      # état du superviseur et de chaque agent
+```
+
+Le superviseur lance un processus par agent, le relance après un crash (délai croissant,
+plafonné à 5 minutes), suspend un agent arrêté par le coupe-circuit et relit à chaud
+`modeles.yaml` et `roles.yaml`. Un seul superviseur tourne par dossier de données. Son état est
+publié dans `superviseur.json` et son journal dans `superviseur.log`, à la racine du dossier de
+données (ADR 0011).
 
 Pour le développement local, copier `.env.example` en `.env` (fichier jamais versionné). Toute
 valeur de `estran.yaml` peut être surchargée par une variable `ESTRAN_<CHEMIN>`, les niveaux

@@ -287,6 +287,8 @@ class ResultatBoucle:
     boucle: str
     motif: str = ""
     recu: Recu | None = None
+    #: Interruption par le coupe-circuit : le superviseur suspend l'agent (EF-HUM-09).
+    coupe_circuit: bool = False
 
 
 class _Arret(Exception):
@@ -924,7 +926,10 @@ class BoucleAgentique:
         recu = await self._cloturer(
             carte, id_boucle, etat, StatutBoucle.INTERROMPUE, arret.motif, None
         )
-        return ResultatBoucle(StatutBoucle.INTERROMPUE, carte.id, id_boucle, arret.motif, recu)
+        return ResultatBoucle(
+            StatutBoucle.INTERROMPUE, carte.id, id_boucle, arret.motif, recu,
+            coupe_circuit=arret.coupe_circuit,
+        )  # fmt: skip
 
     async def _notifier(self, texte: str) -> None:
         if self._canal is None:

@@ -15,6 +15,8 @@ Commandes du squelette :
   estran donnees initialiser [--racine DOSSIER] [--agent NOM]...
   estran donnees etat [--racine DOSSIER]
   estran modeles verifier | lister | tester <nom> | schema {modeles,roles}
+  estran superviseur [--etat]
+  estran agent <nom>   (lancé par le superviseur)
 """
 
 from __future__ import annotations
@@ -153,6 +155,22 @@ def _analyseur() -> argparse.ArgumentParser:
     tester.add_argument("nom", help="Nom du modèle dans le registre")
     schema = sous_modeles.add_parser("schema", help="Afficher un schéma JSON")
     schema.add_argument("fichier", choices=["modeles", "roles"])
+
+    superviseur = sous.add_parser(
+        SOUS_COMMANDE_SERVICE,
+        help="Lancer les agents, les surveiller et les relancer (service, étape 1.6)",
+    )
+    superviseur.add_argument(
+        "--etat", action="store_true", help="Afficher l'état du superviseur et des agents"
+    )
+    agent = sous.add_parser("agent", help="Processus d'un agent (lancé par le superviseur)")
+    agent.add_argument("nom", help="Nom de l'agent")
+    for commande in (superviseur, agent):
+        commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
+        commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+        commande.add_argument("--modeles", type=Path, default=Path("config/modeles.yaml"))
+        commande.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
+        commande.add_argument("--env", type=Path, default=Path(".env"))
     return p
 
 
@@ -199,6 +217,35 @@ def _demarrage(args: argparse.Namespace) -> int:
     for remarque in plan.remarques:
         print(f"À savoir : {remarque}")
     return 0
+
+
+def _commande_superviseur(args: argparse.Namespace) -> int:
+    from estran.modules.superviseur import (
+        FichiersConfig,
+        Lancement,
+        executer_agent,
+        executer_superviseur,
+        lire_etat,
+    )
+
+    try:
+        config = charger_config(args.fichier, fichier_env=args.env)
+        racine = args.racine or resoudre_racine(config, PlateformeLocale())
+        dossier = DossierDonnees(racine)
+        fichiers = FichiersConfig(args.fichier, args.modeles, args.roles)
+        if args.commande == "agent":
+            return executer_agent(args.nom, dossier, config, fichiers)
+        if args.etat:
+            en_marche, etat = lire_etat(dossier)
+            print("Superviseur : " + ("en marche" if en_marche else "arrêté"))
+            if etat is not None:
+                print(json.dumps(etat, indent=2, ensure_ascii=False))
+            return 0 if en_marche else 3
+        fichier_env = args.env if args.env.is_file() else None
+        return executer_superviseur(Lancement(dossier, config, fichiers, fichier_env))
+    except ErreurConfiguration as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
 
 def _dossier_donnees(args: argparse.Namespace) -> DossierDonnees:
@@ -354,6 +401,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.commande == "demarrage":
         return _demarrage(args)
+    if args.commande in (SOUS_COMMANDE_SERVICE, "agent"):
+        return _commande_superviseur(args)
 
     _analyseur().print_help()
     return 0
