@@ -7,9 +7,10 @@
       agents/<agent>/agent.db        une base par agent (ET-DON-02)
       telemetrie.db                  spans et agrégats de tous les processus (ET-OBS-03)
       objets/sha256/ab/cdef…         magasin adressé par contenu (ET-DON-03)
-      sauvegardes/avant-migration/   copies à chaud prises avant chaque migration (ET-DON-04)
-
-Le dépôt d'état Git (lot 1.7) sera écrit dans ``<racine>/<depot_etat.chemin>``.
+      sauvegardes/avant-migration/   copies à chaud, repli du point avant migration (ET-DON-04)
+      sauvegardes/avant-restauration-<date>/  bases remplacées par une restauration
+      machine.json                   identité de cette machine (verrous d'instance)
+      etat-estran/                   dépôt d'état Git (``depot_etat.chemin``, ADR 0012)
 """
 
 from __future__ import annotations

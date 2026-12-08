@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from estran.persistance.dossiers import DossierDonnees
 from estran.persistance.migration import (
     Base,
+    CrochetAvant,
     EtatMigration,
     etat,
     migrer,
@@ -18,15 +19,21 @@ from estran.persistance.migration import (
 from estran.persistance.moteur import creer_moteur
 
 
-def initialiser(dossier: DossierDonnees, agents: Iterable[str] = ()) -> list[EtatMigration]:
+def initialiser(
+    dossier: DossierDonnees,
+    agents: Iterable[str] = (),
+    *,
+    avant: CrochetAvant | None = None,
+) -> list[EtatMigration]:
     """Crée l'arborescence et amène ``commun.db``, ``telemetrie.db`` et chaque ``agent.db`` au
     dernier schéma.
 
-    Les agents déjà présents sont migrés eux aussi. Chaque base existante en retard est
-    copiée à chaud avant d'être migrée.
+    Les agents déjà présents sont migrés eux aussi. Avant de migrer une base existante en
+    retard, le crochet ``avant`` est appelé : par défaut une copie à chaud ; la ligne de
+    commande passe un point de sauvegarde Git (``PointsSauvegarde.crochet_avant_migration``).
     """
     dossier.creer()
-    crochet = sauvegarde_avant_migration(dossier.sauvegardes_avant_migration)
+    crochet = avant or sauvegarde_avant_migration(dossier.sauvegardes_avant_migration)
     etats = [
         migrer(dossier.commun_db, Base.COMMUN, avant=crochet),
         migrer(dossier.telemetrie_db, Base.TELEMETRIE, avant=crochet),

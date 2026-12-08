@@ -38,7 +38,7 @@ VER, SAV, ACC.
 | 1.4 Événements | Décorateur de span commun, file bornée, `telemetrie.db` | MON-01 à 03, ET-CTR-04, ET-OBS-01 à 03 |
 | 1.5 Boucle et reprise ✓ | Boucle complète avec points de reprise, journal d'actions idempotent, détecteur de non-progrès | QUA-01, ET-BCL-01, 03, 04 |
 | 1.6 Superviseur ✓ | Processus agents, battement, redémarrage avec délai croissant, arrêt propre, rechargement transactionnel de la config | ET-ARC-02, 03, ET-CFG-02 |
-| 1.7 Dépôt d'état et sauvegardes | Export déterministe, dulwich, scanner de secrets, points de sauvegarde et restauration, verrou d'instance | VER, SAV, ET-VER-01 à 04, ET-SAV-01 à 05 |
+| 1.7 Dépôt d'état et sauvegardes ✓ | Export déterministe, dulwich, scanner de secrets, points de sauvegarde et restauration, verrou d'instance | VER, SAV, ET-VER-01 à 04, ET-SAV-01 à 05 |
 | 1.8 Interface minimale ✓ | API FastAPI locale, SPA React Aria : kanban, état des agents, journal ; tests axe-core ([ADR 0015](adr/0015-interface-minimale.md)) | ACC, ET-UI-01, ET-ACC-01, 02 |
 | 1.9 Démarrage automatique | systemd utilisateur (ou système sur Pi et VPS), LaunchAgent, tâche planifiée Windows, commande `estran demarrage` | PLT-03 |
 | 1.10 Recette du lot | Test de reprise par injection de pannes, prototype de mesures de performance (section 13.3) | QUA-01 |
@@ -67,11 +67,15 @@ RapidFuzz, hashtags ; fusion RRF pondérée. Couvre RAG sauf e-mails.
       (EF-RAG-05, ET-RAG-01, 02 ; [ADR 0009](adr/0009-rag-embedding-et-vectoriel.md)).
 - [x] 3.3 Index plein texte flou : FTS5 trigram et RapidFuzz (EF-RAG-07).
 - [x] 3.4 Étiquetage par modèle avec secours à règles, normalisation et index des hashtags
-      (EF-RAG-06) ; voisins sémantiques des hashtags avec le pipeline.
+      (EF-RAG-06) ; voisins sémantiques des hashtags
+      ([ADR 0014](adr/0014-rag-voisins-et-file-embedding.md)).
+- [x] File d'embedding à basse priorité partagée entre agents (ET-RAG-02, ADR 0014).
 - [x] 3.5 Fusion RRF pondérée, analyse de la requête et mise en forme balisée (EF-RAG-08).
 - [x] Pipeline d'indexation incrémentale et de recherche, commandes `estran rag indexer`,
       `chercher` et `evaluer` (rappel@k, ET-RAG-05) ; [ADR 0010](adr/0010-rag-pipeline.md).
-- [ ] 3.6 Connecteur web.
+- [x] Extraction PDF, Office et OpenDocument ([ADR 0013](adr/0013-rag-web-et-documents.md)).
+- [x] 3.6 Connecteur web : robots.txt, requêtes conditionnelles, commande
+      `estran rag indexer --web` (EF-RAG-03).
 - [ ] 3.7 Rappel@10 et performances sur Raspberry Pi 5 (ET-RAG-03, 05).
 
 ## Lot 4 : contrôle
