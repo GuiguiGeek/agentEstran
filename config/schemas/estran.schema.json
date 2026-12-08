@@ -152,6 +152,72 @@
       "title": "ConfigSauvegardes",
       "type": "object"
     },
+    "ConfigSuperviseur": {
+      "additionalProperties": false,
+      "description": "Supervision des processus d'agents (étape 1.6, ET-ARC-02, ET-ARC-03, ET-CFG-02).",
+      "properties": {
+        "intervalle_battement_s": {
+          "default": 2.0,
+          "exclusiveMinimum": 0,
+          "maximum": 5,
+          "title": "Intervalle Battement S",
+          "type": "number"
+        },
+        "battement_max_s": {
+          "default": 8.0,
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Battement Max S",
+          "type": "number"
+        },
+        "delai_arret_s": {
+          "default": 30.0,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Delai Arret S",
+          "type": "number"
+        },
+        "redemarrage_initial_s": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Redemarrage Initial S",
+          "type": "number"
+        },
+        "redemarrage_max_s": {
+          "default": 300.0,
+          "exclusiveMinimum": 0,
+          "title": "Redemarrage Max S",
+          "type": "number"
+        },
+        "stabilite_s": {
+          "default": 60.0,
+          "exclusiveMinimum": 0,
+          "title": "Stabilite S",
+          "type": "number"
+        },
+        "attente_min_s": {
+          "default": 2.0,
+          "exclusiveMinimum": 0,
+          "title": "Attente Min S",
+          "type": "number"
+        },
+        "attente_max_s": {
+          "default": 30.0,
+          "exclusiveMinimum": 0,
+          "title": "Attente Max S",
+          "type": "number"
+        },
+        "surveillance_config_s": {
+          "default": 2.0,
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Surveillance Config S",
+          "type": "number"
+        }
+      },
+      "title": "ConfigSuperviseur",
+      "type": "object"
+    },
     "ConfigTelegram": {
       "additionalProperties": false,
       "properties": {
@@ -297,6 +363,9 @@
     },
     "boucle": {
       "$ref": "#/$defs/ConfigBoucle"
+    },
+    "superviseur": {
+      "$ref": "#/$defs/ConfigSuperviseur"
     }
   },
   "title": "ConfigEstran",

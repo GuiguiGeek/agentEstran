@@ -16,3 +16,4 @@ celle qui la remplace.
 | [0008](0008-boucle-agentique.md) | Boucle agentique, points de reprise et journal d'actions | proposée |
 | [0009](0009-rag-embedding-et-vectoriel.md) | RAG : embedding local sur CPU et index vectoriel sqlite-vec | proposée |
 | [0010](0010-rag-pipeline.md) | RAG : pipeline d'indexation et de recherche | proposée |
+| [0011](0011-superviseur.md) | Superviseur, processus d'agents et liaison par flux standard | proposée |
