@@ -1,0 +1,314 @@
+{
+  "$defs": {
+    "Capacite": {
+      "enum": [
+        "outils",
+        "thinking",
+        "vision",
+        "sortie_structuree",
+        "cache_prompt"
+      ],
+      "title": "Capacite",
+      "type": "string"
+    },
+    "EntreeModele": {
+      "additionalProperties": false,
+      "description": "Une entrée du registre (spécifications techniques, section 12.2).",
+      "properties": {
+        "nom": {
+          "description": "Nom local libre : minuscules, chiffres, point, tiret, souligné.",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9._-]*$",
+          "title": "Nom",
+          "type": "string"
+        },
+        "fournisseur": {
+          "$ref": "#/$defs/Fournisseur"
+        },
+        "identifiant": {
+          "description": "Identifiant chez le fournisseur.",
+          "minLength": 1,
+          "title": "Identifiant",
+          "type": "string"
+        },
+        "point_acces": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "URL ; obligatoire pour un serveur compatible OpenAI.",
+          "title": "Point Acces"
+        },
+        "secret": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9_]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nom du secret dans le Coffre (jamais la valeur).",
+          "title": "Secret"
+        },
+        "fenetre": {
+          "description": "Fenêtre de contexte, en tokens.",
+          "exclusiveMinimum": 0,
+          "title": "Fenetre",
+          "type": "integer"
+        },
+        "sortie_max": {
+          "description": "Sortie maximale, en tokens.",
+          "exclusiveMinimum": 0,
+          "title": "Sortie Max",
+          "type": "integer"
+        },
+        "prix": {
+          "$ref": "#/$defs/Prix"
+        },
+        "capacites": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Capacite"
+          },
+          "title": "Capacites",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "tokenizer": {
+          "description": "« api », « estimation » ou nom d'un tokenizer local.",
+          "minLength": 1,
+          "title": "Tokenizer",
+          "type": "string"
+        },
+        "parametres": {
+          "$ref": "#/$defs/Parametres"
+        },
+        "repli": {
+          "anyOf": [
+            {
+              "description": "Nom local libre : minuscules, chiffres, point, tiret, souligné.",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9._-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Modèle du registre en repli.",
+          "title": "Repli"
+        },
+        "limites": {
+          "$ref": "#/$defs/Limites"
+        }
+      },
+      "required": [
+        "nom",
+        "fournisseur",
+        "identifiant",
+        "fenetre",
+        "sortie_max",
+        "prix",
+        "tokenizer"
+      ],
+      "title": "EntreeModele",
+      "type": "object"
+    },
+    "Fournisseur": {
+      "enum": [
+        "anthropic",
+        "google",
+        "openai",
+        "compatible-openai"
+      ],
+      "title": "Fournisseur",
+      "type": "string"
+    },
+    "Limites": {
+      "additionalProperties": false,
+      "properties": {
+        "requetes_par_minute": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requetes Par Minute"
+        },
+        "tokens_par_minute": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tokens Par Minute"
+        }
+      },
+      "title": "Limites",
+      "type": "object"
+    },
+    "Parametres": {
+      "additionalProperties": false,
+      "description": "Paramètres d'appel par défaut d'un modèle.",
+      "properties": {
+        "temperature": {
+          "anyOf": [
+            {
+              "maximum": 2,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Temperature"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Effort de raisonnement, pour les modèles qui l'acceptent.",
+          "title": "Effort"
+        },
+        "budget_thinking": {
+          "anyOf": [
+            {
+              "minimum": 1024,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Budget de thinking fixe (anciens modèles seulement).",
+          "title": "Budget Thinking"
+        },
+        "delai_s": {
+          "default": 120,
+          "description": "Délai maximal d'un appel, secondes.",
+          "exclusiveMinimum": 0,
+          "title": "Delai S",
+          "type": "number"
+        },
+        "reessais": {
+          "default": 3,
+          "description": "Essais sur erreur temporaire avant repli (ET-BCL-02).",
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Reessais",
+          "type": "integer"
+        },
+        "supplementaires": {
+          "additionalProperties": true,
+          "description": "Paramètres transmis tels quels au fournisseur.",
+          "title": "Supplementaires",
+          "type": "object"
+        }
+      },
+      "title": "Parametres",
+      "type": "object"
+    },
+    "Prix": {
+      "additionalProperties": false,
+      "description": "Prix en dollars par million de tokens (0 pour un modèle local).",
+      "properties": {
+        "entree": {
+          "minimum": 0,
+          "title": "Entree",
+          "type": "number"
+        },
+        "sortie": {
+          "minimum": 0,
+          "title": "Sortie",
+          "type": "number"
+        },
+        "cache_lu": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Absent : prix d'entrée (estimation prudente).",
+          "title": "Cache Lu"
+        },
+        "cache_ecrit": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Absent : prix d'entrée (estimation prudente).",
+          "title": "Cache Ecrit"
+        }
+      },
+      "required": [
+        "entree",
+        "sortie"
+      ],
+      "title": "Prix",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``modeles.yaml``.",
+  "properties": {
+    "modeles": {
+      "items": {
+        "$ref": "#/$defs/EntreeModele"
+      },
+      "minItems": 1,
+      "title": "Modeles",
+      "type": "array"
+    }
+  },
+  "required": [
+    "modeles"
+  ],
+  "title": "RegistreModeles",
+  "type": "object"
+}

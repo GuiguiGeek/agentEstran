@@ -52,3 +52,4 @@ jobs:
           uv run estran theme compiler --sortie /tmp/estran.css
           uv run estran donnees initialiser --racine "${{ runner.temp }}/estran" --agent principal
           uv run estran donnees etat --racine "${{ runner.temp }}/estran"
+          uv run estran modeles verifier

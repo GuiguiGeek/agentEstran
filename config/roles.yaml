@@ -1,13 +1,25 @@
-# Affectation des rôles et des niveaux aux modèles du registre (EF-MOD-04). Exemple, lot 1.
+# yaml-language-server: $schema=./schemas/roles.schema.json
+# Affectation des niveaux et des rôles aux modèles du registre (EF-MOD-04, EF-ROUT-04),
+# relue à chaud. Pour un niveau, le premier modèle disponible est utilisé, les suivants et
+# les replis déclarés dans modeles.yaml servent de secours.
+
 niveaux:
   leger: [local-leger]
   standard: [claude-standard]
-  expert: [claude-standard]
+  expert: [claude-expert]
 
 roles:
   classement: local-leger
   curateur: local-leger
   compaction: local-leger
   etiquetage: local-leger
-  validation: claude-standard
+  validation: claude-standard   # distinct de l'exécutant (EF-KAN-06)
   resume_forum: local-leger
+
+# Surcharges par agent : ce qui n'est pas précisé hérite des valeurs ci-dessus.
+agents: {}
+#  veilleur:
+#    niveaux:
+#      standard: [gemini-leger]
+#    roles:
+#      curateur: gemini-leger
