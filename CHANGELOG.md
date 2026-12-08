@@ -7,6 +7,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Persistance (étape 1.1) : dossier de données unique, `commun.db` et une `agent.db` par
+  agent en SQLite WAL, SQLAlchemy 2, migrations Alembic réversibles précédées d'une copie à
+  chaud, identifiants ULID, magasin d'objets adressé par SHA-256, sérialisation déterministe et
+  incrémentale pour l'export Git, commandes `estran donnees initialiser` et `estran donnees
+  etat` (ET-DON-01 à 04).
+- Licence Apache 2.0.
 - Squelette du projet : paquet Python `estran` (uv, Python 3.12), 23 contrats de modules
   versionnés, configuration `estran.yaml` validée avec surcharge `ESTRAN_*`, chargeur de
   plugins par points d'entrée, plateforme par défaut, ligne de commande `estran`.
