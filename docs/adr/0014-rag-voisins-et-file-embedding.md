@@ -1,4 +1,4 @@
-# ADR 0013 : RAG, voisins sémantiques des hashtags et file d'embedding partagée
+# ADR 0014 : RAG, voisins sémantiques des hashtags et file d'embedding partagée
 
 - Statut : proposée
 - Date : 2026-12-08
