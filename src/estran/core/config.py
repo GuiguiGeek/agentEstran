@@ -89,6 +89,23 @@ class ConfigTelemetrie(Strict):
     retention_jours_jours: int = Field(default=365, ge=1)
 
 
+class ConfigBoucle(Strict):
+    """Garde-fous de la boucle agentique (spécifications techniques 6.1, ET-BCL-04)."""
+
+    #: Tours au plus par boucle ; au-delà, la boucle passe à la validation.
+    tours_max: int = Field(default=30, ge=1)
+    #: Coupe-circuit : même appel d'outil (mêmes paramètres) demandé N fois dans une boucle.
+    repetitions_identiques_max: int = Field(default=3, ge=2)
+    #: Coupe-circuit : M tours d'affilée sans élément nouveau (réponse ou résultat d'outil).
+    tours_sans_progres_max: int = Field(default=5, ge=1)
+    #: Durée du verrou d'une carte, renouvelé à chaque tour (ET-BUS-07).
+    bail_s: int = Field(default=300, ge=10)
+    #: Longueur maximale (caractères) d'un résultat d'outil remis au modèle.
+    longueur_resultat_max: int = Field(default=20_000, ge=100)
+    #: Estimation de tokens à partir de laquelle le compacteur (lot 2) est appelé.
+    seuil_compaction_tokens: int = Field(default=100_000, ge=1000)
+
+
 class ConfigEstran(Strict):
     """Contenu de ``estran.yaml`` : paramètres d'installation, non rechargés à chaud."""
 
@@ -101,6 +118,7 @@ class ConfigEstran(Strict):
     sauvegardes: ConfigSauvegardes = Field(default_factory=ConfigSauvegardes)
     depot_etat: ConfigDepotEtat = Field(default_factory=ConfigDepotEtat)
     telemetrie: ConfigTelemetrie = Field(default_factory=ConfigTelemetrie)
+    boucle: ConfigBoucle = Field(default_factory=ConfigBoucle)
 
 
 def _surcharges_env(env: Mapping[str, str]) -> dict[str, Any]:

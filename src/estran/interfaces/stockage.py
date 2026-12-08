@@ -4,7 +4,16 @@ from collections.abc import Sequence
 from typing import Any, Protocol, runtime_checkable
 
 from estran.interfaces.base import contrat
-from estran.interfaces.types import Acteur, Carte, EtatCarte
+from estran.interfaces.types import (
+    Acteur,
+    ActionJournal,
+    Carte,
+    EtatCarte,
+    PointReprise,
+    Recu,
+    StatutAction,
+    StatutBoucle,
+)
 
 
 @runtime_checkable
@@ -116,3 +125,65 @@ class Kanban(Protocol):
         ...
 
     async def liberer(self, id_carte: str, agent: str) -> None: ...
+
+
+@runtime_checkable
+@contrat("JournalBoucle", "0.1.0")
+class JournalBoucle(Protocol):
+    """Boucles, tours, points de reprise et journal d'actions d'un agent (ET-BCL-01, QUA-01).
+
+    Tout ce qu'il faut pour reprendre une boucle exactement où un crash l'a laissée, sans
+    refaire une action déjà faite. Le contenu volumineux (contexte, messages, résultats) vit
+    hors de la base, adressé par contenu (ET-DON-03).
+    """
+
+    async def ouvrir_boucle(self, id_carte: str, niveau: str | None) -> str:
+        """Crée une boucle « en cours » pour la carte et renvoie son identifiant."""
+        ...
+
+    async def boucle_ouverte(self, id_carte: str) -> str | None:
+        """La boucle encore « en cours » de cette carte (reprise après panne), s'il y en a."""
+        ...
+
+    async def ecrire_point(self, point: PointReprise) -> None:
+        """Écrit un point de reprise ; le dernier écrit fait foi."""
+        ...
+
+    async def dernier_point(self, id_boucle: str) -> PointReprise | None: ...
+
+    async def enregistrer_tour(
+        self, id_boucle: str, rang: int, messages: list[dict[str, Any]],
+        appels_outils: list[dict[str, Any]],
+    ) -> None:  # fmt: skip
+        """Archive les messages bruts d'un tour ; réécrire le même rang est sans effet."""
+        ...
+
+    async def prevoir_action(
+        self, id_boucle: str, outil: str, parametres: dict[str, Any], cle: str
+    ) -> ActionJournal:
+        """Inscrit l'action « prévue » ; si la clé existe déjà, renvoie l'action connue."""
+        ...
+
+    async def marquer_action(
+        self, id_action: str, statut: StatutAction, resultat: str | None = None
+    ) -> ActionJournal:
+        """Fait avancer l'action ; un statut final (faite, échouée) ne change plus."""
+        ...
+
+    async def actions(
+        self, id_boucle: str, statuts: Sequence[StatutAction] | None = None
+    ) -> list[ActionJournal]: ...
+
+    async def lire_resultat(self, id_action: str) -> str | None:
+        """Résultat archivé d'une action faite ou échouée."""
+        ...
+
+    async def declarer_inconnues(self, id_boucle: str) -> list[ActionJournal]:
+        """Au redémarrage : les actions « en cours » deviennent « inconnues » (ET-BCL-01)."""
+        ...
+
+    async def cloturer_boucle(self, id_boucle: str, statut: StatutBoucle, recu: Recu) -> None:
+        """Ferme la boucle avec son statut, ses totaux et son reçu archivé."""
+        ...
+
+    async def lire_recu(self, id_boucle: str) -> Recu | None: ...

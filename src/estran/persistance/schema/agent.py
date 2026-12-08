@@ -88,6 +88,7 @@ class Boucle(BaseAgent):
     __tablename__ = "boucle"
 
     carte_id: Mapped[str] = mapped_column(ForeignKey("carte.id"), index=True)
+    #: en_cours, terminee, echouee, suspendue, interrompue ou abandonnee.
     debut: Mapped[datetime]
     fin: Mapped[datetime | None]
     statut: Mapped[str] = mapped_column(String(32), default="en_cours")
@@ -96,6 +97,10 @@ class Boucle(BaseAgent):
     cout: Mapped[float] = mapped_column(default=0.0)
     tokens_entree: Mapped[int] = mapped_column(default=0)
     tokens_sortie: Mapped[int] = mapped_column(default=0)
+    #: Pourquoi la boucle s'est arrêtée (verdict, coupe-circuit, budget…).
+    motif: Mapped[str | None] = mapped_column(Text)
+    #: Reçu de la boucle (JSON) dans le magasin d'objets (EF-KAN-08).
+    recu: Mapped[str | None] = mapped_column(ForeignKey("objet.empreinte"))
 
 
 class Tour(BaseAgent):
@@ -116,6 +121,7 @@ class PointReprise(BaseAgent):
 
     boucle_id: Mapped[str] = mapped_column(ForeignKey("boucle.id"), index=True)
     etape: Mapped[str] = mapped_column(String(64))
+    #: Contexte sérialisé (JSON) de la boucle à la fin de l'étape, dans le magasin d'objets.
     contexte: Mapped[str | None] = mapped_column(ForeignKey("objet.empreinte"))
     actions_en_cours: Mapped[list[str]] = mapped_column(JSON, default=list)
 
