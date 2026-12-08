@@ -36,6 +36,10 @@ class PointSauvegarde(BaseCommun):
     type: Mapped[str] = mapped_column(String(16), default="auto")
     declencheur: Mapped[str] = mapped_column(String(64))
     resume: Mapped[str] = mapped_column(Text, default="")
+    #: Agent et carte à l'origine d'un point automatique (fin de carte), pour la liste
+    #: des points (EF-SAV-04).
+    agent: Mapped[str | None] = mapped_column(String(63))
+    carte: Mapped[str | None] = mapped_column(String(26))
     #: Rempli une fois le commit fait ; vide tant que le point est en préparation.
     commit: Mapped[str | None] = mapped_column(String(64))
     etiquette: Mapped[str | None] = mapped_column(String(255), unique=True)
