@@ -32,7 +32,7 @@ VER, SAV, ACC.
 
 | Étape | Contenu | Exigences |
 | --- | --- | --- |
-| 1.1 Persistance | SQLite WAL, SQLAlchemy 2, migrations Alembic, ULID, `agent.db` et `commun.db`, stockage adressé par contenu | ET-DON-01 à 04 |
+| 1.1 Persistance ✓ | SQLite WAL, SQLAlchemy 2, migrations Alembic, ULID, `agent.db` et `commun.db`, stockage adressé par contenu | ET-DON-01 à 04 |
 | 1.2 Kanban | Machine d'états des cartes, dépendances acycliques, verrou par mise à jour conditionnelle | KAN, ET-BUS-07 |
 | 1.3 Registre de modèles | Schémas de `modeles.yaml` et `roles.yaml`, adaptateur LiteLLM, commande « tester ce modèle », réessais et repli | MOD-03, MOD-04, ROUT-04, ET-BCL-02, ET-CFG-05 |
 | 1.4 Événements | Décorateur de span commun, file bornée, `telemetrie.db` | MON-01 à 03, ET-CTR-04, ET-OBS-01 à 03 |
@@ -96,11 +96,12 @@ Connecteur e-mail (IMAP en lecture seule) pour le RAG, jeu de tâches de référ
 audit RGAA complet, endurance 72 h et tests de charge sur Raspberry Pi. Couvre RAG-02, QUA-06,
 ACC-10, QUA-02.
 
-## Points à trancher avant le lot 1
+## Décisions prises avant le lot 1
 
-- Licence du projet.
-- Protection de la branche `main` et revue obligatoire (ET-QUA-02) : à activer dans les
-  réglages GitHub.
+- Licence du projet : Apache 2.0 (8 décembre 2026).
+- Protection de la branche `main` (ET-QUA-02) : non activée tant que le dépôt est privé, car
+  elle y est payante. Chaque étape passe par une pull request avec la CI verte, fusionnée
+  seulement avec l'accord du propriétaire. À activer gratuitement si le dépôt devient public.
 - Développement sans aucun surcoût (décidé le 8 décembre 2026) : la CI automatique se limite
   à Linux x64 et ne doit pas dépasser le quota gratuit. Si le dépôt devient public, toutes les
   plateformes deviennent gratuites et peuvent repasser en automatique.

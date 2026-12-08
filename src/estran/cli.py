@@ -11,6 +11,8 @@ Commandes du squelette :
   estran theme compiler [--config config/interface.yaml] [--sortie fichier.css]
   estran theme apercu --sortie galerie.html
   estran theme schema
+  estran donnees initialiser [--racine DOSSIER] [--agent NOM]...
+  estran donnees etat [--racine DOSSIER]
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
 from estran.interfaces.erreurs import ErreurConfiguration
 from estran.modules.plateforme import PlateformeLocale
+from estran.persistance import DossierDonnees, EtatMigration, etats, initialiser, resoudre_racine
 from estran.themes.apercu import generer_apercu
 from estran.themes.catalogue import Catalogue, ErreurTheme, charger_theme
 from estran.themes.compilateur import compiler_css
@@ -69,7 +72,31 @@ def _analyseur() -> argparse.ArgumentParser:
     t_apercu = sous_theme.add_parser("apercu", help="Générer la galerie HTML des thèmes")
     t_apercu.add_argument("--sortie", type=Path, required=True)
     sous_theme.add_parser("schema", help="Afficher le schéma JSON de interface.yaml")
+
+    donnees = sous.add_parser("donnees", help="Bases de données et dossier de données")
+    sous_donnees = donnees.add_subparsers(dest="action", required=True)
+    init = sous_donnees.add_parser(
+        "initialiser", help="Créer le dossier de données et migrer toutes les bases"
+    )
+    init.add_argument("--agent", action="append", default=[], help="Agent à créer (répétable)")
+    etat = sous_donnees.add_parser("etat", help="Révision de schéma de chaque base")
+    for commande in (init, etat):
+        commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
+        commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
     return p
+
+
+def _dossier_donnees(args: argparse.Namespace) -> DossierDonnees:
+    if args.racine is not None:
+        return DossierDonnees(args.racine)
+    config = charger_config(args.fichier)
+    return DossierDonnees(resoudre_racine(config, PlateformeLocale()))
+
+
+def _afficher_etats(liste: list[EtatMigration]) -> None:
+    for e in liste:
+        statut = "à jour" if e.a_jour else "en retard"
+        print(f"{e.base.value}\t{e.actuelle or '-'}\t{statut}\t{e.chemin}")
 
 
 def _commande_theme(args: argparse.Namespace) -> int:
@@ -138,6 +165,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.commande == "theme":
         return _commande_theme(args)
+    if args.commande == "donnees":
+        try:
+            dossier = _dossier_donnees(args)
+            if args.action == "initialiser":
+                _afficher_etats(initialiser(dossier, args.agent))
+                print(f"Données prêtes dans {dossier.racine}")
+            else:
+                _afficher_etats(etats(dossier))
+        except ErreurConfiguration as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        return 0
     if args.commande == "modules":
         for module in lister_modules():
             print(f"{module.nom}\t{module.cible}")
