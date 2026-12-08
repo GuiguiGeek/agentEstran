@@ -76,6 +76,11 @@ def _empreinte(valeur: str) -> str:
 
 def _jeton_suspect(jeton: str) -> bool:
     nu = jeton.rstrip("=")
+    morceaux = re.split(r"[-_]", nu)
+    if len(morceaux) >= 3 and max(len(m) for m in morceaux) < 20:
+        # Mots reliés par des tirets (« 20261208T213529Z-apres-restauration-6d1f… ») :
+        # un identifiant lisible, pas une clé tirée au hasard.
+        return False
     return (
         any(c.islower() for c in nu)
         and any(c.isupper() for c in nu)
