@@ -40,7 +40,7 @@ VER, SAV, ACC.
 | 1.6 Superviseur | Processus agents, battement, redémarrage avec délai croissant, arrêt propre, rechargement transactionnel de la config | ET-ARC-02, 03, ET-CFG-02 |
 | 1.7 Dépôt d'état et sauvegardes | Export déterministe, dulwich, scanner de secrets, points de sauvegarde et restauration, verrou d'instance | VER, SAV, ET-VER-01 à 04, ET-SAV-01 à 05 |
 | 1.8 Interface minimale | API FastAPI locale, SPA React Aria : kanban, état des agents, journal ; tests axe-core | ACC, ET-UI-01, ET-ACC-01, 02 |
-| 1.9 Démarrage automatique | systemd utilisateur, LaunchAgent, tâche planifiée Windows | PLT-03 |
+| 1.9 Démarrage automatique | systemd utilisateur (ou système sur Pi et VPS), LaunchAgent, tâche planifiée Windows, commande `estran demarrage` | PLT-03 |
 | 1.10 Recette du lot | Test de reprise par injection de pannes, prototype de mesures de performance (section 13.3) | QUA-01 |
 
 ## Lot 2 : contexte et mémoire
