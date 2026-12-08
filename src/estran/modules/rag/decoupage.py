@@ -49,6 +49,7 @@ EXTENSIONS: dict[str, str] = {
             ".ps1", ".lua", ".sql", ".vue", ".svelte", ".scala", ".dart",
         )
     },
+    **{ext: ext[1:] for ext in (".pdf", ".docx", ".pptx", ".xlsx", ".odt", ".odp", ".ods")},
     **{ext: "texte" for ext in (".yaml", ".yml", ".toml", ".json", ".ini", ".cfg", ".csv")},
 }  # fmt: skip
 

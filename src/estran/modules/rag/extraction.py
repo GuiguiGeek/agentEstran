@@ -1,9 +1,8 @@
 """Extraction du texte et de la structure (étape 3.1, spécifications techniques 7.1).
 
-Chaque format est ramené à du Markdown, que le découpeur sait couper par structure. Ce
-module couvre les formats lisibles avec la bibliothèque standard : texte, Markdown, code et
-HTML. PDF et Office demanderont des dépendances optionnelles, ajoutées avec le connecteur qui
-en aura besoin.
+Chaque format est ramené à du Markdown, que le découpeur sait couper par structure : texte,
+Markdown, code et HTML ici ; PDF, Office et OpenDocument dans ``bureautique``.
+:func:`extraire` est le point d'entrée unique du pipeline.
 """
 
 from __future__ import annotations
@@ -14,6 +13,8 @@ from typing import ClassVar
 
 #: Au-delà, un fichier est ignoré : un document plus long est presque toujours généré.
 TAILLE_MAX_OCTETS = 2_000_000
+#: Un PDF ou un document bureautique est souvent plus lourd, images comprises.
+TAILLE_MAX_BUREAUTIQUE = 30_000_000
 
 
 def decoder(contenu: bytes) -> str | None:
@@ -99,6 +100,20 @@ class _VersMarkdown(HTMLParser):
             self.sortie.append(data)
         else:
             self.sortie.append(re.sub(r"\s+", " ", data))
+
+
+def extraire(contenu: bytes, type_document: str) -> tuple[str, str] | None:
+    """Texte à découper et type à donner au découpeur ; ``None`` si le contenu est illisible.
+
+    Un document bureautique devient du Markdown ; le reste est décodé tel quel (le découpeur
+    sait traiter HTML, Markdown, code et texte).
+    """
+    from estran.modules.rag.bureautique import TYPES_BUREAUTIQUES, bureautique_vers_markdown
+
+    if type_document in TYPES_BUREAUTIQUES:
+        return bureautique_vers_markdown(contenu, type_document), "markdown"
+    texte = decoder(contenu)
+    return None if texte is None else (texte, type_document)
 
 
 def html_vers_markdown(html: str) -> str:

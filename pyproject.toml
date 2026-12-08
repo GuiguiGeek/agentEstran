@@ -28,6 +28,7 @@ dependencies = [
     "onnxruntime>=1.32.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "tokenizers>=0.23.3",
     "numpy>=2.5.5",
+    "pypdf>=7.2.0",
 ]
 
 [project.scripts]
@@ -45,6 +46,7 @@ estran = "estran.cli:main"
 "rag.decoupeur" = "estran.modules.rag:DecoupeurStructure"
 "rag.connecteur.dossier" = "estran.modules.rag:ConnecteurDossier"
 "rag.connecteur.git" = "estran.modules.rag:ConnecteurDepotGit"
+"rag.connecteur.web" = "estran.modules.rag:ConnecteurWeb"
 "rag.texte.sqlite" = "estran.modules.rag:IndexTexteSQLite"
 "rag.etiqueteur.modele" = "estran.modules.rag:EtiqueteurModele"
 "rag.etiqueteur.regles" = "estran.modules.rag:EtiqueteurRegles"
