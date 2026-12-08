@@ -5,6 +5,7 @@
     <racine>/
       commun.db                      bus, annuaire, kanban partagé, points de sauvegarde
       agents/<agent>/agent.db        une base par agent (ET-DON-02)
+      telemetrie.db                  spans et agrégats de tous les processus (ET-OBS-03)
       objets/sha256/ab/cdef…         magasin adressé par contenu (ET-DON-03)
       sauvegardes/avant-migration/   copies à chaud prises avant chaque migration (ET-DON-04)
 
@@ -52,6 +53,10 @@ class DossierDonnees:
     @property
     def commun_db(self) -> Path:
         return self.racine / "commun.db"
+
+    @property
+    def telemetrie_db(self) -> Path:
+        return self.racine / "telemetrie.db"
 
     @property
     def agents(self) -> Path:

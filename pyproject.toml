@@ -32,6 +32,8 @@ estran = "estran.cli:main"
 "modeles.litellm" = "estran.modules.modeles:FournisseurLiteLLM"
 "plateforme.defaut" = "estran.modules.plateforme:PlateformeLocale"
 "kanban.sqlite" = "estran.modules.kanban:KanbanSQLite"
+"telemetrie.sqlite" = "estran.modules.telemetrie:PuitsSQLite"
+"telemetrie.memoire" = "estran.modules.telemetrie:PuitsMemoire"
 
 [dependency-groups]
 dev = [

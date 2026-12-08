@@ -40,7 +40,7 @@ class BusMessages(Protocol):
 
 
 @runtime_checkable
-@contrat("PuitsEvenements", "0.1.0")
+@contrat("PuitsEvenements", "0.2.0")
 class PuitsEvenements(Protocol):
     """Recevoir la télémétrie : SQLite local, OTLP en option (EF-MON)."""
 
@@ -48,4 +48,6 @@ class PuitsEvenements(Protocol):
         """Ne bloque jamais : file bornée, échantillonnage si pleine (ET-OBS-02)."""
         ...
 
-    async def vider(self) -> None: ...
+    async def vider(self) -> None:
+        """Écrit tout ce qui est en file avant de rendre la main."""
+        ...

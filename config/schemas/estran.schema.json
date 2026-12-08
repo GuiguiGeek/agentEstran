@@ -132,6 +132,69 @@
       "title": "ConfigTelegram",
       "type": "object"
     },
+    "ConfigTelemetrie": {
+      "additionalProperties": false,
+      "description": "Collecte des spans (ET-OBS-02) et rétention (EF-MON-04, ET-OBS-03).",
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "taille_file": {
+          "default": 10000,
+          "minimum": 100,
+          "title": "Taille File",
+          "type": "integer"
+        },
+        "seuil_echantillonnage": {
+          "default": 0.8,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Seuil Echantillonnage",
+          "type": "number"
+        },
+        "taux_echantillonnage": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Taux Echantillonnage",
+          "type": "integer"
+        },
+        "taille_lot": {
+          "default": 500,
+          "minimum": 1,
+          "title": "Taille Lot",
+          "type": "integer"
+        },
+        "intervalle_vidage_s": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Intervalle Vidage S",
+          "type": "number"
+        },
+        "retention_spans_jours": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Retention Spans Jours",
+          "type": "integer"
+        },
+        "retention_minutes_jours": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Retention Minutes Jours",
+          "type": "integer"
+        },
+        "retention_jours_jours": {
+          "default": 365,
+          "minimum": 1,
+          "title": "Retention Jours Jours",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigTelemetrie",
+      "type": "object"
+    },
     "ProfilMateriel": {
       "enum": [
         "auto",
@@ -184,6 +247,9 @@
     },
     "depot_etat": {
       "$ref": "#/$defs/ConfigDepotEtat"
+    },
+    "telemetrie": {
+      "$ref": "#/$defs/ConfigTelemetrie"
     }
   },
   "title": "ConfigEstran",

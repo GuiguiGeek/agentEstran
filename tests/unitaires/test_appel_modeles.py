@@ -164,3 +164,28 @@ def test_politique_delai_plafonnee() -> None:
     politique = PolitiqueDelai(initial_s=1, facteur=2, maximum_s=5)
     assert politique.delai(10, 0.999) <= 5
     assert politique.delai(1, 0.0) == pytest.approx(0.5)
+
+
+def test_mon01_spans_de_l_appel_et_de_chaque_essai(config: ConfigModeles) -> None:
+    from estran.core import evenements as ev
+    from estran.interfaces.types import StatutEvenement
+    from estran.modules.telemetrie import PuitsMemoire
+
+    puits = PuitsMemoire()
+    bus = ev.BusEvenements()
+    bus.brancher(puits)
+    ancien = ev.definir_bus(bus)
+    try:
+        appel, _, _ = preparer(config, {"fort": [ErreurQuota("quota")]})
+        asyncio.run(appel.generer_pour_niveau(Niveau.STANDARD, MESSAGES))
+    finally:
+        ev.definir_bus(ancien)
+    essai_fort, essai_local, racine = puits.evenements
+    assert racine.nom == "modeles.appel" and racine.attributs["modele"] == "local"
+    assert essai_fort.nom == essai_local.nom == "modeles.generer"
+    assert essai_fort.id_parent == essai_local.id_parent == racine.id_span
+    assert essai_fort.statut is StatutEvenement.ERREUR
+    assert essai_fort.attributs["gen_ai.provider.name"] == "anthropic"
+    assert essai_fort.attributs["gen_ai.request.model"] == "claude-opus-5-5"
+    assert essai_local.statut is StatutEvenement.OK
+    assert essai_local.attributs["gen_ai.usage.input_tokens"] == 0

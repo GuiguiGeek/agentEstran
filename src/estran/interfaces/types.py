@@ -4,6 +4,7 @@ Ce sont des modèles Pydantic sérialisables en JSON. Ils sont volontairement
 minimaux : chaque lot les complétera au fil des besoins.
 """
 
+import secrets
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
@@ -128,14 +129,42 @@ class DecisionApprobation(StrEnum):
     A_APPROUVER = "a_approuver"
 
 
-class Evenement(BaseModel):
-    """Événement ou span de télémétrie (ET-OBS-01)."""
+class StatutEvenement(StrEnum):
+    OK = "ok"
+    ERREUR = "erreur"
+    ANNULE = "annule"
 
-    id_trace: str
+
+def nouvel_id_span() -> str:
+    """Identifiant de span au format OpenTelemetry : 8 octets en hexadécimal."""
+    return secrets.token_hex(8)
+
+
+def nouvel_id_trace() -> str:
+    """Identifiant de trace au format OpenTelemetry : 16 octets en hexadécimal."""
+    return secrets.token_hex(16)
+
+
+class Evenement(BaseModel):
+    """Span ou événement ponctuel de télémétrie (ET-OBS-01, EF-MON-01 et 02).
+
+    Un span couvre une opération (``fin`` renseignée à sa clôture) ; un événement ponctuel a
+    ``fin == debut``. Les spans d'une même trace s'imbriquent par ``id_parent`` : boucle,
+    puis tour, puis appel de modèle ou d'outil. Le nom suit la règle ``<module>.<opération>``.
+    """
+
+    id_trace: str = Field(default_factory=nouvel_id_trace)
+    id_span: str = Field(default_factory=nouvel_id_span)
     id_parent: str | None = None
     module: str
     nom: str
     debut: datetime
     fin: datetime | None = None
     attributs: dict[str, Any] = Field(default_factory=dict)
-    statut: str = "ok"
+    statut: StatutEvenement = StatutEvenement.OK
+
+    @property
+    def duree_ms(self) -> float | None:
+        if self.fin is None:
+            return None
+        return (self.fin - self.debut).total_seconds() * 1000
