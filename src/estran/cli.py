@@ -6,6 +6,8 @@ Commandes du squelette :
   estran config schema
   estran plateforme
   estran modules
+  estran donnees initialiser [--racine DOSSIER] [--agent NOM]...
+  estran donnees etat [--racine DOSSIER]
   estran modeles verifier | lister | tester <nom> | schema {modeles,roles}
 """
 
@@ -31,6 +33,7 @@ from estran.core.registre_modeles import (
 )
 from estran.interfaces.erreurs import ErreurConfiguration
 from estran.modules.plateforme import PlateformeLocale
+from estran.persistance import DossierDonnees, EtatMigration, etats, initialiser, resoudre_racine
 
 
 def _forcer_utf8() -> None:
@@ -56,6 +59,17 @@ def _analyseur() -> argparse.ArgumentParser:
     sous.add_parser("plateforme", help="Afficher la plateforme détectée")
     sous.add_parser("modules", help="Lister les modules et plugins installés")
 
+    donnees = sous.add_parser("donnees", help="Bases de données et dossier de données")
+    sous_donnees = donnees.add_subparsers(dest="action", required=True)
+    init = sous_donnees.add_parser(
+        "initialiser", help="Créer le dossier de données et migrer toutes les bases"
+    )
+    init.add_argument("--agent", action="append", default=[], help="Agent à créer (répétable)")
+    etat = sous_donnees.add_parser("etat", help="Révision de schéma de chaque base")
+    for commande in (init, etat):
+        commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
+        commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+
     modeles = sous.add_parser("modeles", help="Registre de modèles")
     modeles.add_argument("--modeles", type=Path, default=Path("config/modeles.yaml"))
     modeles.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
@@ -70,6 +84,19 @@ def _analyseur() -> argparse.ArgumentParser:
     schema = sous_modeles.add_parser("schema", help="Afficher un schéma JSON")
     schema.add_argument("fichier", choices=["modeles", "roles"])
     return p
+
+
+def _dossier_donnees(args: argparse.Namespace) -> DossierDonnees:
+    if args.racine is not None:
+        return DossierDonnees(args.racine)
+    config = charger_config(args.fichier)
+    return DossierDonnees(resoudre_racine(config, PlateformeLocale()))
+
+
+def _afficher_etats(liste: list[EtatMigration]) -> None:
+    for e in liste:
+        statut = "à jour" if e.a_jour else "en retard"
+        print(f"{e.base.value}\t{e.actuelle or '-'}\t{statut}\t{e.chemin}")
 
 
 def _commande_modeles(args: argparse.Namespace) -> int:
@@ -147,6 +174,18 @@ def main(argv: list[str] | None = None) -> int:
             "dossier_donnees": str(plateforme.dossier_donnees())
         }
         print(json.dumps(infos, indent=2, ensure_ascii=False))
+        return 0
+    if args.commande == "donnees":
+        try:
+            dossier = _dossier_donnees(args)
+            if args.action == "initialiser":
+                _afficher_etats(initialiser(dossier, args.agent))
+                print(f"Données prêtes dans {dossier.racine}")
+            else:
+                _afficher_etats(etats(dossier))
+        except ErreurConfiguration as exc:
+            print(exc, file=sys.stderr)
+            return 1
         return 0
     if args.commande == "modeles":
         return _commande_modeles(args)

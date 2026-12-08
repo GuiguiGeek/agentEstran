@@ -4,7 +4,8 @@ version = "0.1.0.dev0"
 description = "Estran : agent harnais autonome qui tourne en continu et gère son propre contexte."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "À définir" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Guillaume" }]
 classifiers = [
     "Programming Language :: Python :: 3.12",
@@ -17,6 +18,8 @@ dependencies = [
     "pydantic>=2.9",
     "pyyaml>=6.0",
     "python-dotenv>=1.0",
+    "sqlalchemy>=2.0",
+    "alembic>=1.14",
     "litellm==1.111.1",
 ]
 
@@ -38,7 +41,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling>=1.25"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

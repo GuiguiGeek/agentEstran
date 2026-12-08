@@ -24,6 +24,20 @@ def test_modules_liste_la_plateforme_par_defaut(capsys: pytest.CaptureFixture[st
     assert "plateforme.defaut" in capsys.readouterr().out
 
 
+def test_donnees_initialiser_puis_etat(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    racine = tmp_path / "donnees"
+    assert main(["donnees", "initialiser", "--racine", str(racine), "--agent", "principal"]) == 0
+    assert (racine / "agents" / "principal" / "agent.db").is_file()
+    capsys.readouterr()
+    assert main(["donnees", "etat", "--racine", str(racine)]) == 0
+    sortie = capsys.readouterr().out
+    assert sortie.count("à jour") == 2
+
+
+def test_donnees_nom_d_agent_invalide(tmp_path: Path) -> None:
+    assert main(["donnees", "initialiser", "--racine", str(tmp_path), "--agent", "../x"]) == 1
+
+
 def _args_modeles(*action: str) -> list[str]:
     config = RACINE / "config"
     return ["modeles", "--modeles", str(config / "modeles.yaml"),

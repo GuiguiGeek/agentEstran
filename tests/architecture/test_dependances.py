@@ -4,7 +4,14 @@ import ast
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[2] / "src" / "estran"
-INTERDITS_DANS_LE_NOYAU = ("estran.modules", "estran.api", "estran.cli")
+INTERDITS_DANS_LE_NOYAU = (
+    "estran.modules",
+    "estran.persistance",
+    "estran.api",
+    "estran.cli",
+    "sqlalchemy",
+    "alembic",
+)
 INTERDITS_DANS_LES_INTERFACES = ("estran.core", *INTERDITS_DANS_LE_NOYAU)
 
 

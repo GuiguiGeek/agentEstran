@@ -7,4 +7,5 @@ celle qui la remplace.
 | N° | Décision | Statut |
 | --- | --- | --- |
 | [0001](0001-structure-du-depot-et-socle.md) | Structure du dépôt et socle Python | proposée |
+| [0002](0002-persistance.md) | Persistance : SQLite, migrations, magasin d'objets | proposée |
 | [0003](0003-registre-de-modeles-et-litellm.md) | Registre de modèles, réessais et LiteLLM | proposée |
