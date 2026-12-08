@@ -324,13 +324,16 @@ def _commande_rag(args: argparse.Namespace) -> int:
 def _commande_rag_index(args: argparse.Namespace) -> int:
     from estran.modules.rag.connecteurs import ConnecteurDepotGit, ConnecteurDossier
     from estran.modules.rag.embedding import EmbedderONNX, dossier_modele
+    from estran.modules.rag.file_embedding import FileEmbedding
     from estran.modules.rag.pipeline import MoteurRag
 
     try:
         donnees = _dossier_donnees(args)
         dossier_agent = donnees.dossier_agent(args.agent)
-        embedder = EmbedderONNX(dossier_modele(donnees.racine))
-        embedder.charger()
+        onnx = EmbedderONNX(dossier_modele(donnees.racine))
+        onnx.charger()
+        # File partagée : un seul agent de la machine vectorise des documents à la fois.
+        embedder = FileEmbedding.pour_racine(onnx, donnees.racine)
         moteur = MoteurRag(dossier_agent / "rag.db", embedder)
         if args.objet == "indexer":
             connecteur: ConnecteurDossier | ConnecteurDepotGit
