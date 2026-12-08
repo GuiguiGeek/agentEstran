@@ -17,4 +17,4 @@ celle qui la remplace.
 | [0009](0009-rag-embedding-et-vectoriel.md) | RAG : embedding local sur CPU et index vectoriel sqlite-vec | proposée |
 | [0010](0010-rag-pipeline.md) | RAG : pipeline d'indexation et de recherche | proposée |
 | [0011](0011-superviseur.md) | Superviseur, processus d'agents et liaison par flux standard | proposée |
-| [0012](0012-rag-web-et-documents.md) | RAG : connecteur web, PDF, Office et OpenDocument | proposée |
+| [0013](0013-rag-web-et-documents.md) | RAG : connecteur web, PDF, Office et OpenDocument | proposée |
