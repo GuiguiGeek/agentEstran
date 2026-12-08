@@ -72,6 +72,23 @@ class ConfigDepotEtat(Strict):
     chiffrement: bool = True
 
 
+class ConfigTelemetrie(Strict):
+    """Collecte des spans (ET-OBS-02) et rétention (EF-MON-04, ET-OBS-03)."""
+
+    actif: bool = True
+    #: Capacité de la file mémoire ; au-delà, les spans sont écartés (jamais de blocage).
+    taille_file: int = Field(default=10_000, ge=100)
+    #: Remplissage de la file (fraction) à partir duquel on échantillonne.
+    seuil_echantillonnage: float = Field(default=0.8, gt=0, le=1)
+    #: Au-delà du seuil, on garde un span ordinaire sur N (les erreurs sont toujours gardées).
+    taux_echantillonnage: int = Field(default=10, ge=1)
+    taille_lot: int = Field(default=500, ge=1)
+    intervalle_vidage_s: float = Field(default=1.0, gt=0, le=60)
+    retention_spans_jours: int = Field(default=30, ge=1)
+    retention_minutes_jours: int = Field(default=30, ge=1)
+    retention_jours_jours: int = Field(default=365, ge=1)
+
+
 class ConfigEstran(Strict):
     """Contenu de ``estran.yaml`` : paramètres d'installation, non rechargés à chaud."""
 
@@ -83,6 +100,7 @@ class ConfigEstran(Strict):
     canaux: ConfigCanaux = Field(default_factory=ConfigCanaux)
     sauvegardes: ConfigSauvegardes = Field(default_factory=ConfigSauvegardes)
     depot_etat: ConfigDepotEtat = Field(default_factory=ConfigDepotEtat)
+    telemetrie: ConfigTelemetrie = Field(default_factory=ConfigTelemetrie)
 
 
 def _surcharges_env(env: Mapping[str, str]) -> dict[str, Any]:

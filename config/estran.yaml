@@ -39,3 +39,15 @@ depot_etat:
   distant: null              # ex. https://github.com/<compte>/etat-estran (dépôt privé exigé)
   secret_jeton: github_jeton_etat
   chiffrement: true
+
+# Télémétrie locale (telemetrie.db) : file mémoire bornée vidée par lots, jamais bloquante.
+telemetrie:
+  actif: true
+  taille_file: 10000            # au-delà : spans écartés et comptés, la boucle n'attend jamais
+  seuil_echantillonnage: 0.8    # file remplie à 80 % : on garde 1 span ordinaire sur N…
+  taux_echantillonnage: 10      # … N = 10 ; les spans en erreur sont toujours gardés
+  taille_lot: 500
+  intervalle_vidage_s: 1.0
+  retention_spans_jours: 30     # détail des spans
+  retention_minutes_jours: 30   # agrégats par minute
+  retention_jours_jours: 365    # agrégats par jour

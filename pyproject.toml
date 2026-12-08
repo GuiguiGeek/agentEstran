@@ -29,6 +29,8 @@ estran = "estran.cli:main"
 # exactement comme le ferait un plugin tiers (ET-PLG-01).
 [project.entry-points."estran.modules"]
 "plateforme.defaut" = "estran.modules.plateforme:PlateformeLocale"
+"telemetrie.sqlite" = "estran.modules.telemetrie:PuitsSQLite"
+"telemetrie.memoire" = "estran.modules.telemetrie:PuitsMemoire"
 
 [dependency-groups]
 dev = [

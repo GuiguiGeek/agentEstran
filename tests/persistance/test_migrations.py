@@ -20,11 +20,12 @@ from estran.persistance import (
     revenir,
 )
 from estran.persistance import migration as module_migration
-from estran.persistance.schema import BaseAgent, BaseCommun
+from estran.persistance.schema import BaseAgent, BaseCommun, BaseTelemetrie
 
 METADONNEES: dict[Base, MetaData] = {
     Base.AGENT: BaseAgent.metadata,
     Base.COMMUN: BaseCommun.metadata,
+    Base.TELEMETRIE: BaseTelemetrie.metadata,
 }
 
 MIGRATION_ESSAI = '''"""Essai : ajoute projet.note."""
