@@ -44,8 +44,12 @@ uv run ruff format .     # mise en forme
 uv run mypy              # typage strict
 ```
 
-L'intégration continue (GitHub Actions) lance le lint et le typage, puis les tests sur
-Linux x64 et arm64, Windows, macOS Apple Silicon et macOS Intel.
+L'intégration continue (GitHub Actions) doit rester gratuite. À chaque push et pull request,
+elle lance le lint, le typage et les tests sur Linux x64 seulement, ce qui consomme le moins
+du quota gratuit du dépôt privé. Les tests sur Linux arm64, Windows, macOS Apple Silicon et
+macOS Intel sont dans le workflow « Multiplateforme », lancé à la main avant une fusion
+importante. Sans moyen de paiement enregistré sur le compte GitHub, un quota épuisé bloque
+les exécutions au lieu d'être facturé.
 
 ## Organisation du dépôt
 

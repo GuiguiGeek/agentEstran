@@ -11,5 +11,6 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   versionnés, configuration `estran.yaml` validée avec surcharge `ESTRAN_*`, chargeur de
   plugins par points d'entrée, plateforme par défaut, ligne de commande `estran`.
 - Test d'architecture du sens des dépendances (ET-ARC-01) et tests de conformité des contrats.
-- Intégration continue sur Linux x64 et arm64, Windows, macOS ARM et Intel.
+- Intégration continue gratuite sur Linux x64, et matrice multiplateforme (Linux arm64,
+  Windows, macOS ARM et Intel) lancée à la main.
 - README, plan de développement par lots et première décision d'architecture.

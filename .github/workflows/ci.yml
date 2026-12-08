@@ -31,18 +31,11 @@ jobs:
       - run: uv run mypy
 
   tests:
-    name: Tests (${{ matrix.nom }})
+    # Sur un dépôt privé, seul Linux x64 tourne automatiquement : c'est le moins coûteux
+    # du quota gratuit. Les autres plateformes sont dans multiplateforme.yml (manuel).
+    name: Tests (linux-x64)
     needs: qualite
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { nom: linux-x64, os: ubuntu-latest }
-          - { nom: linux-arm64, os: ubuntu-24.04-arm }
-          - { nom: windows-x64, os: windows-latest }
-          - { nom: macos-arm64, os: macos-latest }
-          - { nom: macos-x64, os: macos-15-intel }
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7

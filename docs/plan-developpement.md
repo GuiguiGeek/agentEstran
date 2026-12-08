@@ -6,7 +6,8 @@ seul ; l'accessibilité et le multiplateforme s'appliquent dès le lot 1.
 
 Principes communs à toutes les étapes :
 
-- une étape = une pull request revue, avec la CI verte sur les cinq cibles ;
+- une étape = une pull request revue, avec la CI Linux verte ; la matrice multiplateforme
+  est lancée à la main avant la fin de chaque lot ;
 - chaque exigence `DOIT` traitée a au moins un test qui cite son identifiant ;
 - un contrat modifié change de version, et sa suite de conformité est mise à jour ;
 - toute nouvelle dépendance est ajoutée par `uv add`, donc verrouillée.
@@ -20,8 +21,8 @@ Principes communs à toutes les étapes :
 - [x] Chargeur de plugins par points d'entrée avec contrôle de version (ET-PLG-01, ET-PLG-02).
 - [x] Plateforme par défaut : détection du système et dossier de données (ET-DON-01).
 - [x] Test d'architecture du sens des dépendances (ET-ARC-01).
-- [x] CI : lint, format, typage strict, tests sur Linux x64 et arm64, Windows, macOS ARM et
-      Intel (ET-QUA-01, ET-QUA-02).
+- [x] CI gratuite : lint, format, typage strict et tests sur Linux x64 à chaque push ; matrice
+      Linux arm64, Windows, macOS ARM et Intel lancée à la main (ET-QUA-01, ET-QUA-02).
 
 ## Lot 1 : socle
 
@@ -90,6 +91,6 @@ ACC-10, QUA-02.
 - Licence du projet.
 - Protection de la branche `main` et revue obligatoire (ET-QUA-02) : à activer dans les
   réglages GitHub.
-- Coût de la CI : sur un dépôt privé, les minutes macOS sont décomptées à un tarif majoré ;
-  on peut réserver la matrice complète aux pull requests vers `main` si le quota devient
-  serré.
+- Développement sans aucun surcoût (décidé le 8 décembre 2026) : la CI automatique se limite
+  à Linux x64 et ne doit pas dépasser le quota gratuit. Si le dépôt devient public, toutes les
+  plateformes deviennent gratuites et peuvent repasser en automatique.

@@ -1,0 +1,38 @@
+name: Multiplateforme
+
+# Lancement manuel uniquement (onglet Actions > Multiplateforme > Run workflow).
+# Sur un dépôt privé, Windows et surtout macOS consomment le quota gratuit beaucoup plus vite
+# que Linux : on ne lance cette matrice qu'avant une fusion importante ou une version.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.nom }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: linux-arm64, os: ubuntu-24.04-arm }
+          - { nom: windows-x64, os: windows-latest }
+          - { nom: macos-arm64, os: macos-latest }
+          - { nom: macos-x64, os: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest
+      - name: Fumée de la ligne de commande
+        run: |
+          uv run estran --version
+          uv run estran plateforme
+          uv run estran config verifier --fichier config/estran.yaml
