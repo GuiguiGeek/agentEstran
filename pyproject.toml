@@ -29,6 +29,7 @@ estran = "estran.cli:main"
 # exactement comme le ferait un plugin tiers (ET-PLG-01).
 [project.entry-points."estran.modules"]
 "plateforme.defaut" = "estran.modules.plateforme:PlateformeLocale"
+"kanban.sqlite" = "estran.modules.kanban:KanbanSQLite"
 
 [dependency-groups]
 dev = [

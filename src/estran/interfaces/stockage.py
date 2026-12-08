@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any, Protocol, runtime_checkable
 
 from estran.interfaces.base import contrat
-from estran.interfaces.types import Carte, EtatCarte
+from estran.interfaces.types import Acteur, Carte, EtatCarte
 
 
 @runtime_checkable
@@ -44,16 +44,75 @@ class Bible(Protocol):
 
 
 @runtime_checkable
-@contrat("Kanban", "0.1.0")
+@contrat("Kanban", "0.2.0")
 class Kanban(Protocol):
-    """Cartes et états, avec machine d'états contrôlée (EF-KAN, EF-COO-01)."""
+    """Cartes et états, avec machine d'états contrôlée (EF-KAN, EF-COO-01, ET-BUS-07).
 
-    async def creer(self, carte: Carte) -> str: ...
+    Toute écriture est une mise à jour conditionnelle : une carte modifiée entre-temps ou
+    verrouillée par un autre agent lève ``ConflitConcurrent``. Une transition hors de la
+    machine d'états lève ``TransitionInterdite``. Un agent n'agit que sur une carte dont il
+    tient le verrou ; le propriétaire agit sur toute carte.
+    """
 
-    async def transitionner(self, id_carte: str, vers: EtatCarte) -> Carte: ...
+    async def creer(self, carte: Carte) -> str:
+        """Crée la carte « À faire » (avec ses dépendances) et renvoie son identifiant."""
+        ...
 
-    async def verrouiller(self, id_carte: str, agent: str, bail_s: int) -> bool: ...
+    async def lire(self, id_carte: str) -> Carte: ...
 
-    async def lister(
-        self, projet: str | None = None, etat: EtatCarte | None = None
-    ) -> list[Carte]: ...
+    async def lister(self, projet: str | None = None, etat: EtatCarte | None = None) -> list[Carte]:
+        """Cartes triées par priorité, rang puis ancienneté."""
+        ...
+
+    async def modifier(
+        self,
+        id_carte: str,
+        champs: dict[str, Any],
+        *,
+        acteur: Acteur = Acteur.PROPRIETAIRE,
+        agent: str | None = None,
+    ) -> Carte: ...
+
+    async def reordonner(self, ids_cartes: Sequence[str]) -> None:
+        """Range les cartes dans l'ordre donné, à priorité égale (EF-KAN-05)."""
+        ...
+
+    async def ajouter_dependance(self, id_carte: str, id_requise: str) -> None:
+        """``id_carte`` ne démarrera qu'après ``id_requise`` ; refuse un cycle."""
+        ...
+
+    async def retirer_dependance(self, id_carte: str, id_requise: str) -> None: ...
+
+    async def transitionner(
+        self,
+        id_carte: str,
+        vers: EtatCarte,
+        *,
+        acteur: Acteur = Acteur.PROPRIETAIRE,
+        agent: str | None = None,
+        motif: str | None = None,
+    ) -> Carte: ...
+
+    async def prendre_prochaine(
+        self, agent: str, bail_s: int, projet: str | None = None
+    ) -> Carte | None:
+        """Verrouille et démarre la carte éligible la plus prioritaire, ou n'en prend aucune.
+
+        Une carte « En cours » ou « En validation » dont le bail a expiré est reprise en
+        premier (reprise après panne) ; sinon une carte « À faire » dont toutes les
+        dépendances sont terminées passe « En cours ».
+        """
+        ...
+
+    async def conclure_validation(
+        self, id_carte: str, agent: str, valide: bool, motif: str = ""
+    ) -> Carte:
+        """Seule voie vers « Terminé » (EF-KAN-06). Un échec escalade au niveau supérieur,
+        ou bloque la carte quand les escalades sont épuisées (EF-ROUT-05, 06)."""
+        ...
+
+    async def verrouiller(self, id_carte: str, agent: str, bail_s: int) -> bool:
+        """Prend ou renouvelle le bail ; faux si un autre agent tient un bail valide."""
+        ...
+
+    async def liberer(self, id_carte: str, agent: str) -> None: ...

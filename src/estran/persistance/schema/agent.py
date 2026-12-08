@@ -38,7 +38,7 @@ class Projet(BaseAgent):
 
 
 class Carte(BaseAgent):
-    """Carte du kanban de l'agent. La machine d'états arrive à l'étape 1.2."""
+    """Carte du kanban de l'agent ; transitions contrôlées par ``estran.core.kanban``."""
 
     __tablename__ = "carte"
     __table_args__ = (CheckConstraint("priorite BETWEEN 1 AND 5", name="priorite"),)
@@ -53,8 +53,16 @@ class Carte(BaseAgent):
     budget: Mapped[float | None]
     echeance: Mapped[datetime | None]
     criteres: Mapped[list[str]] = mapped_column(JSON, default=list)
-    mode_validation: Mapped[str] = mapped_column(String(32), default="auto")
-    #: Verrou posé par mise à jour conditionnelle (étape 1.2).
+    mode_validation: Mapped[str] = mapped_column(String(32), default="auto_evaluation")
+    #: Qui a créé la carte : « proprietaire » ou le nom d'un agent (EF-KAN-03).
+    auteur: Mapped[str] = mapped_column(String(200), default="proprietaire")
+    #: Agent assigné (EF-KAN-03).
+    agent: Mapped[str | None] = mapped_column(String(63))
+    #: Ordre choisi par le propriétaire à priorité égale (EF-KAN-05).
+    rang: Mapped[int] = mapped_column(default=0)
+    #: Raison du dernier blocage, de la dernière annulation ou résumé du dernier échec.
+    motif: Mapped[str | None] = mapped_column(Text)
+    #: Verrou posé par mise à jour conditionnelle, avec bail (ET-BUS-07).
     verrou_agent: Mapped[str | None] = mapped_column(String(63))
     verrou_echeance: Mapped[datetime | None]
     nb_escalades: Mapped[int] = mapped_column(default=0)
@@ -63,13 +71,15 @@ class Carte(BaseAgent):
 
 
 class Dependance(BaseAgent):
-    """Arête « carte requiert carte_requise » ; graphe acyclique vérifié à l'étape 1.2."""
+    """Arête « carte requiert carte_requise » ; graphe acyclique vérifié par le kanban."""
 
     __tablename__ = "dependance"
     __table_args__ = (UniqueConstraint("carte_id", "carte_requise_id"),)
 
-    carte_id: Mapped[str] = mapped_column(ForeignKey("carte.id", ondelete="CASCADE"))
-    carte_requise_id: Mapped[str] = mapped_column(ForeignKey("carte.id", ondelete="CASCADE"))
+    carte_id: Mapped[str] = mapped_column(ForeignKey("carte.id", ondelete="CASCADE"), index=True)
+    carte_requise_id: Mapped[str] = mapped_column(
+        ForeignKey("carte.id", ondelete="CASCADE"), index=True
+    )
 
 
 class Boucle(BaseAgent):

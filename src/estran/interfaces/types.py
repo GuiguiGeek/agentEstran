@@ -20,25 +20,61 @@ class Niveau(StrEnum):
 
 
 class EtatCarte(StrEnum):
-    """États du cycle de vie d'une carte du kanban."""
+    """États du cycle de vie d'une carte du kanban (EF-KAN-02, section 3)."""
 
     A_FAIRE = "a_faire"
     EN_COURS = "en_cours"
+    EN_ATTENTE_APPROBATION = "en_attente_approbation"
     EN_VALIDATION = "en_validation"
     TERMINE = "termine"
     BLOQUE = "bloque"
     ANNULE = "annule"
 
 
+class ModeValidation(StrEnum):
+    """Façon de valider une carte avant « Terminé » (EF-KAN-06)."""
+
+    AUTO_EVALUATION = "auto_evaluation"
+    TESTS = "tests"
+    HUMAIN = "humain"
+
+
+class Acteur(StrEnum):
+    """Qui demande une transition : l'agent qui travaille ou le propriétaire."""
+
+    AGENT = "agent"
+    PROPRIETAIRE = "proprietaire"
+
+
 class Carte(BaseModel):
-    id: str
+    """Carte du kanban (EF-KAN-03).
+
+    ``projet`` est le nom du projet. La priorité va de 1 (la plus haute) à 5. ``niveau`` est
+    un nom de niveau du routeur, paramétrable (EF-ROUT-01). Les champs à partir de
+    ``nb_escalades`` sont tenus par le kanban et ignorés à la création.
+    """
+
+    id: str = ""
     projet: str
     titre: str
     description: str = ""
     etat: EtatCarte = EtatCarte.A_FAIRE
-    priorite: int = 3
-    niveau: Niveau | None = None
+    priorite: int = Field(default=3, ge=1, le=5)
+    niveau: str | None = None
+    budget: float | None = None
+    echeance: datetime | None = None
     criteres: list[str] = Field(default_factory=list)
+    mode_validation: ModeValidation | None = None
+    auteur: str = "proprietaire"
+    agent: str | None = None
+    parent: str | None = None
+    dependances: list[str] = Field(default_factory=list)
+    nb_escalades: int = 0
+    rang: int = 0
+    motif: str | None = None
+    verrou_agent: str | None = None
+    verrou_echeance: datetime | None = None
+    revision: int = 0
 
 
 class MessageModele(BaseModel):

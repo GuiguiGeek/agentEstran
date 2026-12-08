@@ -7,6 +7,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Kanban (étape 1.2, ADR 0004) : machine d'états des cartes en fonctions pures (sept états,
+  transitions par acteur, terminaison seulement par verdict, escalade puis blocage), graphe de
+  dépendances acyclique, prise de carte par priorité avec verrou à bail et reprise après
+  panne, mises à jour conditionnelles, implémentation SQLite `kanban.sqlite` du contrat
+  `Kanban` 0.2.0, ordonnanceur, migration `0002` de `agent.db` (EF-KAN, ET-BUS-07).
 - Persistance (étape 1.1) : dossier de données unique, `commun.db` et une `agent.db` par
   agent en SQLite WAL, SQLAlchemy 2, migrations Alembic réversibles précédées d'une copie à
   chaud, identifiants ULID, magasin d'objets adressé par SHA-256, sérialisation déterministe et

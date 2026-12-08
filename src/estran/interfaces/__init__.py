@@ -8,12 +8,16 @@ refuse une version incompatible (ET-PLG-02).
 from estran.interfaces.base import CONTRATS, Contrat, contrat, version_compatible
 from estran.interfaces.communication import BusMessages, Canal, PuitsEvenements
 from estran.interfaces.erreurs import (
+    CarteIntrouvable,
+    ConflitConcurrent,
+    DependanceCyclique,
     ErreurConfiguration,
     ErreurEstran,
     ErreurPermanente,
     ErreurQuota,
     ErreurSecurite,
     ErreurTemporaire,
+    TransitionInterdite,
 )
 from estran.interfaces.modeles import (
     Compacteur,
@@ -41,12 +45,15 @@ __all__ = [
     "Bible",
     "BusMessages",
     "Canal",
+    "CarteIntrouvable",
     "Coffre",
     "Compacteur",
+    "ConflitConcurrent",
     "Connecteur",
     "Contrat",
     "Curateur",
     "Decoupeur",
+    "DependanceCyclique",
     "Embedder",
     "ErreurConfiguration",
     "ErreurEstran",
@@ -66,6 +73,7 @@ __all__ = [
     "PolitiqueApprobation",
     "PuitsEvenements",
     "Routeur",
+    "TransitionInterdite",
     "Validateur",
     "contrat",
     "version_compatible",
