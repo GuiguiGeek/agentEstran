@@ -47,3 +47,8 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 - Intégration continue gratuite sur Linux x64, et matrice multiplateforme (Linux arm64,
   Windows, macOS ARM et Intel) lancée à la main.
 - README, plan de développement par lots et première décision d'architecture.
+- Système de thèmes accessibles (lot 5, commencé en avance) : jetons au format Design Tokens,
+  validateur RGAA avec correction automatique, compilation en propriétés CSS, réglages
+  d'adaptation prioritaires, suivi des préférences du système, palettes adaptées aux
+  daltonismes, contraste élevé et mode sombre atténué ; thèmes Estran clair et sombre et six
+  thèmes originaux d'inspiration pop culture ; commandes `estran theme` et `config/interface.yaml`.

@@ -1,0 +1,83 @@
+{
+  "$description": "Séries de graphiques pour la protanopie (absence de cônes L (rouge)), fond sombre. Calculées pour Estran par optimisation de l'écart perçu (simulation de Machado et al., 2009).",
+  "graphique": {
+    "$type": "color",
+    "fond": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0784,
+          0.0941,
+          0.1098
+        ],
+        "hex": "#14181c"
+      }
+    },
+    "serie-1": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7529,
+          0.2549,
+          0.0
+        ],
+        "hex": "#c04100"
+      }
+    },
+    "serie-2": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9725,
+          0.9765,
+          0.1608
+        ],
+        "hex": "#f8f929"
+      }
+    },
+    "serie-3": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.702,
+          0.3216
+        ],
+        "hex": "#00b352"
+      }
+    },
+    "serie-4": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8588,
+          0.9137,
+          1.0
+        ],
+        "hex": "#dbe9ff"
+      }
+    },
+    "serie-5": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4039,
+          0.6275,
+          1.0
+        ],
+        "hex": "#67a0ff"
+      }
+    },
+    "serie-6": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6353,
+          0.2392,
+          0.7216
+        ],
+        "hex": "#a23db8"
+      }
+    }
+  }
+}

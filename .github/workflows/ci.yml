@@ -48,6 +48,8 @@ jobs:
           uv run estran --version
           uv run estran plateforme
           uv run estran config verifier --fichier config/estran.yaml
+          uv run estran theme lister
+          uv run estran theme compiler --sortie /tmp/estran.css
           uv run estran demarrage installer --simuler
           uv run estran donnees initialiser --racine "${{ runner.temp }}/estran" --agent principal
           uv run estran donnees etat --racine "${{ runner.temp }}/estran"
