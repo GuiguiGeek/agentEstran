@@ -2,7 +2,7 @@
 
 Toute l'apparence d'Estran vient de thèmes déclaratifs, vérifiés automatiquement pour
 l'accessibilité (RGAA 4.1.2), et de réglages d'adaptation qui l'emportent toujours sur le thème.
-Décision d'architecture : [ADR 0002](../adr/0002-systeme-de-themes.md).
+Décision d'architecture : [ADR 0004](../adr/0004-systeme-de-themes.md).
 
 ## Commandes
 

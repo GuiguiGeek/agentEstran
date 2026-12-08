@@ -1,4 +1,4 @@
-# ADR 0002 : système de thèmes accessibles
+# ADR 0004 : système de thèmes accessibles
 
 - Statut : proposée
 - Date : 2026-12-08
