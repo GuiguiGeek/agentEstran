@@ -22,6 +22,11 @@ dependencies = [
     "alembic>=1.14",
     "litellm==1.111.1",
     "rapidfuzz>=3.14.7",
+    "sqlite-vec>=0.1.9",
+    # Pas de roue ONNX Runtime pour macOS Intel : l'embedding y passe par un serveur du réseau.
+    "onnxruntime>=1.32.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "tokenizers>=0.23.3",
+    "numpy>=2.5.5",
 ]
 
 [project.scripts]
@@ -43,6 +48,9 @@ estran = "estran.cli:main"
 "rag.etiqueteur.modele" = "estran.modules.rag:EtiqueteurModele"
 "rag.etiqueteur.regles" = "estran.modules.rag:EtiqueteurRegles"
 "rag.fusion.rrf" = "estran.modules.rag:FusionRRF"
+"rag.embedder.onnx" = "estran.modules.rag:EmbedderONNX"
+"rag.embedder.reseau" = "estran.modules.rag:EmbedderReseau"
+"rag.vectoriel.sqlite" = "estran.modules.rag:IndexVectorielSQLite"
 
 [dependency-groups]
 dev = [
@@ -74,6 +82,11 @@ python_version = "3.12"
 strict = true
 mypy_path = "src"
 packages = ["estran"]
+
+[[tool.mypy.overrides]]
+# Sans annotations de types publiées.
+module = ["sqlite_vec", "onnxruntime"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
