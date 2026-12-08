@@ -8,19 +8,31 @@ from estran.interfaces.types import Portion, ResultatRecherche
 
 
 @runtime_checkable
-@contrat("Decoupeur", "0.1.0")
+@contrat("Decoupeur", "0.2.0")
 class Decoupeur(Protocol):
-    """Découper un document selon sa structure (EF-RAG-04)."""
+    """Découper un document selon sa structure (EF-RAG-04).
 
-    def decouper(self, document: str, type_document: str) -> list[Portion]: ...
+    0.2.0 : ``source`` et ``chemin`` (facultatifs) servent à calculer des identifiants de
+    portion stables ; chaque portion porte l'empreinte SHA-256 de son texte.
+    """
+
+    def decouper(
+        self, document: str, type_document: str, source: str = "", chemin: str = ""
+    ) -> list[Portion]: ...
 
 
 @runtime_checkable
-@contrat("Embedder", "0.1.0")
+@contrat("Embedder", "0.2.0")
 class Embedder(Protocol):
-    """Vectoriser des textes, sur CPU par défaut (EF-RAG-05)."""
+    """Vectoriser des textes, sur CPU par défaut (EF-RAG-05).
 
-    async def vectoriser(self, textes: Sequence[str]) -> list[list[float]]: ...
+    0.2.0 : ``requete`` distingue une requête d'un document, car certains modèles (e5)
+    attendent un préfixe différent pour chacun.
+    """
+
+    async def vectoriser(
+        self, textes: Sequence[str], requete: bool = False
+    ) -> list[list[float]]: ...
 
     @property
     def dimension(self) -> int: ...
