@@ -163,13 +163,12 @@ class FauxCanal:
         self.envoyes.append(texte)
 
 
-class FauxCurateur:
+class FausseCuration:
     def __init__(self) -> None:
         self.deltas: list[dict[str, Any]] = []
 
-    async def proposer(self, delta: dict[str, Any]) -> list[dict[str, Any]]:
+    async def traiter(self, delta: dict[str, Any]) -> None:
         self.deltas.append(delta)
-        return []
 
 
 class Interdire:
@@ -235,9 +234,9 @@ def test_boucle_complete_jusqu_au_recu(banc: Banc) -> None:
     lire = FauxOutil("lire", resultat={"lignes": 3})
     modele = FauxModele([outils(appel("lire", chemin="a.md")), finale("Rapport écrit.")])
     validateur = FauxValidateur()
-    curateur = FauxCurateur()
+    curation = FausseCuration()
     id_carte = banc.carte(criteres=["trois sections"])
-    boucle = banc.boucle(modele, outils=[lire], validateur=validateur, curateur=curateur)
+    boucle = banc.boucle(modele, outils=[lire], validateur=validateur, curation=curation)
 
     resultat = run(boucle.executer_une_carte())
 
@@ -266,7 +265,13 @@ def test_boucle_complete_jusqu_au_recu(banc: Banc) -> None:
     assert run(journal.dernier_point(resultat.boucle)).etape == "cloture"  # type: ignore[union-attr]
     assert run(journal.boucle_ouverte(id_carte)) is None
     run(boucle.attendre_curations())
-    assert curateur.deltas[0]["resultat"] == "Rapport écrit."
+    delta = curation.deltas[0]
+    assert (delta["resultat"], delta["boucle"], delta["projet"]) == (
+        "Rapport écrit.",
+        resultat.boucle,
+        "Estran",
+    )
+    assert delta["actions"][0]["outil"] == "lire"
 
 
 def test_rien_a_faire(banc: Banc) -> None:
@@ -635,3 +640,49 @@ def test_cle_idempotence_stable_et_distincte() -> None:
     assert a == cle_idempotence("b", 1, 0, "o", {"y": 2, "x": 1})
     assert a != cle_idempotence("b", 2, 0, "o", {"x": 1, "y": 2})
     assert a != cle_idempotence("b", 1, 1, "o", {"x": 1, "y": 2})
+
+
+# --- Compaction (lot 2, ADR 0017) -----------------------------------------------------------
+
+
+class FausseCompaction:
+    """Remplace tout résultat d'outil par « [compacté] » et note le contexte reçu."""
+
+    def __init__(self) -> None:
+        self.contextes: list[dict[str, Any]] = []
+
+    async def reduire(
+        self, messages: Sequence[MessageModele], contexte: dict[str, Any]
+    ) -> list[MessageModele]:
+        self.contextes.append(contexte)
+        return [
+            m.model_copy(update={"contenu": "[compacté]"}) if m.role == "tool" else m
+            for m in messages
+        ]
+
+
+def test_ef_cmp_compaction_apres_chaque_tour(banc: Banc) -> None:
+    lire = FauxOutil("lire", resultat="contenu volumineux")
+    modele = FauxModele([outils(appel("lire", chemin="a")), finale("Fini.")])
+    compaction = FausseCompaction()
+    id_carte = banc.carte()
+    boucle = banc.boucle(modele, outils=[lire], compaction=compaction)
+
+    resultat = run(boucle.executer_une_carte())
+
+    assert resultat is not None and resultat.statut is StatutBoucle.TERMINEE
+    assert modele.recus[1][-1].contenu == "[compacté]"
+    (ctx,) = compaction.contextes
+    assert (ctx["projet"], ctx["carte"], ctx["niveau"]) == ("Estran", id_carte, "standard")
+
+
+def test_une_compaction_qui_leve_ne_casse_pas_la_boucle(banc: Banc) -> None:
+    class Cassee:
+        async def reduire(self, messages: Any, contexte: Any) -> list[MessageModele]:
+            raise RuntimeError("panne")
+
+    modele = FauxModele([outils(appel("lire", chemin="a")), finale("Fini.")])
+    banc.carte()
+    boucle = banc.boucle(modele, outils=[FauxOutil("lire")], compaction=Cassee())
+    resultat = run(boucle.executer_une_carte())
+    assert resultat is not None and resultat.statut is StatutBoucle.TERMINEE

@@ -7,8 +7,10 @@ from estran.interfaces.base import contrat
 from estran.interfaces.types import (
     Carte,
     DecisionRoutage,
+    ElementCuration,
     MessageModele,
     ReponseModele,
+    ResultatCompaction,
     Verdict,
 )
 
@@ -58,24 +60,43 @@ class Validateur(Protocol):
 
 
 @runtime_checkable
-@contrat("Compacteur", "0.1.0")
+@contrat("Compacteur", "0.2.0")
 class Compacteur(Protocol):
-    """Réduire le contexte quand il dépasse le seuil (EF-CMP)."""
+    """Réduire la partie variable du contexte quand il dépasse le seuil (EF-CMP, ADR 0017).
 
-    async def micro_compacter(self, contexte: Sequence[MessageModele]) -> list[MessageModele]: ...
+    Le compacteur ne reçoit jamais le préfixe stable (consignes, outils, bloc projet, bloc
+    carte) : il le garde intact pour le cache de prompt (EF-CMP-07). ``regles`` porte les
+    paramètres de conservation (``tours_recents``, ``thinkings_conserves``…) et le contexte
+    d'archivage (``projet``, ``carte``, ``boucle``).
+
+    0.2.0 : les deux opérations rendent un :class:`ResultatCompaction` (messages, références
+    d'archive, modèle utilisé) ; ``micro_compacter`` reçoit aussi les règles.
+    """
+
+    async def micro_compacter(
+        self, contexte: Sequence[MessageModele], regles: dict[str, Any]
+    ) -> ResultatCompaction:
+        """Sans modèle : résultats d'outils anciens et volumineux remplacés (EF-CMP-03)."""
+        ...
 
     async def compacter(
         self, contexte: Sequence[MessageModele], regles: dict[str, Any]
-    ) -> tuple[list[MessageModele], list[str]]:
-        """Renvoie le nouveau contexte et les références des éléments archivés."""
+    ) -> ResultatCompaction:
+        """Par le modèle du rôle « compaction » (EF-CMP-04 à 06)."""
         ...
 
 
 @runtime_checkable
-@contrat("Curateur", "0.1.0")
+@contrat("Curateur", "0.2.0")
 class Curateur(Protocol):
-    """Ranger le delta d'une boucle en fin de cycle (EF-CUR)."""
+    """Ranger le delta d'une boucle en fin de cycle (EF-CUR, ADR 0016).
 
-    async def proposer(self, delta: dict[str, Any]) -> list[dict[str, Any]]:
-        """Propose des écritures : destination, contenu, confiance, motif."""
+    0.2.0 : reçoit les entrées existantes les plus proches (``voisins`` : ``id``, ``type``,
+    ``contenu``) pour signaler doublons et contradictions, et rend des éléments typés.
+    """
+
+    async def proposer(
+        self, delta: dict[str, Any], voisins: Sequence[dict[str, Any]] = ()
+    ) -> list[ElementCuration]:
+        """Propose des écritures : destination, contenu, confiance, justification."""
         ...

@@ -19,6 +19,8 @@ ATTENDUS = {
     "JournalBoucle",
     # Ajoutés au lot 4 (ADR 0019) : approbations et consommation des budgets.
     "RegistreApprobations", "RegistreConsommation",
+    # Ajouté au lot 2 (ADR 0016) : file de validation, deltas différés, trace du curateur.
+    "JournalCuration",
 }  # fmt: skip
 
 
