@@ -53,6 +53,9 @@ class Role(StrEnum):
     ETIQUETAGE = "etiquetage"
     VALIDATION = "validation"
     RESUME_FORUM = "resume_forum"
+    #: Contrôleur d'approbation indépendant (EF-HUM-03, ET-SEC-05) ; facultatif dans
+    #: roles.yaml : à défaut, le modèle du rôle « validation ».
+    CONTROLE = "controle"
 
 
 #: Tokenizers spéciaux ; toute autre valeur est le nom d'un tokenizer local.
@@ -244,9 +247,12 @@ class AffectationRoles(_Strict):
     etiquetage: NomModele
     validation: NomModele
     resume_forum: NomModele
+    controle: NomModele | None = None
 
     def pour(self, role: Role) -> str:
-        nom: str = getattr(self, role.value)
+        nom: str | None = getattr(self, role.value)
+        if nom is None:  # rôle facultatif : repli sur le modèle de validation
+            return self.validation
         return nom
 
 

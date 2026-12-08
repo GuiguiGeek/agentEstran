@@ -17,3 +17,6 @@ celle qui la remplace.
 | [0009](0009-rag-embedding-et-vectoriel.md) | RAG : embedding local sur CPU et index vectoriel sqlite-vec | proposée |
 | [0010](0010-rag-pipeline.md) | RAG : pipeline d'indexation et de recherche | proposée |
 | [0011](0011-superviseur.md) | Superviseur, processus d'agents et liaison par flux standard | proposée |
+| [0019](0019-budgets-et-registres-du-controle.md) | Budgets et registres partagés du contrôle | proposée |
+| [0020](0020-politique-et-circuit-d-approbation.md) | Politique d'approbation, permissions d'outils et circuit d'approbation | proposée |
+| [0021](0021-canaux-et-centre-de-controle.md) | Canaux Telegram et e-mail, centre de contrôle du propriétaire | proposée |

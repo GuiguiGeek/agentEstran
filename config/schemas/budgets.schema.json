@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "Plafond": {
+      "additionalProperties": false,
+      "properties": {
+        "cout": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cout"
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tokens"
+        }
+      },
+      "title": "Plafond",
+      "type": "object"
+    },
+    "Plafonds": {
+      "additionalProperties": false,
+      "properties": {
+        "jour": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Plafond"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mois": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Plafond"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "total": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Plafond"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Plafonds",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``budgets.yaml``.",
+  "properties": {
+    "version_format": {
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+    },
+    "seuil_alerte": {
+      "default": 0.8,
+      "exclusiveMaximum": 1,
+      "exclusiveMinimum": 0,
+      "title": "Seuil Alerte",
+      "type": "number"
+    },
+    "confirmation_au_dela": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Confirmation Au Dela"
+    },
+    "carte": {
+      "$ref": "#/$defs/Plafond"
+    },
+    "global": {
+      "$ref": "#/$defs/Plafonds"
+    },
+    "agents": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Plafonds"
+      },
+      "title": "Agents",
+      "type": "object"
+    },
+    "projets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Plafonds"
+      },
+      "title": "Projets",
+      "type": "object"
+    }
+  },
+  "title": "ConfigBudgets",
+  "type": "object"
+}

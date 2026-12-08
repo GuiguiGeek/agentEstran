@@ -34,6 +34,7 @@ from estran.interfaces.types import (
     Carte,
     DecisionApprobation,
     EtatCarte,
+    Evaluation,
     MessageModele,
     ModeValidation,
     Niveau,
@@ -172,10 +173,11 @@ class FauxCurateur:
 
 
 class Interdire:
-    async def evaluer(
-        self, action: dict[str, Any], contexte: dict[str, Any]
-    ) -> DecisionApprobation:
-        return DecisionApprobation.INTERDIT
+    async def evaluer(self, action: dict[str, Any], contexte: dict[str, Any]) -> Evaluation:
+        return Evaluation(decision=DecisionApprobation.INTERDIT, motif="Interdit par le test.")
+
+    def outil_permis(self, outil: str, agent: str, projet: str | None) -> bool:
+        return True
 
 
 @dataclass
@@ -443,9 +445,10 @@ def test_outil_inconnu_ou_en_erreur_est_signale_au_modele(banc: Banc) -> None:
 
 def test_politique_par_defaut() -> None:
     p = PolitiqueParDefaut()
-    assert run(p.evaluer({"risque": "lecture"}, {})) is DecisionApprobation.AUTORISE
-    assert run(p.evaluer({"risque": "ecriture"}, {})) is DecisionApprobation.A_APPROUVER
-    assert run(p.evaluer({}, {})) is DecisionApprobation.A_APPROUVER
+    assert run(p.evaluer({"risque": "lecture"}, {})).decision is DecisionApprobation.AUTORISE
+    assert run(p.evaluer({"categories": ["lecture"]}, {})).decision is DecisionApprobation.AUTORISE
+    assert run(p.evaluer({"risque": "ecriture"}, {})).decision is DecisionApprobation.A_APPROUVER
+    assert run(p.evaluer({}, {})).decision is DecisionApprobation.A_APPROUVER
 
 
 # --- Messages du propriétaire (ET-BCL-03, EF-HUM-08) -----------------------------------------
