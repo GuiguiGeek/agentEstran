@@ -31,7 +31,8 @@ def test_donnees_initialiser_puis_etat(tmp_path: Path, capsys: pytest.CaptureFix
     capsys.readouterr()
     assert main(["donnees", "etat", "--racine", str(racine)]) == 0
     sortie = capsys.readouterr().out
-    assert sortie.count("à jour") == 2
+    # commun.db, telemetrie.db et agent.db
+    assert sortie.count("à jour") == 3
 
 
 def test_donnees_nom_d_agent_invalide(tmp_path: Path) -> None:

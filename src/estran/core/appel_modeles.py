@@ -24,6 +24,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from estran.core.evenements import attributs_appel_modele, span
 from estran.core.registre_modeles import ConfigModeles, EntreeModele, Role
 from estran.interfaces.erreurs import (
     ErreurConfiguration,
@@ -126,14 +127,59 @@ class AppelModeles:
         outils: Sequence[dict[str, Any]] = (),
         parametres: dict[str, Any] | None = None,
     ) -> ResultatAppel:
+        """Essaie chaque modèle de ``chaine`` ; un span ``modeles.appel`` couvre le tout."""
+        with span("modeles.appel", chaine=[m.nom for m in chaine]) as appel:
+            resultat = await self._generer_avec(chaine, messages, outils, parametres)
+            appel.definir(modele=resultat.modele, tentatives=len(resultat.tentatives))
+            return resultat
+
+    async def _generer_un(
+        self,
+        entree: EntreeModele,
+        essai: int,
+        fournisseur: FournisseurModele,
+        messages: Sequence[MessageModele],
+        outils: Sequence[dict[str, Any]],
+        parametres: dict[str, Any] | None,
+    ) -> ReponseModele:
+        """Un essai d'un modèle, dans un span enfant aux attributs GenAI (EF-MON-01)."""
+        with span(
+            "modeles.generer",
+            modele=entree.nom,
+            essai=essai,
+            **attributs_appel_modele(
+                modele=entree.identifiant, fournisseur=str(entree.fournisseur)
+            ),
+        ) as essai_span:
+            async with asyncio.timeout(entree.parametres.delai_s):
+                reponse = await fournisseur.generer(messages, outils, parametres)
+            essai_span.definir(
+                **attributs_appel_modele(
+                    modele=entree.identifiant,
+                    fournisseur=str(entree.fournisseur),
+                    tokens_entree=reponse.tokens_entree,
+                    tokens_sortie=reponse.tokens_sortie,
+                    cout=reponse.cout,
+                )
+            )
+            return reponse
+
+    async def _generer_avec(
+        self,
+        chaine: Sequence[EntreeModele],
+        messages: Sequence[MessageModele],
+        outils: Sequence[dict[str, Any]],
+        parametres: dict[str, Any] | None,
+    ) -> ResultatAppel:
         tentatives: list[Tentative] = []
         for entree in chaine:
             fournisseur = self.fournisseur(entree)
             essais = entree.parametres.reessais
             for essai in range(1, essais + 1):
                 try:
-                    async with asyncio.timeout(entree.parametres.delai_s):
-                        reponse = await fournisseur.generer(messages, outils, parametres)
+                    reponse = await self._generer_un(
+                        entree, essai, fournisseur, messages, outils, parametres
+                    )
                 except TimeoutError:
                     erreur: Exception = ErreurTemporaire(
                         f"Délai de {entree.parametres.delai_s:g} s dépassé."

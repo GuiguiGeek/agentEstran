@@ -25,10 +25,11 @@ DOSSIER_MIGRATIONS = Path(__file__).resolve().parent / "migrations"
 
 
 class Base(StrEnum):
-    """Les deux types de bases, chacune avec sa suite de migrations."""
+    """Les types de bases, chacun avec sa suite de migrations."""
 
     AGENT = "agent"
     COMMUN = "commun"
+    TELEMETRIE = "telemetrie"
 
 
 @dataclass(frozen=True)
