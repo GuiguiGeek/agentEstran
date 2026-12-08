@@ -1,8 +1,9 @@
 """Migrations versionnées, précédées d'une sauvegarde, et réversibles (ET-DON-04).
 
 Avant toute migration d'une base qui contient déjà un schéma, une copie à chaud est prise
-dans ``sauvegardes/avant-migration/``. À l'étape 1.7, ce crochet créera un vrai point de
-sauvegarde Git ; il est déjà paramétrable (``avant``).
+dans ``sauvegardes/avant-migration/``. La ligne de commande passe à la place un point de
+sauvegarde Git (``PointsSauvegarde.crochet_avant_migration``, ADR 0012), avec la copie à
+chaud en repli.
 """
 
 from __future__ import annotations

@@ -11,6 +11,7 @@ INTERDITS_DANS_LE_NOYAU = (
     "estran.cli",
     "sqlalchemy",
     "alembic",
+    "dulwich",
 )
 INTERDITS_DANS_LES_INTERFACES = ("estran.core", *INTERDITS_DANS_LE_NOYAU)
 

@@ -21,6 +21,7 @@ dependencies = [
     "sqlalchemy>=2.0",
     "alembic>=1.14",
     "litellm==1.111.1",
+    "dulwich>=1.2.22,<2",
     "rapidfuzz>=3.14.7",
     "sqlite-vec>=0.1.9",
     # Pas de roue ONNX Runtime pour macOS Intel : l'embedding y passe par un serveur du réseau.
