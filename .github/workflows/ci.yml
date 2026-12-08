@@ -50,3 +50,4 @@ jobs:
           uv run estran config verifier --fichier config/estran.yaml
           uv run estran donnees initialiser --racine "${{ runner.temp }}/estran" --agent principal
           uv run estran donnees etat --racine "${{ runner.temp }}/estran"
+          uv run estran modeles verifier

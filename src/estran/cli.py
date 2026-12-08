@@ -8,18 +8,29 @@ Commandes du squelette :
   estran modules
   estran donnees initialiser [--racine DOSSIER] [--agent NOM]...
   estran donnees etat [--racine DOSSIER]
+  estran modeles verifier | lister | tester <nom> | schema {modeles,roles}
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
 
 from estran import __version__
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
+from estran.core.registre_modeles import (
+    ConfigModeles,
+    charger_config_modeles,
+    schema_registre,
+    schema_roles,
+)
 from estran.interfaces.erreurs import ErreurConfiguration
 from estran.modules.plateforme import PlateformeLocale
 from estran.persistance import DossierDonnees, EtatMigration, etats, initialiser, resoudre_racine
@@ -58,6 +69,20 @@ def _analyseur() -> argparse.ArgumentParser:
     for commande in (init, etat):
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+
+    modeles = sous.add_parser("modeles", help="Registre de modèles")
+    modeles.add_argument("--modeles", type=Path, default=Path("config/modeles.yaml"))
+    modeles.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
+    modeles.add_argument("--env", type=Path, default=Path(".env"))
+    sous_modeles = modeles.add_subparsers(dest="action", required=True)
+    sous_modeles.add_parser("verifier", help="Valider modeles.yaml et roles.yaml")
+    sous_modeles.add_parser("lister", help="Lister les modèles et leurs affectations")
+    tester = sous_modeles.add_parser(
+        "tester", help="Tester un modèle : connexion, tokens, latence, capacités"
+    )
+    tester.add_argument("nom", help="Nom du modèle dans le registre")
+    schema = sous_modeles.add_parser("schema", help="Afficher un schéma JSON")
+    schema.add_argument("fichier", choices=["modeles", "roles"])
     return p
 
 
@@ -72,6 +97,59 @@ def _afficher_etats(liste: list[EtatMigration]) -> None:
     for e in liste:
         statut = "à jour" if e.a_jour else "en retard"
         print(f"{e.base.value}\t{e.actuelle or '-'}\t{statut}\t{e.chemin}")
+
+
+def _commande_modeles(args: argparse.Namespace) -> int:
+    if args.action == "schema":
+        contenu = schema_registre() if args.fichier == "modeles" else schema_roles()
+        print(json.dumps(contenu, indent=2, ensure_ascii=False))
+        return 0
+    try:
+        config = charger_config_modeles(args.modeles, args.roles)
+    except ErreurConfiguration as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if args.action == "verifier":
+        print(f"Registre valide : {len(config.registre.modeles)} modèles ({args.modeles}).")
+        print(f"Affectations valides : {args.roles}.")
+        return 0
+    if args.action == "lister":
+        _lister_modeles(config)
+        return 0
+    return _tester_modele(config, args.nom, args.env)
+
+
+def _lister_modeles(config: ConfigModeles) -> None:
+    for m in config.registre.modeles:
+        capacites = ", ".join(sorted(c.value for c in m.capacites)) or "aucune"
+        repli = f", repli {m.repli}" if m.repli else ""
+        print(
+            f"{m.nom}\t{m.fournisseur.value}/{m.identifiant}\tfenêtre {m.fenetre}"
+            f"\tprix {m.prix.entree:g}/{m.prix.sortie:g} $ par Mtok\t{capacites}{repli}"
+        )
+    print()
+    affectations: dict[str, Any] = config.roles.model_dump(mode="json")
+    print(json.dumps(affectations, indent=2, ensure_ascii=False))
+
+
+def _tester_modele(config: ConfigModeles, nom: str, fichier_env: Path) -> int:
+    from estran.modules.modeles import FournisseurLiteLLM, tester_modele
+
+    if fichier_env.is_file():
+        load_dotenv(fichier_env, override=False)
+    try:
+        entree = config.registre.obtenir(nom)
+    except ErreurConfiguration as exc:
+        print(f"{exc} Modèles connus : {', '.join(config.registre.noms())}.", file=sys.stderr)
+        return 1
+    print(f"Test de « {nom} » ({entree.fournisseur.value}, {entree.identifiant})…")
+    rapport = asyncio.run(tester_modele(entree, FournisseurLiteLLM(entree)))
+    symboles = {"ok": "[OK]", "echec": "[ÉCHEC]", "non_verifie": "[NON VÉRIFIÉ]"}
+    for etape in rapport.etapes:
+        duree = f" en {etape.duree_ms} ms" if etape.duree_ms is not None else ""
+        print(f"{symboles[etape.statut]} {etape.nom}{duree} : {etape.detail}")
+    print("Modèle utilisable." if rapport.reussi else "Modèle inutilisable en l'état.")
+    return 0 if rapport.reussi else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -109,6 +187,8 @@ def main(argv: list[str] | None = None) -> int:
             print(exc, file=sys.stderr)
             return 1
         return 0
+    if args.commande == "modeles":
+        return _commande_modeles(args)
     if args.commande == "modules":
         for module in lister_modules():
             print(f"{module.nom}\t{module.cible}")

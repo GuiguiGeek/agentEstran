@@ -36,3 +36,30 @@ def test_donnees_initialiser_puis_etat(tmp_path: Path, capsys: pytest.CaptureFix
 
 def test_donnees_nom_d_agent_invalide(tmp_path: Path) -> None:
     assert main(["donnees", "initialiser", "--racine", str(tmp_path), "--agent", "../x"]) == 1
+
+
+def _args_modeles(*action: str) -> list[str]:
+    config = RACINE / "config"
+    return ["modeles", "--modeles", str(config / "modeles.yaml"),
+            "--roles", str(config / "roles.yaml"), *action]  # fmt: skip
+
+
+def test_modeles_verifier(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(_args_modeles("verifier")) == 0
+    assert "Registre valide" in capsys.readouterr().out
+
+
+def test_modeles_lister(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(_args_modeles("lister")) == 0
+    assert "claude-standard" in capsys.readouterr().out
+
+
+def test_modeles_tester_un_nom_inconnu(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(_args_modeles("tester", "inexistant")) == 1
+    assert "Modèles connus" in capsys.readouterr().err
+
+
+def test_modeles_registre_invalide(tmp_path: Path) -> None:
+    fichier = tmp_path / "modeles.yaml"
+    fichier.write_text("modeles: []\n", encoding="utf-8")
+    assert main(["modeles", "--modeles", str(fichier), "verifier"]) == 1
