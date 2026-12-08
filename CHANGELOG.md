@@ -7,7 +7,7 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
-- Kanban (étape 1.2, ADR 0004) : machine d'états des cartes en fonctions pures (sept états,
+- Kanban (étape 1.2, ADR 0006) : machine d'états des cartes en fonctions pures (sept états,
   transitions par acteur, terminaison seulement par verdict, escalade puis blocage), graphe de
   dépendances acyclique, prise de carte par priorité avec verrou à bail et reprise après
   panne, mises à jour conditionnelles, implémentation SQLite `kanban.sqlite` du contrat

@@ -1,4 +1,4 @@
-# ADR 0004 : kanban, machine d'états et verrous
+# ADR 0006 : kanban, machine d'états et verrous
 
 - Statut : proposée
 - Date : 2026-12-08
