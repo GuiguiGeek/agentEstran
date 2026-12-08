@@ -1,4 +1,4 @@
-# ADR 0011 : RAG, connecteur web et documents PDF, Office et OpenDocument
+# ADR 0012 : RAG, connecteur web et documents PDF, Office et OpenDocument
 
 - Statut : proposée
 - Date : 2026-12-08

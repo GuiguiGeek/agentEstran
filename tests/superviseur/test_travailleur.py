@@ -1,0 +1,246 @@
+"""Côté agent de la supervision : battements, attente, suspension, rechargement, arrêt."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from typing import Any
+
+from estran.core.boucle import FileMessagesProprietaire, ResultatBoucle
+from estran.core.config import ConfigSuperviseur
+from estran.core.liaison import EtatAgent, TypeMessage
+from estran.core.travailleur import TravailleurAgent
+from estran.interfaces.types import StatutBoucle
+
+RAPIDE = ConfigSuperviseur(
+    intervalle_battement_s=0.01,
+    battement_max_s=1,
+    attente_min_s=0.01,
+    attente_max_s=0.04,
+    delai_arret_s=1,
+)
+
+
+def resultat(statut: StatutBoucle, **champs: Any) -> ResultatBoucle:
+    return ResultatBoucle(statut, "carte", "boucle", **champs)
+
+
+class FausseBoucle:
+    """Rend les issues prévues, puis ``None`` (rien à faire)."""
+
+    def __init__(self, issues: list[ResultatBoucle | None] | None = None, duree: float = 0):
+        self.messages = FileMessagesProprietaire()
+        self.issues = list(issues or [])
+        self.duree = duree
+        self.appels = 0
+        self.annulee = False
+        self.curations_attendues = False
+
+    async def executer_une_carte(self, projet: str | None = None) -> ResultatBoucle | None:
+        self.appels += 1
+        try:
+            await asyncio.sleep(self.duree)
+        except asyncio.CancelledError:
+            self.annulee = True
+            raise
+        return self.issues.pop(0) if self.issues else None
+
+    async def attendre_curations(self) -> None:
+        self.curations_attendues = True
+
+
+class Envois:
+    def __init__(self) -> None:
+        self.messages: list[dict[str, Any]] = []
+
+    def __call__(self, type_: TypeMessage, **champs: Any) -> None:
+        self.messages.append({"type": type_.value, **champs})
+
+    def de_type(self, type_: TypeMessage) -> list[dict[str, Any]]:
+        return [m for m in self.messages if m["type"] == type_.value]
+
+
+async def jusqu_a(condition: Callable[[], bool], delai: float = 2.0) -> None:
+    fin = asyncio.get_running_loop().time() + delai
+    while not condition():
+        assert asyncio.get_running_loop().time() < fin, "condition jamais atteinte"
+        await asyncio.sleep(0.005)
+
+
+def test_battements_reguliers_puis_arret_propre() -> None:
+    async def scenario() -> tuple[FausseBoucle, Envois]:
+        boucle, envois = FausseBoucle(), Envois()
+        t = TravailleurAgent(boucle, envois, RAPIDE)
+        tache = asyncio.create_task(t.executer())
+        await jusqu_a(lambda: len(envois.de_type(TypeMessage.BATTEMENT)) >= 5)
+        t.commande({"type": "arreter", "delai_s": 1})
+        await asyncio.wait_for(tache, 2)
+        return boucle, envois
+
+    boucle, envois = asyncio.run(scenario())
+    etats = {m["etat"] for m in envois.de_type(TypeMessage.BATTEMENT)}
+    assert EtatAgent.INACTIF.value in etats
+    assert envois.messages[-1]["type"] == TypeMessage.ARRETE.value
+    assert boucle.curations_attendues
+
+
+def test_rien_a_faire_espace_les_recherches_jusqu_au_plafond() -> None:
+    t = TravailleurAgent(FausseBoucle(), Envois(), RAPIDE)
+    attentes = [t._apres(None) for _ in range(5)]
+    assert attentes == [0.01, 0.02, 0.04, 0.04, 0.04]
+    # Une carte traitée remet l'attente au minimum.
+    assert t._apres(resultat(StatutBoucle.TERMINEE)) == 0
+    assert t._apres(None) == 0.01
+
+
+def test_modeles_indisponibles_la_boucle_patiente_avant_de_relancer() -> None:
+    t = TravailleurAgent(FausseBoucle(), Envois(), RAPIDE)
+    assert t._apres(resultat(StatutBoucle.EN_COURS, motif="indisponibles")) == 0.01
+    assert t._apres(resultat(StatutBoucle.EN_COURS)) == 0.02
+
+
+def test_ef_hum_09_coupe_circuit_suspend_l_agent_jusqu_a_reprise() -> None:
+    issues = [resultat(StatutBoucle.INTERROMPUE, motif="Coupe-circuit", coupe_circuit=True)]
+
+    async def scenario() -> tuple[FausseBoucle, Envois, int]:
+        boucle, envois = FausseBoucle(issues), Envois()
+        t = TravailleurAgent(boucle, envois, RAPIDE)
+        tache = asyncio.create_task(t.executer())
+        await jusqu_a(lambda: bool(envois.de_type(TypeMessage.SUSPENDU)))
+        await asyncio.sleep(0.1)
+        appels_suspendu = boucle.appels
+        assert t.etat is EtatAgent.SUSPENDU
+        t.commande({"type": "reprendre"})
+        await jusqu_a(lambda: boucle.appels > appels_suspendu)
+        t.arreter()
+        await asyncio.wait_for(tache, 2)
+        return boucle, envois, appels_suspendu
+
+    _boucle, envois, appels_suspendu = asyncio.run(scenario())
+    assert appels_suspendu == 1  # aucune carte prise pendant la suspension
+    assert envois.de_type(TypeMessage.SUSPENDU)[0]["motif"] == "Coupe-circuit"
+    suspendus = [m for m in envois.de_type(TypeMessage.BATTEMENT) if m["etat"] == "suspendu"]
+    assert suspendus and suspendus[0]["motif"] == "Coupe-circuit"
+
+
+def test_une_interruption_sans_coupe_circuit_ne_suspend_pas() -> None:
+    t = TravailleurAgent(FausseBoucle(), Envois(), RAPIDE)
+    assert t._apres(resultat(StatutBoucle.INTERROMPUE, motif="Budget atteint")) == 0
+    assert t.etat is not EtatAgent.SUSPENDU
+
+
+def test_et_cfg_02_rechargement_applique_au_debut_de_la_boucle_suivante() -> None:
+    journal: list[str] = []
+
+    class BoucleJournal(FausseBoucle):
+        async def executer_une_carte(self, projet: str | None = None) -> ResultatBoucle | None:
+            journal.append("carte")
+            await asyncio.sleep(0.05)
+            return resultat(StatutBoucle.TERMINEE)
+
+    async def recharger() -> None:
+        journal.append("rechargement")
+
+    async def scenario() -> Envois:
+        envois = Envois()
+        t = TravailleurAgent(BoucleJournal(), envois, RAPIDE, recharger=recharger)
+        tache = asyncio.create_task(t.executer())
+        await jusqu_a(lambda: journal == ["carte"])
+        t.commande({"type": "recharger"})  # pendant la carte : elle n'est pas interrompue
+        await jusqu_a(lambda: len(journal) >= 3)
+        t.arreter()
+        await asyncio.wait_for(tache, 2)
+        return envois
+
+    envois = asyncio.run(scenario())
+    assert journal[:3] == ["carte", "rechargement", "carte"]
+    assert envois.de_type(TypeMessage.CONFIG)[0]["statut"] == "appliquee"
+
+
+def test_et_cfg_02_configuration_refusee_l_ancienne_reste_active() -> None:
+    async def recharger() -> None:
+        raise ValueError("modeles.yaml invalide")
+
+    async def scenario() -> tuple[FausseBoucle, Envois]:
+        boucle, envois = FausseBoucle(), Envois()
+        t = TravailleurAgent(boucle, envois, RAPIDE, recharger=recharger)
+        tache = asyncio.create_task(t.executer())
+        t.commande({"type": "recharger"})
+        await jusqu_a(lambda: bool(envois.de_type(TypeMessage.CONFIG)))
+        await jusqu_a(lambda: boucle.appels >= 2)  # l'agent continue de tourner
+        t.arreter()
+        await asyncio.wait_for(tache, 2)
+        return boucle, envois
+
+    _, envois = asyncio.run(scenario())
+    config = envois.de_type(TypeMessage.CONFIG)[0]
+    assert config["statut"] == "refusee" and "invalide" in config["erreur"]
+
+
+def test_et_arc_03_arret_attend_la_fin_du_tour_dans_le_delai() -> None:
+    async def scenario() -> FausseBoucle:
+        boucle = FausseBoucle([resultat(StatutBoucle.TERMINEE)], duree=0.2)
+        t = TravailleurAgent(boucle, Envois(), RAPIDE)
+        tache = asyncio.create_task(t.executer())
+        await jusqu_a(lambda: boucle.appels == 1)
+        t.commande({"type": "arreter", "delai_s": 1})
+        await asyncio.wait_for(tache, 2)
+        return boucle
+
+    boucle = asyncio.run(scenario())
+    assert not boucle.annulee and boucle.issues == []  # la carte est allée au bout
+
+
+def test_et_arc_03_arret_hors_delai_interrompt_le_tour() -> None:
+    async def scenario() -> FausseBoucle:
+        boucle = FausseBoucle([resultat(StatutBoucle.TERMINEE)], duree=10)
+        t = TravailleurAgent(boucle, Envois(), RAPIDE)
+        tache = asyncio.create_task(t.executer())
+        await jusqu_a(lambda: boucle.appels == 1)
+        t.commande({"type": "arreter", "delai_s": 0.05})
+        await asyncio.wait_for(tache, 2)
+        return boucle
+
+    # Interrompre équivaut à un crash : la boucle reprendra de son dernier point de reprise.
+    assert asyncio.run(scenario()).annulee
+
+
+def test_actif_pendant_une_carte() -> None:
+    async def scenario() -> Envois:
+        boucle, envois = FausseBoucle([resultat(StatutBoucle.TERMINEE)], duree=0.1), Envois()
+        t = TravailleurAgent(boucle, envois, RAPIDE)
+        tache = asyncio.create_task(t.executer())
+        await jusqu_a(lambda: boucle.appels >= 2)
+        t.arreter()
+        await asyncio.wait_for(tache, 2)
+        return envois
+
+    etats = [m["etat"] for m in asyncio.run(scenario()).de_type(TypeMessage.BATTEMENT)]
+    assert "actif" in etats
+
+
+def test_une_erreur_imprevue_ne_tue_pas_l_agent() -> None:
+    class BoucleFragile(FausseBoucle):
+        async def executer_une_carte(self, projet: str | None = None) -> ResultatBoucle | None:
+            self.appels += 1
+            if self.appels == 1:
+                raise RuntimeError("base verrouillée")
+            return None
+
+    async def scenario() -> BoucleFragile:
+        boucle = BoucleFragile()
+        t = TravailleurAgent(boucle, Envois(), RAPIDE)
+        tache = asyncio.create_task(t.executer())
+        await jusqu_a(lambda: boucle.appels >= 2)
+        t.arreter()
+        await asyncio.wait_for(tache, 2)
+        return boucle
+
+    assert asyncio.run(scenario()).appels >= 2
+
+
+def test_message_du_proprietaire_depose_dans_la_file() -> None:
+    boucle = FausseBoucle()
+    t = TravailleurAgent(boucle, Envois(), RAPIDE)
+    t.commande({"type": "message", "texte": "Priorise le rapport."})
+    assert boucle.messages.vider() == ["Priorise le rapport."]
