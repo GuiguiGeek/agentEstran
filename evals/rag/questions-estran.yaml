@@ -1,0 +1,23 @@
+# Jeu de référence du rappel@10 sur le dépôt d'Estran lui-même (ET-RAG-05).
+# Indexer d'abord le dépôt sous le nom « estran » :
+#   estran rag modele telecharger
+#   estran rag indexer --dossier . --nom estran
+#   estran rag evaluer evals/rag/questions-estran.yaml
+k: 10
+questions:
+  - question: Comment un agent prend-il une carte du kanban sans conflit avec un autre ?
+    attendus: [estran/docs/adr/0006-kanban.md]
+  - question: Que se passe-t-il quand un modèle ne répond plus, réessais et repli ?
+    attendus: [estran/docs/adr/0003-registre-de-modeles-et-litellm.md]
+  - question: Où sont rangées les bases SQLite et comment sont-elles migrées ?
+    attendus: [estran/docs/adr/0002-persistance.md]
+  - question: Comment les thèmes restent-ils conformes au RGAA ?
+    attendus: [estran/docs/adr/0004-systeme-de-themes.md]
+  - question: Quel modèle d'embedding tourne sur Raspberry Pi ?
+    attendus: [estran/docs/adr/0009-rag-embedding-et-vectoriel.md]
+  - question: Comment retrouver un nom propre mal orthographié ?
+    attendus: [estran/docs/adr/0007-rag-briques.md]
+  - question: Comment sont tracés les appels de modèles dans telemetrie.db ?
+    attendus: [estran/docs/adr/0005-evenements-et-telemetrie.md]
+  - question: KanbanSQLite prendre_prochaine
+    attendus: [estran/src/estran/modules/kanban/__init__.py]
