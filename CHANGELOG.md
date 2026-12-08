@@ -7,7 +7,7 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
-- Boucle agentique (étape 1.5, ADR 0007) : sept étapes avec un point de reprise chacune,
+- Boucle agentique (étape 1.5, ADR 0008) : sept étapes avec un point de reprise chacune,
   reprise exacte après un crash, journal d'actions avec clé d'idempotence (prévue, en cours,
   faite, échouée, inconnue) sans action en double, vérification ou approbation des actions
   interrompues, messages du propriétaire lus au prochain appel, coupe-circuit sur appels

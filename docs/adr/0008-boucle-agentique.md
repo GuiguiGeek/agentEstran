@@ -1,4 +1,4 @@
-# ADR 0007 : boucle agentique, points de reprise et journal d'actions
+# ADR 0008 : boucle agentique, points de reprise et journal d'actions
 
 - Statut : proposée
 - Date : 2026-12-08
