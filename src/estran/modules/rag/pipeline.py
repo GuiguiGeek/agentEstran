@@ -28,12 +28,13 @@ from pathlib import Path
 from typing import Any
 
 from estran.core.evenements import span
+from estran.interfaces.erreurs import ErreurPermanente
 from estran.interfaces.rag import Connecteur, Embedder, Etiqueteur
 from estran.interfaces.types import Portion, ResultatRecherche
 from estran.modules.rag.connecteurs import SUPPRIME
 from estran.modules.rag.decoupage import DecoupeurStructure, type_document_pour
 from estran.modules.rag.etiquetage import EtiqueteurRegles, IndexHashtags, normaliser_hashtag
-from estran.modules.rag.extraction import decoder
+from estran.modules.rag.extraction import extraire
 from estran.modules.rag.fusion import HASHTAGS, TEXTE, VECTORIEL, FusionRRF, mettre_en_forme
 from estran.modules.rag.requete import analyser_requete
 from estran.modules.rag.stockage import BaseRag
@@ -103,6 +104,16 @@ def _restaurer_connecteur(connecteur: Connecteur, etat: Mapping[str, Any]) -> No
         empreintes.update(etat["etat"])
     if "dernier_commit" in etat and hasattr(connecteur, "dernier_commit"):
         setattr(connecteur, "dernier_commit", etat["dernier_commit"])  # noqa: B010
+
+
+def _type_document(connecteur: Connecteur, chemin: str) -> str | None:
+    """Type annoncé par le connecteur (en-tête HTTP d'une page web), sinon par l'extension."""
+    annonce = getattr(connecteur, "type_document", None)
+    if callable(annonce):
+        type_document = annonce(chemin)
+        if isinstance(type_document, str):
+            return type_document
+    return type_document_pour(chemin)
 
 
 def _ligne_vers_portion(ligne: sqlite3.Row | tuple[Any, ...]) -> Portion:
@@ -233,12 +244,21 @@ class MoteurRag:
                     await self._supprimer_en_fond(list(anciennes))
                     bilan.portions_supprimees += len(anciennes)
                     continue
-                type_document = type_document_pour(chemin)
-                texte = decoder(await connecteur.lire(chemin)) if type_document else None
-                if texte is None or type_document is None:
+                type_document = _type_document(connecteur, chemin)
+                extrait = None
+                if type_document is not None:
+                    try:
+                        extrait = extraire(await connecteur.lire(chemin), type_document)
+                    except (ErreurPermanente, OSError):
+                        extrait = None
+                if extrait is None:
                     bilan.ignores.append(chemin)
+                    if anciennes:
+                        await self._supprimer_en_fond(list(anciennes))
+                        bilan.portions_supprimees += len(anciennes)
                     continue
-                portions = self.decoupeur.decouper(texte, type_document, nom, chemin)
+                texte, type_decoupe = extrait
+                portions = self.decoupeur.decouper(texte, type_decoupe, nom, chemin)
                 gardees = {p.id for p in portions}
                 disparues = [pid for pid in anciennes if pid not in gardees]
                 if disparues:

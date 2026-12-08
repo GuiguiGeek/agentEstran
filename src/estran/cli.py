@@ -18,7 +18,7 @@ Commandes du squelette :
   estran superviseur [--etat]
   estran agent <nom>   (lancé par le superviseur)
   estran rag modele telecharger | etat [--racine DOSSIER]
-  estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL) [--nom SOURCE]
+  estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL | --web URL) [--nom SOURCE]
   estran rag chercher "requête" --agent NOM [-k 5] [--contexte]
   estran rag evaluer questions.yaml --agent NOM
 """
@@ -190,6 +190,9 @@ def _analyseur() -> argparse.ArgumentParser:
     origine = rag_indexer.add_mutually_exclusive_group(required=True)
     origine.add_argument("--dossier", type=Path, help="Dossier local à indexer")
     origine.add_argument("--depot", help="URL ou chemin d'un dépôt Git")
+    origine.add_argument("--web", action="append", help="Page de départ d'un site (répétable)")
+    rag_indexer.add_argument("--profondeur", type=int, default=2, help="Profondeur des liens")
+    rag_indexer.add_argument("--pages-max", type=int, default=200, help="Pages au plus")
     rag_indexer.add_argument("--branche", help="Branche du dépôt (sinon celle par défaut)")
     rag_indexer.add_argument("--nom", help="Nom de la source (sinon le nom du dossier)")
     rag_chercher = sous_rag.add_parser("chercher", help="Chercher dans les sources indexées")
@@ -326,6 +329,7 @@ def _commande_rag_index(args: argparse.Namespace) -> int:
     from estran.modules.rag.embedding import EmbedderONNX, dossier_modele
     from estran.modules.rag.file_embedding import FileEmbedding
     from estran.modules.rag.pipeline import MoteurRag
+    from estran.modules.rag.web import ConnecteurWeb
 
     try:
         donnees = _dossier_donnees(args)
@@ -336,8 +340,13 @@ def _commande_rag_index(args: argparse.Namespace) -> int:
         embedder = FileEmbedding.pour_racine(onnx, donnees.racine)
         moteur = MoteurRag(dossier_agent / "rag.db", embedder)
         if args.objet == "indexer":
-            connecteur: ConnecteurDossier | ConnecteurDepotGit
-            if args.dossier is not None:
+            connecteur: ConnecteurDossier | ConnecteurDepotGit | ConnecteurWeb
+            if args.web:
+                connecteur = ConnecteurWeb(
+                    args.web, profondeur_max=args.profondeur, pages_max=args.pages_max
+                )
+                nom = args.nom or next(iter(connecteur.domaines))
+            elif args.dossier is not None:
                 connecteur = ConnecteurDossier(args.dossier)
                 nom = args.nom or args.dossier.resolve().name
             else:
