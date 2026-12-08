@@ -19,7 +19,7 @@ class Coffre(Protocol):
 
 
 @runtime_checkable
-@contrat("Plateforme", "0.1.0")
+@contrat("Plateforme", "0.2.0")
 class Plateforme(Protocol):
     """Isoler toutes les différences entre systèmes d'exploitation (EF-PLT, ET-PLT-03)."""
 
@@ -30,7 +30,18 @@ class Plateforme(Protocol):
 
     def dossier_donnees(self) -> Path: ...
 
-    def installer_demarrage_auto(self, commande: list[str]) -> None: ...
+    def installer_demarrage_auto(self, commande: list[str]) -> None:
+        """Lancer ``commande`` au démarrage de la machine et la relancer après un crash.
+
+        Idempotent : une seconde installation remplace la première (EF-PLT-03).
+        """
+        ...
+
+    def desinstaller_demarrage_auto(self) -> None:
+        """Retirer le démarrage automatique ; sans effet s'il n'est pas installé."""
+        ...
+
+    def demarrage_auto_installe(self) -> bool: ...
 
     def notifier(self, titre: str, texte: str) -> None: ...
 

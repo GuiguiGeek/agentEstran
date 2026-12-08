@@ -1,7 +1,7 @@
 """Implémentation par défaut du contrat Plateforme pour Windows, macOS, Linux et Raspberry Pi.
 
-Seules la détection du système et la résolution du dossier de données sont réelles dans le
-squelette ; le reste arrive aux lots 1 (démarrage automatique) et 4 (bacs à sable).
+Détection du système, dossier de données et démarrage automatique (étape 1.9) sont réels ;
+les notifications arrivent au lot 5 et la détection des bacs à sable au lot 4.
 """
 
 from __future__ import annotations
@@ -13,6 +13,16 @@ from pathlib import Path
 from typing import ClassVar
 
 from estran.interfaces.systeme import Plateforme
+from estran.modules.plateforme.demarrage import (
+    Executeur,
+    Mode,
+    PlanDemarrage,
+    appliquer,
+    est_installe,
+    executer_commande,
+    planifier_installation,
+    planifier_retrait,
+)
 
 __all__ = ["PlateformeLocale"]
 
@@ -42,11 +52,20 @@ def detecter_systeme() -> str:
 class PlateformeLocale:
     """Plateforme de la machine courante."""
 
-    __contrats_implementes__: ClassVar[dict[str, str]] = {"Plateforme": "0.1.0"}
+    __contrats_implementes__: ClassVar[dict[str, str]] = {"Plateforme": "0.2.0"}
 
-    def __init__(self, systeme: str | None = None, env: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        systeme: str | None = None,
+        env: dict[str, str] | None = None,
+        *,
+        mode_demarrage: Mode = "utilisateur",
+        executer: Executeur = executer_commande,
+    ) -> None:
         self._systeme = systeme or detecter_systeme()
         self._env = dict(os.environ) if env is None else env
+        self._mode_demarrage: Mode = mode_demarrage
+        self._executer = executer
 
     @property
     def nom(self) -> str:
@@ -65,8 +84,33 @@ class PlateformeLocale:
         racine = Path(xdg) if xdg else accueil / ".local" / "share"
         return racine / NOM_APPLI.lower()
 
+    # Démarrage automatique (EF-PLT-03, spécifications techniques 11.1)
+
+    def plan_installation_demarrage(self, commande: list[str]) -> PlanDemarrage:
+        return planifier_installation(
+            self._systeme,
+            commande,
+            env=self._env,
+            dossier_donnees=self.dossier_donnees(),
+            mode=self._mode_demarrage,
+        )
+
+    def plan_retrait_demarrage(self) -> PlanDemarrage:
+        return planifier_retrait(
+            self._systeme,
+            env=self._env,
+            dossier_donnees=self.dossier_donnees(),
+            mode=self._mode_demarrage,
+        )
+
     def installer_demarrage_auto(self, commande: list[str]) -> None:
-        raise NotImplementedError("Démarrage automatique : prévu au lot 1.")
+        appliquer(self.plan_installation_demarrage(commande), self._executer)
+
+    def desinstaller_demarrage_auto(self) -> None:
+        appliquer(self.plan_retrait_demarrage(), self._executer)
+
+    def demarrage_auto_installe(self) -> bool:
+        return est_installe(self.plan_retrait_demarrage(), self._executer)
 
     def notifier(self, titre: str, texte: str) -> None:
         raise NotImplementedError("Notifications système : prévues au lot 5.")
