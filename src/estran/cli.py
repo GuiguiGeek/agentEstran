@@ -41,6 +41,7 @@ from dotenv import load_dotenv
 
 from estran import __version__
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
+from estran.cli_multi_agents import ajouter_analyseurs as ajouter_analyseurs_multi_agents
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
 from estran.core.registre_modeles import (
@@ -227,6 +228,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
         commande.add_argument("--politique", type=Path, default=Path("config/politique.yaml"))
         commande.add_argument("--budgets", type=Path, default=Path("config/budgets.yaml"))
+        commande.add_argument("--agents", type=Path, default=Path("config/agents.yaml"))
         commande.add_argument("--env", type=Path, default=Path(".env"))
     rag = sous.add_parser("rag", help="RAG : modèle d'embedding et index")
     sous_rag = rag.add_subparsers(dest="objet", required=True)
@@ -257,6 +259,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
     ajouter_analyseur_controle(sous)
+    ajouter_analyseurs_multi_agents(sous)
     return p
 
 
@@ -319,7 +322,7 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
         racine = args.racine or resoudre_racine(config, PlateformeLocale())
         dossier = DossierDonnees(racine)
         fichiers = FichiersConfig(
-            args.fichier, args.modeles, args.roles, args.politique, args.budgets
+            args.fichier, args.modeles, args.roles, args.politique, args.budgets, args.agents
         )
         if args.commande == "agent":
             return executer_agent(args.nom, dossier, config, fichiers)
@@ -710,6 +713,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_controle import commande_controle
 
         return commande_controle(args)
+    if args.commande in ("agents", "forum"):
+        from estran.cli_multi_agents import commande_agents, commande_forum
+
+        return commande_agents(args) if args.commande == "agents" else commande_forum(args)
     if args.commande == "modules":
         for module in lister_modules():
             print(f"{module.nom}\t{module.cible}")

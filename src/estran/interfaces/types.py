@@ -343,6 +343,62 @@ class Recu(BaseModel):
     verdict: Verdict | None = None
 
 
+class EspaceMessage(StrEnum):
+    """Où circule un message du bus (spécifications techniques 8.1)."""
+
+    FORUM = "forum"
+    DIRECT = "direct"
+
+
+class TypeMessageBus(StrEnum):
+    """Sémantique d'un message du bus (EF-FOR-02, spécifications techniques 8.1)."""
+
+    INFO = "info"
+    QUESTION = "question"
+    AIDE = "aide"
+    OFFRE_TACHE = "offre_tache"
+    ALERTE = "alerte"
+    REQUETE = "requete"
+    REPONSE = "reponse"
+    ACCUSE = "accuse"
+
+
+#: Auteur réservé au propriétaire sur le bus.
+AUTEUR_PROPRIETAIRE = "proprietaire"
+
+
+class MessageBus(BaseModel):
+    """Message du forum ou d'un canal direct (spécifications techniques 8.1).
+
+    ``auteur``, ``id``, ``rang`` et ``cree_le`` sont fixés par le bus : ce qu'en dit
+    l'émetteur est ignoré. ``fil`` vaut l'``id`` du premier message du fil ; vide, le
+    message ouvre un fil. ``rang`` est l'ordre total de distribution, qui sert de curseur
+    d'accusé de réception (ET-BUS-01). ``meta`` porte ce qui sert à la coordination
+    (profondeur et chaîne de délégation, coût remonté dans une réponse…).
+    """
+
+    id: str = ""
+    version: int = 1
+    espace: EspaceMessage = EspaceMessage.FORUM
+    canal: str
+    fil: str = ""
+    auteur: str = ""
+    destinataires: list[str] = Field(default_factory=list)
+    type: TypeMessageBus = TypeMessageBus.INFO
+    correlation: str | None = None
+    echeance: datetime | None = None
+    priorite: int = Field(default=3, ge=1, le=5)
+    contenu: str
+    references: list[str] = Field(default_factory=list)
+    mots_cles: list[str] = Field(default_factory=list)
+    meta: dict[str, Any] = Field(default_factory=dict)
+    rang: int = 0
+    cree_le: datetime | None = None
+    epingle: bool = False
+    #: Motif de modération : le message reste tracé mais n'est plus distribué ni affiché.
+    modere: str | None = None
+
+
 class StatutEvenement(StrEnum):
     OK = "ok"
     ERREUR = "erreur"

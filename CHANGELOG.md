@@ -7,6 +7,15 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Multi-agents, bus de messages (lot 6, ADR 0027) : forum à salons et fils, canaux directs
+  à plusieurs, types de messages, abonnements par salon et mot-clé filtrés par le bus,
+  ordre total et livraison « au moins une fois » avec accusés, requête-réponse avec délai,
+  quota horaire, taille maximale et coupure des ping-pong, épinglage et modération par le
+  propriétaire, qui lit tous les canaux. Profils d'agents et salons dans
+  `config/agents.yaml` (relu à chaud, schéma publié), annuaire tenu par le superviseur.
+  Contrat `BusMessages` 0.2.0 et module `bus.sqlite`, migration `0004` de `commun.db`,
+  commandes `estran agents` et `estran forum` (EF-AGT-01, 06, EF-FOR-01 à 04, 06,
+  EF-DIR-01, 02, 05, ET-BUS-01 à 04).
 - Dépôt d'état et points de sauvegarde (étape 1.7, ADR 0012) : export déterministe et
   incrémental des bases vers un dépôt Git (dulwich, sans Git installé) selon l'arborescence
   de la section 5.4, manifeste avec révisions de schéma et empreintes, objets en pointeurs
