@@ -42,6 +42,8 @@ from dotenv import load_dotenv
 
 from estran import __version__
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
+from estran.cli_memoire import ajouter_commandes
+from estran.cli_memoire import executer as executer_memoire
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
 from estran.core.registre_modeles import (
@@ -267,6 +269,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--agent", default="principal", help="Agent propriétaire")
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+    ajouter_commandes(sous)
     ajouter_analyseur_controle(sous)
     return p
 
@@ -753,6 +756,8 @@ def main(argv: list[str] | None = None) -> int:
         return _commande_sauvegarde(args)
     if args.commande == "rag":
         return _commande_rag(args)
+    if args.commande in ("memoire", "bible"):
+        return executer_memoire(args, _dossier_donnees)
     if args.commande == "controle":
         from estran.cli_controle import commande_controle
 

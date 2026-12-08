@@ -49,9 +49,22 @@ Compaction (micro puis par modèle, archive et outil de rappel), curateur de fin
 bible de projet, mémoire à quatre étages avec file de validation des conflits, compétences.
 Couvre CMP, CUR, MEM, BIB, CMPT.
 
-Étapes : 2.1 comptage de tokens et micro-compaction ; 2.2 compaction par modèle et archive ;
-2.3 bible ; 2.4 mémoire et recherche ; 2.5 curateur ; 2.6 compétences ; 2.7 mesure de perte
-après compaction dans `evals/`.
+Étapes :
+
+- [x] 2.1 Comptage de tokens (tokenizer du modèle actif) et micro-compaction, seuil en
+      tokens ou en pourcentage de la fenêtre (EF-CMP-01 à 03, 07 ;
+      [ADR 0017](adr/0017-compaction-du-contexte.md)).
+- [x] 2.2 Compaction par modèle, archive et troncature de secours (EF-CMP-04 à 06, 08 à 10).
+- [x] 2.3 Bible : décisions, actions consignées, remplacement sans effacement, notes, export
+      Markdown, commande `estran bible` (EF-BIB-01 à 07 sauf indexation RAG ;
+      [ADR 0016](adr/0016-memoire-bible-et-curateur.md)).
+- [x] 2.4 Mémoire et recherche : étages projet, transprojet et archive, plein texte flou et
+      sens, fusion, décroissance, injection dans un budget, outil `rappel`, commande
+      `estran memoire` (EF-MEM-01 à 08).
+- [x] 2.5 Curateur de fin de boucle, file de validation des conflits, deltas différés,
+      écritures tracées et annulables (EF-CUR-01 à 06).
+- [ ] 2.6 Compétences (le curateur les propose déjà en file de validation).
+- [ ] 2.7 Mesure de perte après compaction dans `evals/`.
 
 ## Lot 3 : RAG
 

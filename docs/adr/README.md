@@ -21,6 +21,8 @@ celle qui la remplace.
 | [0013](0013-rag-web-et-documents.md) | RAG : connecteur web, PDF, Office et OpenDocument | proposée |
 | [0014](0014-rag-voisins-et-file-embedding.md) | RAG : voisins sémantiques des hashtags et file d'embedding partagée | proposée |
 | [0015](0015-interface-minimale.md) | Interface minimale, API locale et polices de lisibilité | proposée |
+| [0016](0016-memoire-bible-et-curateur.md) | Mémoire, bible de projet et curateur de fin de boucle | proposée |
+| [0017](0017-compaction-du-contexte.md) | Compaction du contexte de travail | proposée |
 | [0019](0019-budgets-et-registres-du-controle.md) | Budgets et registres partagés du contrôle | proposée |
 | [0020](0020-politique-et-circuit-d-approbation.md) | Politique d'approbation, permissions d'outils et circuit d'approbation | proposée |
 | [0021](0021-canaux-et-centre-de-controle.md) | Canaux Telegram et e-mail, centre de contrôle du propriétaire | proposée |
