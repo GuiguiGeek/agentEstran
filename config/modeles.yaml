@@ -1,6 +1,12 @@
-# Registre des modèles (EF-MOD-03, spécifications techniques 12.2). Exemple, validé au lot 1.
+# yaml-language-server: $schema=./schemas/modeles.schema.json
+# Registre des modèles (EF-MOD-03, spécifications techniques 12.2), relu à chaud.
 # Ajouter un modèle = ajouter une entrée. Aucun nom de modèle n'est codé en dur ailleurs.
-# Les identifiants et prix ci-dessous sont des exemples à vérifier avant usage.
+# Vérifier : uv run estran modeles verifier   Tester : uv run estran modeles tester <nom>
+#
+# Les identifiants et prix ci-dessous ont été relevés le 8 décembre 2026 ; à revérifier
+# avant usage. Prix en dollars par million de tokens (0 pour un modèle local).
+# « secret » est le NOM du secret dans le Coffre, jamais la valeur. En développement, il se
+# lit dans la variable d'environnement de même nom en majuscules (anthropic_cle → ANTHROPIC_CLE).
 
 modeles:
   - nom: local-leger
@@ -12,14 +18,38 @@ modeles:
     prix: { entree: 0, sortie: 0, cache_lu: 0, cache_ecrit: 0 }
     capacites: [outils, sortie_structuree]
     tokenizer: estimation
+    parametres: { delai_s: 300 }   # un modèle local peut être lent au premier chargement
+    repli: gemini-leger
+
+  - nom: gemini-leger
+    fournisseur: google
+    identifiant: gemini-3.1-flash-lite   # palier gratuit disponible chez Google
+    secret: gemini_cle
+    fenetre: 1048576
+    sortie_max: 65536
+    prix: { entree: 0.25, sortie: 1.5, cache_lu: 0.025 }
+    capacites: [outils, vision, sortie_structuree]
+    tokenizer: api
 
   - nom: claude-standard
     fournisseur: anthropic
     identifiant: claude-sonnet-5-5
     secret: anthropic_cle
-    fenetre: 200000
-    sortie_max: 64000
-    prix: { entree: 3.0, sortie: 15.0, cache_lu: 0.3, cache_ecrit: 3.75 }
+    fenetre: 1000000
+    sortie_max: 128000
+    prix: { entree: 2.0, sortie: 10.0, cache_lu: 0.1, cache_ecrit: 2.5 }
     capacites: [outils, thinking, vision, sortie_structuree, cache_prompt]
     tokenizer: api
-    repli: local-leger
+    repli: gemini-leger
+
+  - nom: claude-expert
+    fournisseur: anthropic
+    identifiant: claude-opus-5-5
+    secret: anthropic_cle
+    fenetre: 1000000
+    sortie_max: 128000
+    prix: { entree: 4.0, sortie: 20.0, cache_lu: 0.2, cache_ecrit: 5.0 }
+    capacites: [outils, thinking, vision, sortie_structuree, cache_prompt]
+    tokenizer: api
+    parametres: { effort: high }
+    repli: claude-standard
