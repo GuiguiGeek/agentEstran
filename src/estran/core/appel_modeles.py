@@ -1,0 +1,169 @@
+"""Appel d'un modèle avec réessais et repli (ET-BCL-02, EF-ROUT-04).
+
+Pour un niveau ou un rôle, le registre donne une liste ordonnée de modèles. Chaque modèle
+est essayé à son tour :
+
+- erreur temporaire (réseau, délai dépassé, serveur surchargé) : réessai avec délai
+  exponentiel et aléa, ``parametres.reessais`` fois au total (3 par défaut), puis repli ;
+- quota atteint ou modèle mal configuré (clé absente, modèle inconnu du fournisseur) :
+  repli immédiat sur le modèle suivant ;
+- erreur permanente (requête invalide, contexte trop long) : remontée telle quelle, car un
+  autre modèle échouerait de même ; l'escalade éventuelle relève du routeur.
+
+Le noyau ne connaît pas les implémentations : une fabrique injectée crée le
+``FournisseurModele`` de chaque entrée du registre (ET-ARC-01).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import random
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from estran.core.registre_modeles import ConfigModeles, EntreeModele, Role
+from estran.interfaces.erreurs import (
+    ErreurConfiguration,
+    ErreurPermanente,
+    ErreurQuota,
+    ErreurTemporaire,
+)
+from estran.interfaces.modeles import FournisseurModele
+from estran.interfaces.types import MessageModele, Niveau, ReponseModele
+
+FabriqueFournisseur = Callable[[EntreeModele], FournisseurModele]
+
+
+@dataclass(frozen=True)
+class PolitiqueDelai:
+    """Délai exponentiel avec aléa entre deux essais d'un même modèle."""
+
+    initial_s: float = 1.0
+    facteur: float = 2.0
+    maximum_s: float = 30.0
+
+    def delai(self, essai: int, alea: float) -> float:
+        """Délai avant l'essai ``essai + 1`` ; ``alea`` dans [0, 1[ (« jitter » égal)."""
+        base = min(self.maximum_s, self.initial_s * self.facteur ** (essai - 1))
+        return base / 2 + base / 2 * alea
+
+
+class Tentative(BaseModel):
+    modele: str
+    essai: int
+    erreur: str | None = None
+    type_erreur: str | None = None
+
+
+class ResultatAppel(BaseModel):
+    reponse: ReponseModele
+    modele: str
+    tentatives: list[Tentative] = Field(default_factory=list)
+
+
+class ErreurModelesIndisponibles(ErreurTemporaire):
+    """Tous les modèles de la chaîne ont échoué ; ``tentatives`` détaille chaque essai."""
+
+    def __init__(self, message: str, tentatives: list[Tentative]) -> None:
+        super().__init__(message)
+        self.tentatives = tentatives
+
+
+@dataclass
+class AppelModeles:
+    """Point d'entrée unique des appels de modèles, pour la boucle et les modules."""
+
+    config: ConfigModeles
+    fabrique: FabriqueFournisseur
+    politique: PolitiqueDelai = field(default_factory=PolitiqueDelai)
+    attendre: Callable[[float], Awaitable[None]] = asyncio.sleep
+    alea: Callable[[], float] = random.random
+    _fournisseurs: dict[str, tuple[EntreeModele, FournisseurModele]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+
+    def remplacer_config(self, config: ConfigModeles) -> None:
+        """Applique une nouvelle configuration déjà validée (EF-MOD-07)."""
+        self.config = config
+        self._fournisseurs.clear()
+
+    def fournisseur(self, entree: EntreeModele) -> FournisseurModele:
+        connu = self._fournisseurs.get(entree.nom)
+        if connu is None or connu[0] != entree:
+            connu = (entree, self.fabrique(entree))
+            self._fournisseurs[entree.nom] = connu
+        return connu[1]
+
+    async def generer_pour_niveau(
+        self,
+        niveau: Niveau,
+        messages: Sequence[MessageModele],
+        outils: Sequence[dict[str, Any]] = (),
+        parametres: dict[str, Any] | None = None,
+        agent: str | None = None,
+    ) -> ResultatAppel:
+        chaine = self.config.modeles_pour_niveau(niveau, agent)
+        return await self.generer_avec(chaine, messages, outils, parametres)
+
+    async def generer_pour_role(
+        self,
+        role: Role,
+        messages: Sequence[MessageModele],
+        outils: Sequence[dict[str, Any]] = (),
+        parametres: dict[str, Any] | None = None,
+        agent: str | None = None,
+    ) -> ResultatAppel:
+        chaine = self.config.modeles_pour_role(role, agent)
+        return await self.generer_avec(chaine, messages, outils, parametres)
+
+    async def generer_avec(
+        self,
+        chaine: Sequence[EntreeModele],
+        messages: Sequence[MessageModele],
+        outils: Sequence[dict[str, Any]] = (),
+        parametres: dict[str, Any] | None = None,
+    ) -> ResultatAppel:
+        tentatives: list[Tentative] = []
+        for entree in chaine:
+            fournisseur = self.fournisseur(entree)
+            essais = entree.parametres.reessais
+            for essai in range(1, essais + 1):
+                try:
+                    async with asyncio.timeout(entree.parametres.delai_s):
+                        reponse = await fournisseur.generer(messages, outils, parametres)
+                except TimeoutError:
+                    erreur: Exception = ErreurTemporaire(
+                        f"Délai de {entree.parametres.delai_s:g} s dépassé."
+                    )
+                except (ErreurTemporaire, ErreurQuota, ErreurConfiguration) as exc:
+                    erreur = exc
+                except ErreurPermanente as exc:
+                    tentatives.append(_tentative(entree, essai, exc))
+                    raise
+                else:
+                    tentatives.append(Tentative(modele=entree.nom, essai=essai))
+                    return ResultatAppel(reponse=reponse, modele=entree.nom, tentatives=tentatives)
+
+                tentatives.append(_tentative(entree, essai, erreur))
+                if not isinstance(erreur, ErreurTemporaire) or essai == essais:
+                    break  # quota, configuration ou essais épuisés : modèle suivant
+                await self.attendre(self.politique.delai(essai, self.alea()))
+
+        noms = ", ".join(m.nom for m in chaine) or "(aucun)"
+        derniere = tentatives[-1].erreur if tentatives else "aucun modèle configuré"
+        raise ErreurModelesIndisponibles(
+            f"Aucun modèle disponible parmi : {noms}. Dernière erreur : {derniere}",
+            tentatives,
+        )
+
+
+def _tentative(entree: EntreeModele, essai: int, erreur: Exception) -> Tentative:
+    return Tentative(
+        modele=entree.nom,
+        essai=essai,
+        erreur=str(erreur),
+        type_erreur=type(erreur).__name__,
+    )

@@ -13,6 +13,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   incrémentale pour l'export Git, commandes `estran donnees initialiser` et `estran donnees
   etat` (ET-DON-01 à 04).
 - Licence Apache 2.0.
+- Registre de modèles (étape 1.3) : `modeles.yaml` et `roles.yaml` validés ensemble, erreurs
+  avec fichier et ligne en français, schémas JSON publiés, surcharges par agent ; appels avec
+  réessais exponentiels et repli (ET-BCL-02) ; adaptateur LiteLLM pour Claude, Gemini, OpenAI
+  et serveurs compatibles OpenAI (Ollama, vLLM) ; commandes `estran modeles verifier`,
+  `lister`, `tester` et `schema`.
+- Délai de carence de 7 jours sur les dépendances (`exclude-newer`), LiteLLM épinglé.
 - Démarrage automatique avec la machine (EF-PLT-03, étape 1.9) : service systemd utilisateur
   avec persistance de session sous Linux et Raspberry Pi, service systemd système en option
   (Pi, VPS), LaunchAgent sous macOS, tâche planifiée à l'ouverture de session sous Windows avec
