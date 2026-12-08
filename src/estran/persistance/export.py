@@ -1,7 +1,8 @@
 """Sérialisation déterministe et incrémentale : la base de l'export vers le dépôt d'état.
 
 L'export Git complet (arborescence de la section 5.4, dulwich, scanner de secrets, points de
-sauvegarde) est l'étape 1.7. Ce module en fournit les fondations, testées dès maintenant :
+sauvegarde) vit dans ``estran.persistance.sauvegarde`` (ADR 0012). Ce module en fournit les
+fondations :
 
 - ``ligne`` : une entité devient un dictionnaire JSON stable (dates UTC ISO 8601) ;
 - ``json_canonique`` et ``jsonl_canonique`` : mêmes données, mêmes octets (ET-VER-01 : clés

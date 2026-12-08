@@ -204,8 +204,8 @@ class IndexHashtags:
 
     Score : somme, sur les hashtags de la requête, de l'IDF du hashtag trouvé (un hashtag rare
     pèse plus qu'un hashtag présent partout), pondéré par son rang dans la portion et, pour un
-    hashtag approché, par sa similarité. Les voisins sémantiques (par embedding) viendront avec
-    le pipeline de recherche.
+    hashtag approché, par sa similarité. Les voisins sémantiques (``voisins``) sont passés en
+    ``supplementaires`` par le pipeline.
     """
 
     def __init__(self, base: BaseRag | Path | str, synonymes: Mapping[str, str] | None = None):
@@ -255,7 +255,13 @@ class IndexHashtags:
         )
         return [ligne[0] for ligne in lignes]
 
-    def chercher_sync(self, hashtags: Sequence[str], k: int) -> list[ResultatRecherche]:
+    def chercher_sync(
+        self,
+        hashtags: Sequence[str],
+        k: int,
+        supplementaires: Mapping[str, float] | None = None,
+    ) -> list[ResultatRecherche]:
+        """``supplementaires`` : hashtags voisins (sémantiques) et leur poids, de 0 à 1."""
         vocabulaire = self.vocabulaire()
         if not vocabulaire or k <= 0:
             return []
@@ -276,6 +282,9 @@ class IndexHashtags:
             ):
                 if voisin != normal:
                     cibles[voisin] = max(cibles.get(voisin, 0.0), 0.8 * similarite / 100)
+        for nom, poids in (supplementaires or {}).items():
+            if nom in vocabulaire:
+                cibles[nom] = max(cibles.get(nom, 0.0), poids)
         if not cibles:
             return []
         marques = list(cibles)
@@ -295,5 +304,10 @@ class IndexHashtags:
         classes = sorted(scores.items(), key=lambda e: (-e[1], e[0]))[:k]
         return [ResultatRecherche(portion_id=p, score=round(s, 6)) for p, s in classes]
 
-    async def chercher(self, hashtags: Sequence[str], k: int) -> list[ResultatRecherche]:
-        return await self.base.en_fond(lambda: self.chercher_sync(hashtags, k))
+    async def chercher(
+        self,
+        hashtags: Sequence[str],
+        k: int,
+        supplementaires: Mapping[str, float] | None = None,
+    ) -> list[ResultatRecherche]:
+        return await self.base.en_fond(lambda: self.chercher_sync(hashtags, k, supplementaires))

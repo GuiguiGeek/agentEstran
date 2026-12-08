@@ -15,10 +15,15 @@ Commandes du squelette :
   estran donnees initialiser [--racine DOSSIER] [--agent NOM]...
   estran donnees etat [--racine DOSSIER]
   estran modeles verifier | lister | tester <nom> | schema {modeles,roles}
+  estran sauvegarde creer [--nom NOM] [--complet]
+  estran sauvegarde lister
+  estran sauvegarde comparer <point> <point>
+  estran sauvegarde restaurer <point> [--agent NOM]... [--avec-config] [--oui]
+  estran sauvegarde verrous
   estran superviseur [--etat]
   estran agent <nom>   (lancé par le superviseur)
   estran rag modele telecharger | etat [--racine DOSSIER]
-  estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL) [--nom SOURCE]
+  estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL | --web URL) [--nom SOURCE]
   estran rag chercher "requête" --agent NOM [-k 5] [--contexte]
   estran rag evaluer questions.yaml --agent NOM
 """
@@ -57,6 +62,17 @@ from estran.modules.plateforme.demarrage import (
     executable_windows_sans_console,
 )
 from estran.persistance import DossierDonnees, EtatMigration, etats, initialiser, resoudre_racine
+from estran.persistance.migration import sauvegarde_avant_migration
+from estran.persistance.sauvegarde import (
+    DonneesAbsentes,
+    ErreurDepot,
+    ErreurRestauration,
+    PointEnCours,
+    PointsSauvegarde,
+    Restauration,
+    SecretsDetectes,
+    verrous,
+)
 from estran.themes.apercu import generer_apercu
 from estran.themes.catalogue import Catalogue, ErreurTheme, charger_theme
 from estran.themes.compilateur import compiler_css
@@ -153,6 +169,35 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
 
+    sauvegarde = sous.add_parser(
+        "sauvegarde", help="Points de sauvegarde du dépôt d'état (exporter, restaurer)"
+    )
+    sous_sauvegarde = sauvegarde.add_subparsers(dest="action", required=True)
+    s_creer = sous_sauvegarde.add_parser("creer", help="Créer un point de sauvegarde nommé")
+    s_creer.add_argument("--nom", default="manuel", help="Nom du point (défaut : manuel)")
+    s_creer.add_argument(
+        "--complet", action="store_true", help="Tout réexporter au lieu de l'incrémental"
+    )
+    s_lister = sous_sauvegarde.add_parser("lister", help="Lister les points de sauvegarde")
+    s_comparer = sous_sauvegarde.add_parser("comparer", help="Comparer deux points")
+    s_comparer.add_argument("avant", help="Étiquette ou commit du premier point")
+    s_comparer.add_argument("apres", help="Étiquette ou commit du second point")
+    s_restaurer = sous_sauvegarde.add_parser(
+        "restaurer", help="Remettre l'installation dans l'état d'un point"
+    )
+    s_restaurer.add_argument("point", help="Étiquette (sauvegarde/…) ou commit du point")
+    s_restaurer.add_argument(
+        "--agent", action="append", default=None, help="Ne restaurer que cet agent (répétable)"
+    )
+    s_restaurer.add_argument(
+        "--avec-config", action="store_true", help="Restaurer aussi les fichiers de config/"
+    )
+    s_restaurer.add_argument("--oui", action="store_true", help="Ne pas demander confirmation")
+    s_verrous = sous_sauvegarde.add_parser("verrous", help="Verrous d'instance des agents")
+    for commande in (s_creer, s_lister, s_comparer, s_restaurer, s_verrous):
+        commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
+        commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+
     modeles = sous.add_parser("modeles", help="Registre de modèles")
     modeles.add_argument("--modeles", type=Path, default=Path("config/modeles.yaml"))
     modeles.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
@@ -192,6 +237,9 @@ def _analyseur() -> argparse.ArgumentParser:
     origine = rag_indexer.add_mutually_exclusive_group(required=True)
     origine.add_argument("--dossier", type=Path, help="Dossier local à indexer")
     origine.add_argument("--depot", help="URL ou chemin d'un dépôt Git")
+    origine.add_argument("--web", action="append", help="Page de départ d'un site (répétable)")
+    rag_indexer.add_argument("--profondeur", type=int, default=2, help="Profondeur des liens")
+    rag_indexer.add_argument("--pages-max", type=int, default=200, help="Pages au plus")
     rag_indexer.add_argument("--branche", help="Branche du dépôt (sinon celle par défaut)")
     rag_indexer.add_argument("--nom", help="Nom de la source (sinon le nom du dossier)")
     rag_chercher = sous_rag.add_parser("chercher", help="Chercher dans les sources indexées")
@@ -292,6 +340,80 @@ def _dossier_donnees(args: argparse.Namespace) -> DossierDonnees:
     return DossierDonnees(resoudre_racine(config, PlateformeLocale()))
 
 
+def _service_points(args: argparse.Namespace) -> PointsSauvegarde:
+    config = charger_config(args.fichier)
+    if args.racine is not None:
+        dossier = DossierDonnees(args.racine)
+    else:
+        dossier = DossierDonnees(resoudre_racine(config, PlateformeLocale()))
+    return PointsSauvegarde(dossier, dossier.depot_etat(config), dossier_config=args.fichier.parent)
+
+
+def _confirmer(question: str) -> bool:
+    try:
+        return input(f"{question} [o/N] ").strip().lower() in {"o", "oui", "y", "yes"}
+    except EOFError:
+        return False
+
+
+def _commande_sauvegarde(args: argparse.Namespace) -> int:
+    try:
+        points = _service_points(args)
+        if args.action == "creer":
+            r = points.creer(args.nom, complet=args.complet)
+            print(f"Point « {r.nom} » créé : {r.etiquette} ({r.commit[:12]})")
+            print(r.resume)
+            print(
+                f"Pause des agents : {r.duree_pause_ms:.0f} ms ; total : "
+                f"{r.duree_totale_ms:.0f} ms ; export {'complet' if r.complet else 'incrémental'}."
+            )
+            if r.objets_manquants:
+                print(
+                    f"Attention : {len(r.objets_manquants)} objet(s) introuvable(s) "
+                    "dans le magasin, non sauvegardé(s)."
+                )
+        elif args.action == "lister":
+            liste = points.lister()
+            if not liste:
+                print("Aucun point de sauvegarde.")
+            for p in liste:
+                origine = f"\t{p.agent}" + (f"/{p.carte}" if p.carte else "") if p.agent else ""
+                print(
+                    f"{p.cree_le:%Y-%m-%d %H:%M:%S}\t{p.type}\t{p.etiquette or '(inachevé)'}"
+                    f"{origine}\t{p.resume}"
+                )
+        elif args.action == "comparer":
+            changements = points.comparer(args.avant, args.apres)
+            if not changements:
+                print("Aucune différence de données entre ces deux points.")
+            for c in changements:
+                print(f"{c.type}\t{c.chemin}")
+        elif args.action == "restaurer":
+            return _restaurer(points, args)
+        else:
+            infos = verrous(points.chemin_depot)
+            if not infos:
+                print("Aucun verrou d'instance.")
+            for info in infos:
+                etat = "périmé" if info.perime() else "actif"
+                ici = " (cette machine)" if info.machine_id == points.machine.id else ""
+                print(
+                    f"{info.agent}\t{info.machine_nom}{ici}\t{etat}\t"
+                    f"échéance {info.echeance:%Y-%m-%d %H:%M} UTC"
+                )
+    except (
+        ErreurConfiguration,
+        ErreurDepot,
+        ErreurRestauration,
+        SecretsDetectes,
+        PointEnCours,
+        DonneesAbsentes,
+    ) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
 def _commande_rag(args: argparse.Namespace) -> int:
     from estran.modules.rag.embedding import (
         E5_SMALL_INT8,
@@ -327,17 +449,26 @@ def _commande_rag(args: argparse.Namespace) -> int:
 def _commande_rag_index(args: argparse.Namespace) -> int:
     from estran.modules.rag.connecteurs import ConnecteurDepotGit, ConnecteurDossier
     from estran.modules.rag.embedding import EmbedderONNX, dossier_modele
+    from estran.modules.rag.file_embedding import FileEmbedding
     from estran.modules.rag.pipeline import MoteurRag
+    from estran.modules.rag.web import ConnecteurWeb
 
     try:
         donnees = _dossier_donnees(args)
         dossier_agent = donnees.dossier_agent(args.agent)
-        embedder = EmbedderONNX(dossier_modele(donnees.racine))
-        embedder.charger()
+        onnx = EmbedderONNX(dossier_modele(donnees.racine))
+        onnx.charger()
+        # File partagée : un seul agent de la machine vectorise des documents à la fois.
+        embedder = FileEmbedding.pour_racine(onnx, donnees.racine)
         moteur = MoteurRag(dossier_agent / "rag.db", embedder)
         if args.objet == "indexer":
-            connecteur: ConnecteurDossier | ConnecteurDepotGit
-            if args.dossier is not None:
+            connecteur: ConnecteurDossier | ConnecteurDepotGit | ConnecteurWeb
+            if args.web:
+                connecteur = ConnecteurWeb(
+                    args.web, profondeur_max=args.profondeur, pages_max=args.pages_max
+                )
+                nom = args.nom or next(iter(connecteur.domaines))
+            elif args.dossier is not None:
                 connecteur = ConnecteurDossier(args.dossier)
                 nom = args.nom or args.dossier.resolve().name
             else:
@@ -381,6 +512,43 @@ def _commande_rag_index(args: argparse.Namespace) -> int:
     except ErreurEstran as exc:
         print(exc, file=sys.stderr)
         return 1
+    return 0
+
+
+def _restaurer(points: PointsSauvegarde, args: argparse.Namespace) -> int:
+    restauration = Restauration(points)
+    apercu = restauration.apercu(args.point, args.agent)
+    print(
+        f"Point {apercu.commit[:12]} du {apercu.cree_le} (machine {apercu.machine}), "
+        f"agents : {', '.join(apercu.agents) or 'aucun'}."
+    )
+    if apercu.actions_faites_depuis:
+        print(
+            "Ces actions externes ont été faites depuis ce point ; la restauration ne les "
+            "annule pas :"
+        )
+        for a in apercu.actions_faites_depuis:
+            print(f"  - {a.agent} : {a.outil} ({a.id})")
+    if apercu.actions_a_verifier:
+        print(
+            "Ces actions étaient en cours ou d'issue inconnue dans ce point ; elles seront "
+            "présentées avant reprise :"
+        )
+        for a in apercu.actions_a_verifier:
+            print(f"  - {a.agent} : {a.outil} ({a.statut}, {a.id})")
+    if not args.oui and not _confirmer("Restaurer ce point ? L'état actuel sera sauvegardé."):
+        print("Restauration annulée.")
+        return 1
+    rapport = restauration.restaurer(args.point, agents=args.agent, avec_config=args.avec_config)
+    for controle in rapport.controles:
+        print(f"✓ {controle}")
+    if rapport.point_avant is not None:
+        print(f"État précédent sauvegardé : {rapport.point_avant.etiquette}")
+    print(f"Anciennes bases mises de côté dans {rapport.anciennes_donnees}")
+    print(f"Restauration terminée ({rapport.objets_restaures} objet(s) remis au magasin).")
+    if rapport.actions_a_verifier:
+        print(f"{len(rapport.actions_a_verifier)} action(s) à vérifier avant reprise.")
+    print("Les index RAG seront reconstruits au prochain démarrage.")
     return 0
 
 
@@ -513,7 +681,15 @@ def main(argv: list[str] | None = None) -> int:
         try:
             dossier = _dossier_donnees(args)
             if args.action == "initialiser":
-                _afficher_etats(initialiser(dossier, args.agent))
+                # Avant de migrer une base existante : point de sauvegarde Git (EF-SAV-02),
+                # copie à chaud en repli.
+                config = charger_config(args.fichier)
+                points = PointsSauvegarde(
+                    dossier, dossier.depot_etat(config), dossier_config=args.fichier.parent
+                )
+                repli = sauvegarde_avant_migration(dossier.sauvegardes_avant_migration)
+                crochet = points.crochet_avant_migration(repli)
+                _afficher_etats(initialiser(dossier, args.agent, avant=crochet))
                 print(f"Données prêtes dans {dossier.racine}")
             else:
                 _afficher_etats(etats(dossier))
@@ -523,6 +699,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.commande == "modeles":
         return _commande_modeles(args)
+    if args.commande == "sauvegarde":
+        return _commande_sauvegarde(args)
     if args.commande == "rag":
         return _commande_rag(args)
     if args.commande in ("memoire", "bible"):

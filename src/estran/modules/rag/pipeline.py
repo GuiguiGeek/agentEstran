@@ -28,17 +28,19 @@ from pathlib import Path
 from typing import Any
 
 from estran.core.evenements import span
+from estran.interfaces.erreurs import ErreurPermanente
 from estran.interfaces.rag import Connecteur, Embedder, Etiqueteur
 from estran.interfaces.types import Portion, ResultatRecherche
 from estran.modules.rag.connecteurs import SUPPRIME
 from estran.modules.rag.decoupage import DecoupeurStructure, type_document_pour
-from estran.modules.rag.etiquetage import EtiqueteurRegles, IndexHashtags
-from estran.modules.rag.extraction import decoder
+from estran.modules.rag.etiquetage import EtiqueteurRegles, IndexHashtags, normaliser_hashtag
+from estran.modules.rag.extraction import extraire
 from estran.modules.rag.fusion import HASHTAGS, TEXTE, VECTORIEL, FusionRRF, mettre_en_forme
 from estran.modules.rag.requete import analyser_requete
 from estran.modules.rag.stockage import BaseRag
 from estran.modules.rag.texte import IndexTexteSQLite
 from estran.modules.rag.vectoriel import IndexVectorielSQLite
+from estran.modules.rag.voisins import VoisinsHashtags
 
 CANDIDATS = 30
 LOT_INDEXATION = 64
@@ -104,6 +106,16 @@ def _restaurer_connecteur(connecteur: Connecteur, etat: Mapping[str, Any]) -> No
         setattr(connecteur, "dernier_commit", etat["dernier_commit"])  # noqa: B010
 
 
+def _type_document(connecteur: Connecteur, chemin: str) -> str | None:
+    """Type annoncé par le connecteur (en-tête HTTP d'une page web), sinon par l'extension."""
+    annonce = getattr(connecteur, "type_document", None)
+    if callable(annonce):
+        type_document = annonce(chemin)
+        if isinstance(type_document, str):
+            return type_document
+    return type_document_pour(chemin)
+
+
 def _ligne_vers_portion(ligne: sqlite3.Row | tuple[Any, ...]) -> Portion:
     pid, source, chemin, position, texte, titres, hashtags, empreinte = ligne[:8]
     return Portion(
@@ -136,6 +148,7 @@ class MoteurRag:
         self.vectoriel = IndexVectorielSQLite(
             self.base, embedder.identifiant_modele, embedder.dimension
         )
+        self.voisins = VoisinsHashtags(self.base, embedder)
 
     # Indexation
 
@@ -199,6 +212,8 @@ class MoteurRag:
                 )
 
         await self.base.en_fond(ecrire)
+        normaux = {normaliser_hashtag(h, self.synonymes) for liste in etiquettes for h in liste}
+        await self.voisins.mettre_a_jour(sorted(h for h in normaux if h))
 
     def _charger_etat(self, nom: str) -> dict[str, Any]:
         ligne = self.base.lire(
@@ -229,12 +244,21 @@ class MoteurRag:
                     await self._supprimer_en_fond(list(anciennes))
                     bilan.portions_supprimees += len(anciennes)
                     continue
-                type_document = type_document_pour(chemin)
-                texte = decoder(await connecteur.lire(chemin)) if type_document else None
-                if texte is None or type_document is None:
+                type_document = _type_document(connecteur, chemin)
+                extrait = None
+                if type_document is not None:
+                    try:
+                        extrait = extraire(await connecteur.lire(chemin), type_document)
+                    except (ErreurPermanente, OSError):
+                        extrait = None
+                if extrait is None:
                     bilan.ignores.append(chemin)
+                    if anciennes:
+                        await self._supprimer_en_fond(list(anciennes))
+                        bilan.portions_supprimees += len(anciennes)
                     continue
-                portions = self.decoupeur.decouper(texte, type_document, nom, chemin)
+                texte, type_decoupe = extrait
+                portions = self.decoupeur.decouper(texte, type_decoupe, nom, chemin)
                 gardees = {p.id for p in portions}
                 disparues = [pid for pid in anciennes if pid not in gardees]
                 if disparues:
@@ -253,6 +277,8 @@ class MoteurRag:
                         en_attente = []
             await self._ecrire(en_attente, doublons)
             bilan.portions_nouvelles += len(en_attente)
+            if bilan.portions_supprimees or bilan.portions_nouvelles:
+                await self.base.en_fond(self.voisins.oublier_absents)
             self._sauver_etat(nom, _etat_connecteur(connecteur))
             suivi.definir(
                 documents=bilan.documents, nouvelles=bilan.portions_nouvelles,
@@ -305,21 +331,20 @@ class MoteurRag:
             analyse = analyser_requete(requete, self.synonymes)
             filtres = {"source": source} if source else None
 
-            async def vectorielle() -> list[ResultatRecherche]:
-                (vecteur,) = await self.embedder.vectoriser([requete], requete=True)
-                return await self.vectoriel.chercher(vecteur, CANDIDATS, filtres)
-
-            listes = dict(
-                zip(
-                    (VECTORIEL, HASHTAGS, TEXTE),
-                    await asyncio.gather(
-                        vectorielle(),
-                        self.hashtags.chercher(analyse.hashtags, CANDIDATS),
-                        self.texte.chercher(requete, CANDIDATS),
-                    ),
-                    strict=True,
+            async def semantique() -> tuple[list[ResultatRecherche], list[ResultatRecherche]]:
+                # Un seul appel au modèle : la requête et ses hashtags candidats ensemble.
+                textes = [requete, *(h.replace("-", " ") for h in analyse.hashtags)]
+                vecteurs = await self.embedder.vectoriser(textes, requete=True)
+                voisins = self.voisins.voisins_de_vecteurs(analyse.hashtags, vecteurs[1:])
+                return await asyncio.gather(
+                    self.vectoriel.chercher(vecteurs[0], CANDIDATS, filtres),
+                    self.hashtags.chercher(analyse.hashtags, CANDIDATS, voisins),
                 )
+
+            (vectoriels, par_hashtags), plein_texte = await asyncio.gather(
+                semantique(), self.texte.chercher(requete, CANDIDATS)
             )
+            listes = {VECTORIEL: vectoriels, HASHTAGS: par_hashtags, TEXTE: plein_texte}
             fusion = self.fusion.fusionner(listes, dict(poids or {}))
             trouvees = self.portions([r.portion_id for r in fusion[: k * 3]])
             resultats: list[ResultatRag] = []

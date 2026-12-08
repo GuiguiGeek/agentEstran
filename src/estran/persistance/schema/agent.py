@@ -15,7 +15,6 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
-    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -185,9 +184,6 @@ class Souvenir(BaseAgent):
     #: actif, a_valider, remplace, fusionne ou annule.
     statut: Mapped[str] = mapped_column(String(32), default="actif")
     remplace_par: Mapped[str | None] = mapped_column(String(26))
-    #: Vecteur float32 du contenu et identifiant du modèle qui l'a produit.
-    vecteur: Mapped[bytes | None] = mapped_column(LargeBinary)
-    modele_vecteur: Mapped[str | None] = mapped_column(String(200))
 
 
 class EntreeBible(BaseAgent):

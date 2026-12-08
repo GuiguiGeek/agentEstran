@@ -118,8 +118,6 @@ def upgrade() -> None:
         sa.Column("dernier_usage", sa.String(length=27), nullable=True),
         sa.Column("statut", sa.String(length=32), nullable=False),
         sa.Column("remplace_par", sa.String(length=26), nullable=True),
-        sa.Column("vecteur", sa.LargeBinary(), nullable=True),
-        sa.Column("modele_vecteur", sa.String(length=200), nullable=True),
         sa.Column("id", sa.String(length=26), nullable=False),
         sa.Column("cree_le", sa.String(length=27), nullable=False),
         sa.Column("modifie_le", sa.String(length=27), nullable=False),

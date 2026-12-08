@@ -27,6 +27,16 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   0.1.0 ; modules `memoire.sqlite`, `bible.sqlite`, `curation.sqlite` ; migration `0004` de
   `agent.db` ; section `memoire:` d'`estran.yaml` ; commandes `estran memoire` et
   `estran bible` (EF-MEM, EF-BIB, EF-CUR).
+- Dépôt d'état et points de sauvegarde (étape 1.7, ADR 0012) : export déterministe et
+  incrémental des bases vers un dépôt Git (dulwich, sans Git installé) selon l'arborescence
+  de la section 5.4, manifeste avec révisions de schéma et empreintes, objets en pointeurs
+  Git LFS, scanner de secrets bloquant avant toute écriture, points étiquetés
+  `sauvegarde/<date>-<nom>` avec pause des agents limitée à la copie des bases, restauration
+  totale ou par agent avec contrôle d'intégrité par réexport et migrations d'un export plus
+  ancien, liste des actions externes à signaler, verrou d'instance qui voyage avec l'état,
+  point Git avant migration. Commandes `estran sauvegarde creer | lister | comparer |
+  restaurer | verrous`. Migration `0002` de `commun.db` (EF-VER, EF-SAV, EF-MIG, ET-VER-01
+  à 04, ET-SAV-01 à 05).
 - Boucle agentique (étape 1.5, ADR 0008) : sept étapes avec un point de reprise chacune,
   reprise exacte après un crash, journal d'actions avec clé d'idempotence (prévue, en cours,
   faite, échouée, inconnue) sans action en double, vérification ou approbation des actions

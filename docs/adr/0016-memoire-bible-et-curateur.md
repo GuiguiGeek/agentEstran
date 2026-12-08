@@ -25,7 +25,8 @@ ne dépend que des contrats (ET-ARC-01). Les contrats `Memoire` 0.1.0, `Bible` 0
    `souvenir`, `entree_bible`, `demande_validation`, `delta_curation`, `ecriture_curation`.
    Une base par agent suffit à garantir EF-MEM-08. Implémentations `memoire.sqlite`,
    `bible.sqlite`, `curation.sqlite` dans `estran.modules.memoire`. Les tables passent par
-   l'export Git de l'étape 1.7 comme les autres.
+   l'export Git de l'étape 1.7 : `bible/<mois>.jsonl`, `memoire/souvenirs.jsonl` et
+   `memoire/curation/<table>.jsonl` dans le dossier de l'agent.
 3. **Étages** : projet, transprojet (sans projet, visible de tous les projets de l'agent) et
    archive (alimentée par la compaction, lot 2 suite). Le contexte de travail reste dans la
    boucle. Statuts : actif, à valider, remplacé, fusionné, annulé ; rien n'est réécrit sans
@@ -33,10 +34,12 @@ ne dépend que des contrats (ET-ARC-01). Les contrats `Memoire` 0.1.0, `Bible` 0
 4. **Recherche** : plein texte flou en Python (termes normalisés sans accents, inclusion,
    distance d'édition RapidFuzz) et, si l'embedding local du RAG est téléchargé, similarité
    cosinus sur un vecteur float32 rangé avec l'identifiant de son modèle. Combinaison 40 %
-   texte, 60 % sens. Pas de table `vec0` : la mémoire compte quelques milliers d'entrées par
-   agent, un calcul numpy sur les candidats filtrés suffit et évite une seconde base
-   sqlite-vec à synchroniser. `revectoriser()` rattrape un changement de modèle. Si la mémoire
-   dépasse ~50 000 entrées, passer à l'index vectoriel du RAG derrière le même contrat.
+   texte, 60 % sens. Les vecteurs vivent dans `memoire_index.db`, à côté d'`agent.db` : un
+   index reconstructible, hors du dépôt d'état (l'export refuse les colonnes binaires et le
+   scanner de secrets bloquerait du base64). `revectoriser()` le reconstruit après une
+   restauration ou un changement de modèle. Pas de table `vec0` : la mémoire compte quelques
+   milliers d'entrées par agent, un calcul numpy sur les candidats filtrés suffit. Au-delà de
+   ~50 000 entrées, passer à l'index vectoriel du RAG derrière le même contrat.
 5. **Injection** (`estran.core.memoire.InjecteurContexte`, crochet `contexte_projet` de la
    boucle) : décisions actives liées à la carte (puis les plus récentes), puis souvenirs
    projet et transprojet par priorité = pertinence × (0,5 + 0,5 × confiance) × 0,5^(âge /

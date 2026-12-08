@@ -6,16 +6,20 @@ n'est donc lisible que par son agent (EF-MEM-08). Recherche en deux voies :
 - **plein texte flou**, toujours disponible (termes normalisés, inclusion, distance
   d'édition) ;
 - **sens**, si un ``Embedder`` est branché : le vecteur float32 de chaque souvenir est
-  gardé avec l'identifiant du modèle qui l'a produit ; la similarité cosinus est calculée
-  avec numpy sur les candidats filtrés. Un changement de modèle se rattrape avec
-  :meth:`MemoireSQLite.revectoriser`.
+  gardé avec l'identifiant du modèle qui l'a produit dans ``memoire_index.db``, à côté
+  d'``agent.db`` : c'est un index reconstructible, hors des sauvegardes Git ; la similarité
+  cosinus est calculée avec numpy sur les candidats filtrés. Un changement de modèle ou une
+  restauration se rattrapent avec :meth:`MemoireSQLite.revectoriser`.
 
 Les deux scores se combinent (moyenne pondérée) ; sans embedder, seul le texte compte.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import asyncio
+import sqlite3
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -64,6 +68,47 @@ def _octets(vecteur: Sequence[float]) -> bytes:
     return np.asarray(vecteur, dtype=np.float32).tobytes()
 
 
+class IndexVecteurs:
+    """Vecteurs des souvenirs, par modèle, dans un petit fichier SQLite reconstructible."""
+
+    def __init__(self, chemin: Path) -> None:
+        self.chemin = chemin
+        with closing(self._connexion()) as c, c:
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS vecteur (souvenir TEXT PRIMARY KEY, "
+                "modele TEXT NOT NULL, vecteur BLOB NOT NULL)"
+            )
+
+    def _connexion(self) -> sqlite3.Connection:
+        self.chemin.parent.mkdir(parents=True, exist_ok=True)
+        return sqlite3.connect(self.chemin, timeout=30)
+
+    def poser(self, paires: Iterable[tuple[str, bytes]], modele: str) -> None:
+        with closing(self._connexion()) as c, c:
+            c.executemany(
+                "INSERT OR REPLACE INTO vecteur (souvenir, modele, vecteur) VALUES (?, ?, ?)",
+                [(i, modele, v) for i, v in paires],
+            )
+
+    def lire(self, ids: Sequence[str], modele: str) -> dict[str, bytes]:
+        trouves: dict[str, bytes] = {}
+        with closing(self._connexion()) as c:
+            for debut in range(0, len(ids), 500):
+                lot = list(ids[debut : debut + 500])
+                marques = ",".join("?" * len(lot))
+                for i, v in c.execute(
+                    f"SELECT souvenir, vecteur FROM vecteur WHERE modele = ? "
+                    f"AND souvenir IN ({marques})",
+                    [modele, *lot],
+                ):
+                    trouves[i] = v
+        return trouves
+
+    def supprimer(self, ids: Sequence[str]) -> None:
+        with closing(self._connexion()) as c, c:
+            c.executemany("DELETE FROM vecteur WHERE souvenir = ?", [(i,) for i in ids])
+
+
 class MemoireSQLite(MagasinSQL):
     """Mémoire d'un agent, dans son ``agent.db`` ; ``embedder`` facultatif."""
 
@@ -74,10 +119,12 @@ class MemoireSQLite(MagasinSQL):
         chemin: Path,
         *,
         embedder: Embedder | None = None,
+        index: Path | None = None,
         horloge: Callable[[], datetime] = maintenant,
     ) -> None:
         super().__init__(chemin, horloge=horloge)
         self._embedder = embedder
+        self._index = IndexVecteurs(index or chemin.with_name("memoire_index.db"))
 
     # --- API du contrat -------------------------------------------------------------------
 
@@ -87,7 +134,9 @@ class MemoireSQLite(MagasinSQL):
         elif not souvenir.projet:
             raise ErreurPermanente(f"Un souvenir de l'étage {souvenir.etage} exige un projet.")
         vecteur = await self._vecteur(souvenir.contenu)
-        return await self._executer(self._ecrire, souvenir, vecteur)
+        cree = await self._executer(self._ecrire, souvenir)
+        await self._poser(cree.id, vecteur)
+        return cree
 
     async def lire(self, id_souvenir: str) -> Souvenir | None:
         return await self._executer(self._lire, id_souvenir)
@@ -110,19 +159,28 @@ class MemoireSQLite(MagasinSQL):
         statuts: Sequence[StatutSouvenir] = (StatutSouvenir.ACTIF,),
     ) -> list[SouvenirTrouve]:
         vecteur = await self._vecteur(requete, requete=True)
-        return await self._executer(self._chercher, requete, etages, projet, k, statuts, vecteur)
+        lignes = await self._executer(self._candidats, etages, projet, statuts)
+        if not lignes:
+            return []
+        vecteurs: dict[str, bytes] = {}
+        if vecteur is not None and self._embedder is not None:
+            vecteurs = await asyncio.to_thread(
+                self._index.lire, [s.id for s in lignes], self._embedder.identifiant_modele
+            )
+        return _classer(requete, lignes, k, vecteur, vecteurs)
 
     async def modifier(self, id_souvenir: str, changements: dict[str, Any]) -> Souvenir:
         inconnus = set(changements) - CHAMPS_MODIFIABLES
         if inconnus:
             raise ErreurPermanente(f"Champs non modifiables : {', '.join(sorted(inconnus))}")
-        vecteur = None
+        modifie = await self._executer(self._modifier, id_souvenir, changements)
         if "contenu" in changements:
-            vecteur = await self._vecteur(str(changements["contenu"]))
-        return await self._executer(self._modifier, id_souvenir, changements, vecteur)
+            await self._poser(id_souvenir, await self._vecteur(modifie.contenu))
+        return modifie
 
     async def supprimer(self, id_souvenir: str) -> None:
         await self._executer(self._supprimer, id_souvenir)
+        await asyncio.to_thread(self._index.supprimer, [id_souvenir])
 
     async def fusionner(self, ids: Sequence[str], contenu: str | None = None) -> Souvenir:
         if len(set(ids)) < 2:
@@ -134,11 +192,13 @@ class MemoireSQLite(MagasinSQL):
         presents = [s for s in anciens if s is not None]
         texte = contenu or max(presents, key=lambda s: (s.confiance, len(s.contenu))).contenu
         vecteur = await self._vecteur(texte)
-        return await self._executer(self._fusionner, presents, texte, vecteur)
+        fusion = await self._executer(self._fusionner, presents, texte)
+        await self._poser(fusion.id, vecteur)
+        return fusion
 
     async def marquer_conflit(self, id_souvenir: str, motif: str) -> None:
         await self._executer(
-            self._modifier, id_souvenir, {"statut": StatutSouvenir.A_VALIDER.value}, None
+            self._modifier, id_souvenir, {"statut": StatutSouvenir.A_VALIDER.value}
         )
 
     async def noter_usage(self, ids: Sequence[str]) -> None:
@@ -153,15 +213,15 @@ class MemoireSQLite(MagasinSQL):
         if self._embedder is None:
             return 0
         modele = self._embedder.identifiant_modele
-        total = 0
-        while True:
-            a_faire = await self._executer(self._sans_vecteur, modele, lot)
-            if not a_faire:
-                return total
-            vecteurs = await self._embedder.vectoriser([t for _, t in a_faire])
-            paires = [(i, _octets(v)) for (i, _), v in zip(a_faire, vecteurs, strict=True)]
-            await self._executer(self._poser_vecteurs, paires, modele)
-            total += len(paires)
+        tous = await self._executer(self._tous_les_contenus)
+        connus = await asyncio.to_thread(self._index.lire, [i for i, _ in tous], modele)
+        a_faire = [(i, t) for i, t in tous if i not in connus]
+        for debut in range(0, len(a_faire), lot):
+            morceau = a_faire[debut : debut + lot]
+            vecteurs = await self._embedder.vectoriser([t for _, t in morceau])
+            paires = [(i, _octets(v)) for (i, _), v in zip(morceau, vecteurs, strict=True)]
+            await asyncio.to_thread(self._index.poser, paires, modele)
+        return len(a_faire)
 
     # --- Outils internes ------------------------------------------------------------------
 
@@ -171,9 +231,10 @@ class MemoireSQLite(MagasinSQL):
         (v,) = await self._embedder.vectoriser([texte], requete=requete)
         return _octets(v)
 
-    @property
-    def _modele_vecteur(self) -> str | None:
-        return None if self._embedder is None else self._embedder.identifiant_modele
+    async def _poser(self, id_souvenir: str, vecteur: bytes | None) -> None:
+        if vecteur is not None and self._embedder is not None:
+            modele = self._embedder.identifiant_modele
+            await asyncio.to_thread(self._index.poser, [(id_souvenir, vecteur)], modele)
 
     @staticmethod
     def _ligne(session: Session, id_souvenir: str) -> Ligne:
@@ -184,7 +245,7 @@ class MemoireSQLite(MagasinSQL):
 
     # --- Opérations -----------------------------------------------------------------------
 
-    def _ecrire(self, session: Session, s: Souvenir, vecteur: bytes | None) -> Souvenir:
+    def _ecrire(self, session: Session, s: Souvenir) -> Souvenir:
         ligne = Ligne(
             etage=s.etage.value,
             projet=s.projet,
@@ -195,8 +256,6 @@ class MemoireSQLite(MagasinSQL):
             dernier_usage=s.dernier_usage,
             statut=s.statut.value,
             remplace_par=s.remplace_par,
-            vecteur=vecteur,
-            modele_vecteur=self._modele_vecteur if vecteur is not None else None,
         )
         session.add(ligne)
         session.flush()
@@ -236,39 +295,19 @@ class MemoireSQLite(MagasinSQL):
         requete = requete.order_by(Ligne.id).limit(limite)
         return [_modele(ligne) for ligne in session.scalars(requete)]
 
-    def _chercher(
+    def _candidats(
         self,
         session: Session,
-        texte: str,
         etages: Sequence[EtageMemoire] | None,
         projet: str | None,
-        k: int,
         statuts: Sequence[StatutSouvenir],
-        vecteur: bytes | None,
-    ) -> list[SouvenirTrouve]:
+    ) -> list[Souvenir]:
         requete = self._filtre(etages, projet, statuts)
-        lignes = list(session.scalars(requete.order_by(Ligne.id.desc()).limit(CANDIDATS_MAX)))
-        if not lignes:
-            return []
-        scores = np.array([pertinence_texte(texte, ligne.contenu) for ligne in lignes])
-        if vecteur is not None:
-            q = np.frombuffer(vecteur, dtype=np.float32)
-            sens = np.zeros(len(lignes), dtype=np.float32)
-            for i, ligne in enumerate(lignes):
-                if ligne.vecteur is not None and ligne.modele_vecteur == self._modele_vecteur:
-                    v = np.frombuffer(ligne.vecteur, dtype=np.float32)
-                    norme = float(np.linalg.norm(q) * np.linalg.norm(v)) or 1.0
-                    sens[i] = max(0.0, float(np.dot(q, v)) / norme)
-            scores = (1 - POIDS_SENS) * scores + POIDS_SENS * sens
-        ordre = np.argsort(-scores, kind="stable")
-        return [
-            SouvenirTrouve(souvenir=_modele(lignes[i]), score=float(scores[i]))
-            for i in ordre[:k]
-            if scores[i] >= SCORE_MIN
-        ]
+        requete = requete.order_by(Ligne.id.desc()).limit(CANDIDATS_MAX)
+        return [_modele(ligne) for ligne in session.scalars(requete)]
 
     def _modifier(
-        self, session: Session, id_souvenir: str, changements: dict[str, Any], vecteur: bytes | None
+        self, session: Session, id_souvenir: str, changements: dict[str, Any]
     ) -> Souvenir:
         ligne = self._ligne(session, id_souvenir)
         for champ, valeur in changements.items():
@@ -277,17 +316,13 @@ class MemoireSQLite(MagasinSQL):
             elif champ == "confiance" and not 0.0 <= float(valeur) <= 1.0:
                 raise ErreurPermanente("La confiance va de 0 à 1.")
             setattr(ligne, champ, valeur)
-        if vecteur is not None:
-            ligne.vecteur, ligne.modele_vecteur = vecteur, self._modele_vecteur
         session.flush()
         return _modele(ligne)
 
     def _supprimer(self, session: Session, id_souvenir: str) -> None:
         session.delete(self._ligne(session, id_souvenir))
 
-    def _fusionner(
-        self, session: Session, anciens: list[Souvenir], texte: str, vecteur: bytes | None
-    ) -> Souvenir:
+    def _fusionner(self, session: Session, anciens: list[Souvenir], texte: str) -> Souvenir:
         premier = anciens[0]
         sources: list[dict[str, Any]] = []
         for s in anciens:
@@ -301,8 +336,6 @@ class MemoireSQLite(MagasinSQL):
             usages=sum(s.usages for s in anciens),
             dernier_usage=max((s.dernier_usage for s in anciens if s.dernier_usage), default=None),
             statut=StatutSouvenir.ACTIF.value,
-            vecteur=vecteur,
-            modele_vecteur=self._modele_vecteur if vecteur is not None else None,
         )
         session.add(fusion)
         session.flush()
@@ -319,18 +352,31 @@ class MemoireSQLite(MagasinSQL):
             ligne.dernier_usage = quand
 
     @staticmethod
-    def _sans_vecteur(session: Session, modele: str, lot: int) -> list[tuple[str, str]]:
-        requete = (
-            select(Ligne.id, Ligne.contenu)
-            .where(or_(Ligne.modele_vecteur.is_(None), Ligne.modele_vecteur != modele))
-            .order_by(Ligne.id)
-            .limit(lot)
-        )
-        return [(i, c) for i, c in session.execute(requete)]
+    def _tous_les_contenus(session: Session) -> list[tuple[str, str]]:
+        return [(i, c) for i, c in session.execute(select(Ligne.id, Ligne.contenu))]
 
-    @staticmethod
-    def _poser_vecteurs(session: Session, paires: list[tuple[str, bytes]], modele: str) -> None:
-        for id_souvenir, octets in paires:
-            ligne = session.get(Ligne, id_souvenir)
-            if ligne is not None:
-                ligne.vecteur, ligne.modele_vecteur = octets, modele
+
+def _classer(
+    texte: str,
+    souvenirs: list[Souvenir],
+    k: int,
+    vecteur: bytes | None,
+    vecteurs: dict[str, bytes],
+) -> list[SouvenirTrouve]:
+    scores = np.array([pertinence_texte(texte, s.contenu) for s in souvenirs])
+    if vecteur is not None:
+        q = np.frombuffer(vecteur, dtype=np.float32)
+        sens = np.zeros(len(souvenirs), dtype=np.float32)
+        for i, s in enumerate(souvenirs):
+            brut = vecteurs.get(s.id)
+            if brut is not None:
+                v = np.frombuffer(brut, dtype=np.float32)
+                norme = float(np.linalg.norm(q) * np.linalg.norm(v)) or 1.0
+                sens[i] = max(0.0, float(np.dot(q, v)) / norme)
+        scores = (1 - POIDS_SENS) * scores + POIDS_SENS * sens
+    ordre = np.argsort(-scores, kind="stable")
+    return [
+        SouvenirTrouve(souvenir=souvenirs[i], score=float(scores[i]))
+        for i in ordre[:k]
+        if scores[i] >= SCORE_MIN
+    ]
