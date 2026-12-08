@@ -67,7 +67,9 @@ RapidFuzz, hashtags ; fusion RRF pondérée. Couvre RAG sauf e-mails.
       (EF-RAG-05, ET-RAG-01, 02 ; [ADR 0009](adr/0009-rag-embedding-et-vectoriel.md)).
 - [x] 3.3 Index plein texte flou : FTS5 trigram et RapidFuzz (EF-RAG-07).
 - [x] 3.4 Étiquetage par modèle avec secours à règles, normalisation et index des hashtags
-      (EF-RAG-06) ; voisins sémantiques des hashtags avec le pipeline.
+      (EF-RAG-06) ; voisins sémantiques des hashtags
+      ([ADR 0014](adr/0014-rag-voisins-et-file-embedding.md)).
+- [x] File d'embedding à basse priorité partagée entre agents (ET-RAG-02, ADR 0014).
 - [x] 3.5 Fusion RRF pondérée, analyse de la requête et mise en forme balisée (EF-RAG-08).
 - [x] Pipeline d'indexation incrémentale et de recherche, commandes `estran rag indexer`,
       `chercher` et `evaluer` (rappel@k, ET-RAG-05) ; [ADR 0010](adr/0010-rag-pipeline.md).
