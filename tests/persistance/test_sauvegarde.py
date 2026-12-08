@@ -592,6 +592,8 @@ def test_scanner_detecte(texte: str) -> None:
         "sha256: 506bdc241730fa3fe41fca8c07c02362721b4e007e68ec33358b089b02a7cd44",
         '{"id":"01M9BR4WSP5D8AW40T0A95PT12","titre":"Écrire la persistance"}',
         "password: changeme",
+        "etiquette: sauvegarde/20261208T213529Z-apres-restauration-6d1fdf684c37",
+        "etiquette: sauvegarde/20261208T213549Z-apres-restauration-0dbf764e27c4",
     ],
 )
 def test_scanner_ignore(texte: str) -> None:
