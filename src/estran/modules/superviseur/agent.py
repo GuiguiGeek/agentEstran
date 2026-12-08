@@ -26,14 +26,19 @@ from typing import IO, Any, ClassVar
 from estran.core.appel_modeles import AppelModeles
 from estran.core.boucle import BoucleAgentique, ValidateurModele
 from estran.core.config import ConfigEstran
+from estran.core.curation import CurateurModele, Curation
 from estran.core.evenements import BusEvenements, bus, definir_bus, instrumenter
 from estran.core.liaison import TypeMessage, decoder, encoder
+from estran.core.memoire import InjecteurContexte, OutilRappel
 from estran.core.registre_modeles import ConfigModeles, charger_config_modeles
 from estran.core.travailleur import TravailleurAgent
-from estran.interfaces.stockage import JournalBoucle, Kanban
+from estran.interfaces.modeles import Curateur
+from estran.interfaces.rag import Embedder
+from estran.interfaces.stockage import Bible, JournalBoucle, JournalCuration, Kanban, Memoire
 from estran.interfaces.types import Evenement
 from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
+from estran.modules.memoire import BibleSQLite, JournalCurationSQLite, MemoireSQLite
 from estran.modules.modeles import FournisseurLiteLLM
 from estran.persistance import DossierDonnees
 
@@ -165,18 +170,52 @@ def assembler(
     agent: str, dossier: DossierDonnees, config: ConfigEstran, config_modeles: ConfigModeles
 ) -> AgentAssemble:
     """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01)."""
-    kanban_reel = KanbanSQLite(dossier.agent_db(agent))
-    journal_reel = JournalBoucleSQLite(dossier.agent_db(agent), dossier.objets)
+    base = dossier.agent_db(agent)
+    kanban_reel = KanbanSQLite(base)
+    journal_reel = JournalBoucleSQLite(base, dossier.objets)
+    memoire_reelle = MemoireSQLite(base, embedder=_embedder(dossier))
+    bible_reelle = BibleSQLite(base)
+    curation_reelle = JournalCurationSQLite(base)
+    memoire = instrumenter(memoire_reelle, Memoire)
+    bible = instrumenter(bible_reelle, Bible)
     appel = AppelModeles(config_modeles, FournisseurLiteLLM)
+    curation = Curation(
+        instrumenter(CurateurModele(appel, agent), Curateur),
+        memoire,
+        bible,
+        instrumenter(curation_reelle, JournalCuration),
+        config.memoire,
+        agent=agent,
+    )
     boucle = BoucleAgentique(
         agent=agent,
         kanban=instrumenter(kanban_reel, Kanban),
         journal=instrumenter(journal_reel, JournalBoucle),
         generateur=appel,
         validateur=ValidateurModele(appel, agent),
+        outils=[OutilRappel(memoire, bible)],
         config=config.boucle,
+        curation=curation,
+        contexte_projet=InjecteurContexte(memoire, bible, config.memoire),
     )
-    return AgentAssemble(boucle, appel, [kanban_reel.fermer, journal_reel.fermer])
+    a_fermer = [kanban_reel.fermer, journal_reel.fermer, memoire_reelle.fermer,
+                bible_reelle.fermer, curation_reelle.fermer]  # fmt: skip
+    return AgentAssemble(boucle, appel, a_fermer)
+
+
+def _embedder(dossier: DossierDonnees) -> Embedder | None:
+    """Embedding local du RAG s'il est téléchargé ; sinon recherche plein texte seule."""
+    from estran.modules.rag.embedding import (
+        E5_SMALL_INT8,
+        EmbedderONNX,
+        dossier_modele,
+        modele_present,
+    )
+
+    chemin = dossier_modele(dossier.racine, E5_SMALL_INT8)
+    if not modele_present(E5_SMALL_INT8, chemin):
+        return None
+    return EmbedderONNX(chemin)
 
 
 def executer_agent(

@@ -10,7 +10,16 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from estran.persistance.schema.socle import BaseAgent
@@ -149,3 +158,100 @@ class Approbation(BaseAgent):
     auteur: Mapped[str | None] = mapped_column(String(200))
     repondu_le: Mapped[datetime | None]
     expiration: Mapped[datetime | None]
+
+
+# --- Lot 2 : mémoire, bible et curation (ADR 0016) -----------------------------------------
+
+
+class Souvenir(BaseAgent):
+    """Entrée de mémoire d'un étage durable (EF-MEM-01)."""
+
+    __tablename__ = "souvenir"
+    __table_args__ = (
+        CheckConstraint("confiance BETWEEN 0 AND 1", name="confiance"),
+        Index("ix_souvenir_etage_statut", "etage", "statut"),
+    )
+
+    #: projet, transprojet ou archive.
+    etage: Mapped[str] = mapped_column(String(32))
+    #: Nom du projet (étages projet et archive) ; vide pour l'étage transprojet.
+    projet: Mapped[str | None] = mapped_column(String(200), index=True)
+    contenu: Mapped[str] = mapped_column(Text)
+    #: Origines de l'entrée ; une fusion les concatène (EF-MEM-04).
+    sources: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    confiance: Mapped[float] = mapped_column(default=1.0)
+    usages: Mapped[int] = mapped_column(default=0)
+    dernier_usage: Mapped[datetime | None]
+    #: actif, a_valider, remplace, fusionne ou annule.
+    statut: Mapped[str] = mapped_column(String(32), default="actif")
+    remplace_par: Mapped[str | None] = mapped_column(String(26))
+    #: Vecteur float32 du contenu et identifiant du modèle qui l'a produit.
+    vecteur: Mapped[bytes | None] = mapped_column(LargeBinary)
+    modele_vecteur: Mapped[str | None] = mapped_column(String(200))
+
+
+class EntreeBible(BaseAgent):
+    """Décision, action ou note de la bible d'un projet (EF-BIB-02, 03, 06)."""
+
+    __tablename__ = "entree_bible"
+
+    projet: Mapped[str] = mapped_column(String(200), index=True)
+    #: decision, action ou note.
+    nature: Mapped[str] = mapped_column(String(32))
+    date: Mapped[datetime]
+    carte_id: Mapped[str | None] = mapped_column(String(26))
+    boucle_id: Mapped[str | None] = mapped_column(String(26))
+    enonce: Mapped[str] = mapped_column(Text)
+    alternatives: Mapped[list[str]] = mapped_column(JSON, default=list)
+    justification: Mapped[str] = mapped_column(Text, default="")
+    auteur: Mapped[str] = mapped_column(String(200))
+    #: active, remplacee ou annulee.
+    statut: Mapped[str] = mapped_column(String(32), default="active")
+    remplacee_par: Mapped[str | None] = mapped_column(String(26))
+    #: Entrée visée par une note.
+    cible: Mapped[str | None] = mapped_column(String(26), index=True)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    #: Clé d'idempotence d'une action consignée : une action n'entre qu'une fois.
+    cle: Mapped[str | None] = mapped_column(String(200), unique=True)
+
+
+class DemandeValidation(BaseAgent):
+    """File de validation humaine des propositions du curateur (EF-MEM-05, EF-CUR-03)."""
+
+    __tablename__ = "demande_validation"
+
+    projet: Mapped[str | None] = mapped_column(String(200))
+    #: conflit, confiance_faible ou competence.
+    motif: Mapped[str] = mapped_column(String(64))
+    element: Mapped[dict[str, Any]] = mapped_column(JSON)
+    concernees: Mapped[list[str]] = mapped_column(JSON, default=list)
+    souvenir_id: Mapped[str | None] = mapped_column(String(26))
+    boucle_id: Mapped[str | None] = mapped_column(String(26))
+    #: en_attente, acceptee ou rejetee.
+    statut: Mapped[str] = mapped_column(String(32), default="en_attente", index=True)
+    reponse: Mapped[str | None] = mapped_column(Text)
+    conclue_le: Mapped[datetime | None]
+
+
+class DeltaCuration(BaseAgent):
+    """Delta d'une boucle dont la curation a échoué, à retenter (EF-CUR-06)."""
+
+    __tablename__ = "delta_curation"
+
+    delta: Mapped[dict[str, Any]] = mapped_column(JSON)
+    erreur: Mapped[str] = mapped_column(Text, default="")
+    essais: Mapped[int] = mapped_column(default=1)
+
+
+class EcritureCuration(BaseAgent):
+    """Trace de chaque écriture du curateur, annulable (EF-CUR-05)."""
+
+    __tablename__ = "ecriture_curation"
+
+    boucle_id: Mapped[str | None] = mapped_column(String(26), index=True)
+    #: souvenir, bible ou validation.
+    cible: Mapped[str] = mapped_column(String(32))
+    id_cible: Mapped[str] = mapped_column(String(26))
+    #: ecrit, fusionne, remplace ou en_validation.
+    operation: Mapped[str] = mapped_column(String(32))
+    annulee: Mapped[bool] = mapped_column(default=False)

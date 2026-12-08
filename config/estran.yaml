@@ -61,6 +61,15 @@ boucle:
   longueur_resultat_max: 20000      # caractères d'un résultat d'outil remis au modèle
   seuil_compaction_tokens: 100000   # appel du compacteur (lot 2) au-delà
 
+# Mémoire, bible et curateur de fin de boucle (lot 2).
+memoire:
+  budget_injection_tokens: 2000     # bloc projet injecté au début de chaque boucle
+  decisions_injectees_max: 10       # décisions actives de la bible injectées au plus
+  demi_vie_jours: 30                # une entrée inutilisée perd la moitié de sa priorité
+  seuil_confiance: 0.6              # en dessous : file de validation humaine
+  voisins_curation: 8               # entrées proches montrées au curateur
+  reprises_par_curation: 3          # curations ratées retentées à chaque fin de boucle
+
 # Superviseur (« estran superviseur ») : un processus par agent, relancé après un crash.
 # modeles.yaml et roles.yaml sont relus à chaud ; ce fichier-ci demande un redémarrage.
 superviseur:

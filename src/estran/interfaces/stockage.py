@@ -1,4 +1,4 @@
-"""Contrats de stockage métier : mémoire, bible et kanban."""
+"""Contrats de stockage métier : mémoire, bible, curation et kanban."""
 
 from collections.abc import Sequence
 from typing import Any, Protocol, runtime_checkable
@@ -8,48 +8,157 @@ from estran.interfaces.types import (
     Acteur,
     ActionJournal,
     Carte,
+    DemandeValidation,
+    EcritureCuration,
+    EntreeBible,
+    EtageMemoire,
     EtatCarte,
+    NatureEntreeBible,
     PointReprise,
     Recu,
+    Souvenir,
+    SouvenirTrouve,
     StatutAction,
     StatutBoucle,
+    StatutEntreeBible,
+    StatutSouvenir,
+    StatutValidation,
 )
 
 
 @runtime_checkable
-@contrat("Memoire", "0.1.0")
+@contrat("Memoire", "0.2.0")
 class Memoire(Protocol):
-    """Stocker et retrouver les souvenirs (EF-MEM)."""
+    """Stocker et retrouver les souvenirs d'un agent (EF-MEM, ADR 0016).
 
-    async def ecrire(self, etage: str, contenu: str, meta: dict[str, Any]) -> str: ...
+    Une instance sert un seul agent : la mémoire d'un agent n'est pas lisible par un autre
+    (EF-MEM-08). Rien n'est réécrit en place sans trace : une fusion ou un remplacement
+    garde l'ancienne entrée avec son statut et un lien vers la nouvelle.
+    """
 
-    async def lire(self, id_souvenir: str) -> dict[str, Any] | None: ...
+    async def ecrire(self, souvenir: Souvenir) -> Souvenir:
+        """Crée l'entrée (``id`` attribué) et la rend avec ses dates."""
+        ...
+
+    async def lire(self, id_souvenir: str) -> Souvenir | None: ...
+
+    async def lister(
+        self,
+        etage: EtageMemoire | None = None,
+        projet: str | None = None,
+        statuts: Sequence[StatutSouvenir] | None = (StatutSouvenir.ACTIF,),
+        limite: int = 1000,
+    ) -> list[Souvenir]: ...
 
     async def chercher(
-        self, requete: str, etage: str | None = None, k: int = 10
-    ) -> list[dict[str, Any]]: ...
+        self,
+        requete: str,
+        etages: Sequence[EtageMemoire] | None = None,
+        projet: str | None = None,
+        k: int = 10,
+        statuts: Sequence[StatutSouvenir] = (StatutSouvenir.ACTIF,),
+    ) -> list[SouvenirTrouve]:
+        """Plein texte flou et, si un embedder est branché, sens (EF-MEM-03).
 
-    async def fusionner(self, ids: Sequence[str]) -> str: ...
+        Avec ``projet``, l'étage projet est limité à ce projet ; transprojet et archive
+        restent visibles.
+        """
+        ...
 
-    async def marquer_conflit(self, id_souvenir: str, motif: str) -> None: ...
+    async def modifier(self, id_souvenir: str, changements: dict[str, Any]) -> Souvenir:
+        """Change ``contenu``, ``confiance``, ``statut`` ou ``remplace_par`` (EF-MEM-07)."""
+        ...
 
-    async def exporter(self) -> list[dict[str, Any]]: ...
+    async def supprimer(self, id_souvenir: str) -> None: ...
+
+    async def fusionner(self, ids: Sequence[str], contenu: str | None = None) -> Souvenir:
+        """Fusionne des doublons en une entrée qui garde toutes les sources (EF-MEM-04)."""
+        ...
+
+    async def marquer_conflit(self, id_souvenir: str, motif: str) -> None:
+        """Passe l'entrée « à valider » (EF-MEM-05)."""
+        ...
+
+    async def noter_usage(self, ids: Sequence[str]) -> None:
+        """Compteur d'usage et date de dernier usage, qui règlent la décroissance (EF-MEM-06)."""
+        ...
+
+    async def exporter(self) -> list[Souvenir]: ...
 
 
 @runtime_checkable
-@contrat("Bible", "0.1.0")
+@contrat("Bible", "0.2.0")
 class Bible(Protocol):
-    """Registre des décisions et actions d'un projet (EF-BIB)."""
+    """Registre des décisions et actions d'un projet (EF-BIB, ADR 0016). Rien n'est effacé."""
 
-    async def ajouter(self, projet: str, decision: dict[str, Any]) -> str: ...
+    async def ajouter(self, entree: EntreeBible) -> EntreeBible:
+        """Ajoute une décision, une action ou une note ; une action déjà consignée (même clé
+        d'idempotence) n'est pas dupliquée."""
+        ...
 
-    async def remplacer(self, id_decision: str, nouvelle: dict[str, Any]) -> str: ...
+    async def lire(self, id_entree: str) -> EntreeBible | None: ...
 
-    async def annoter(self, id_decision: str, note: str) -> None: ...
+    async def remplacer(self, id_entree: str, nouvelle: EntreeBible) -> EntreeBible:
+        """Ajoute ``nouvelle`` et marque l'ancienne « remplacée » avec un lien (EF-BIB-04)."""
+        ...
 
-    async def chercher(self, projet: str, requete: str) -> list[dict[str, Any]]: ...
+    async def annoter(self, id_entree: str, note: str, auteur: str) -> EntreeBible:
+        """Note du propriétaire sur une entrée ; la note est elle-même une entrée (EF-BIB-06)."""
+        ...
 
-    async def exporter_markdown(self, projet: str) -> str: ...
+    async def annuler(self, id_entree: str, motif: str, auteur: str) -> EntreeBible:
+        """Marque l'entrée « annulée » et consigne l'annulation comme une note."""
+        ...
+
+    async def lister(
+        self,
+        projet: str,
+        nature: NatureEntreeBible | None = None,
+        statut: StatutEntreeBible | None = None,
+        limite: int = 1000,
+    ) -> list[EntreeBible]: ...
+
+    async def chercher(
+        self, projet: str, requete: str, actives_seulement: bool = True, k: int = 10
+    ) -> list[EntreeBible]: ...
+
+    async def exporter_markdown(self, projet: str) -> str:
+        """Bible lisible par un humain (EF-BIB-05)."""
+        ...
+
+
+@runtime_checkable
+@contrat("JournalCuration", "0.1.0")
+class JournalCuration(Protocol):
+    """File de validation humaine, deltas à recurer et trace des écritures (EF-CUR, ADR 0016)."""
+
+    async def soumettre(self, demande: DemandeValidation) -> DemandeValidation: ...
+
+    async def lire_demande(self, id_demande: str) -> DemandeValidation | None: ...
+
+    async def demandes(
+        self, statut: StatutValidation | None = StatutValidation.EN_ATTENTE, limite: int = 200
+    ) -> list[DemandeValidation]: ...
+
+    async def conclure(
+        self, id_demande: str, statut: StatutValidation, reponse: str | None = None
+    ) -> DemandeValidation: ...
+
+    async def differer(self, delta: dict[str, Any], erreur: str) -> str:
+        """Garde le delta d'une curation ratée pour une nouvelle tentative (EF-CUR-06)."""
+        ...
+
+    async def deltas_differes(self, limite: int = 20) -> list[tuple[str, dict[str, Any]]]: ...
+
+    async def retirer_delta(self, id_delta: str) -> None: ...
+
+    async def tracer(self, ecriture: EcritureCuration) -> EcritureCuration: ...
+
+    async def ecritures(
+        self, boucle: str | None = None, limite: int = 200
+    ) -> list[EcritureCuration]: ...
+
+    async def marquer_annulee(self, id_ecriture: str) -> EcritureCuration: ...
 
 
 @runtime_checkable

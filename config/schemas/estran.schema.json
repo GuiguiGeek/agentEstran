@@ -134,6 +134,52 @@
       "title": "ConfigEmail",
       "type": "object"
     },
+    "ConfigMemoire": {
+      "additionalProperties": false,
+      "description": "Mémoire, bible et curateur (lot 2, EF-MEM, EF-BIB, EF-CUR, ADR 0016).",
+      "properties": {
+        "budget_injection_tokens": {
+          "default": 2000,
+          "minimum": 0,
+          "title": "Budget Injection Tokens",
+          "type": "integer"
+        },
+        "decisions_injectees_max": {
+          "default": 10,
+          "minimum": 0,
+          "title": "Decisions Injectees Max",
+          "type": "integer"
+        },
+        "demi_vie_jours": {
+          "default": 30.0,
+          "exclusiveMinimum": 0,
+          "title": "Demi Vie Jours",
+          "type": "number"
+        },
+        "seuil_confiance": {
+          "default": 0.6,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Seuil Confiance",
+          "type": "number"
+        },
+        "voisins_curation": {
+          "default": 8,
+          "maximum": 50,
+          "minimum": 0,
+          "title": "Voisins Curation",
+          "type": "integer"
+        },
+        "reprises_par_curation": {
+          "default": 3,
+          "minimum": 0,
+          "title": "Reprises Par Curation",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigMemoire",
+      "type": "object"
+    },
     "ConfigSauvegardes": {
       "additionalProperties": false,
       "properties": {
@@ -363,6 +409,9 @@
     },
     "boucle": {
       "$ref": "#/$defs/ConfigBoucle"
+    },
+    "memoire": {
+      "$ref": "#/$defs/ConfigMemoire"
     },
     "superviseur": {
       "$ref": "#/$defs/ConfigSuperviseur"

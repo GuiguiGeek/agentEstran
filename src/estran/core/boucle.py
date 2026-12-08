@@ -54,7 +54,7 @@ from estran.interfaces.erreurs import (
     ErreurPermanente,
     ErreurTemporaire,
 )
-from estran.interfaces.modeles import Compacteur, Curateur, Routeur, Validateur
+from estran.interfaces.modeles import Compacteur, Routeur, Validateur
 from estran.interfaces.outils import Outil, PolitiqueApprobation
 from estran.interfaces.stockage import JournalBoucle, Kanban
 from estran.interfaces.types import (
@@ -75,6 +75,7 @@ from estran.interfaces.types import (
 
 __all__ = [
     "BoucleAgentique",
+    "CurationBoucle",
     "EtapeBoucle",
     "FileMessagesProprietaire",
     "OutilVerifiable",
@@ -129,6 +130,16 @@ class GenerateurRole(Protocol):
         parametres: dict[str, Any] | None = None,
         agent: str | None = None,
     ) -> ResultatAppel: ...
+
+
+@runtime_checkable
+class CurationBoucle(Protocol):
+    """Rangement du delta d'une boucle en fin de cycle : ``estran.core.curation.Curation``.
+
+    Ne doit jamais lever (EF-CUR-06) ; la boucle l'appelle en tâche de fond.
+    """
+
+    async def traiter(self, delta: dict[str, Any]) -> Any: ...
 
 
 @runtime_checkable
@@ -408,7 +419,7 @@ class BoucleAgentique:
         messages: FileMessagesProprietaire | None = None,
         routeur: Routeur | None = None,
         compacteur: Compacteur | None = None,
-        curateur: Curateur | None = None,
+        curation: CurationBoucle | None = None,
         canal: Canal | None = None,
         contexte_projet: FournisseurContexte | None = None,
         consignes: str = CONSIGNES_PAR_DEFAUT,
@@ -425,7 +436,7 @@ class BoucleAgentique:
         self._ordonnanceur = Ordonnanceur(kanban, agent, self.config.bail_s)
         self._routeur = routeur
         self._compacteur = compacteur
-        self._curateur = curateur
+        self._curation = curation
         self._canal = canal
         self._contexte_projet = contexte_projet
         self._consignes = consignes
@@ -721,7 +732,10 @@ class BoucleAgentique:
 
         cle = cle_idempotence(id_boucle, rang, index, nom, arguments)
         description = self._descriptions[nom]
-        ctx = {"agent": self.agent, "carte": carte.id, "boucle": id_boucle, "cle": cle}
+        ctx = {
+            "agent": self.agent, "carte": carte.id, "projet": carte.projet, "boucle": id_boucle,
+            "cle": cle,
+        }  # fmt: skip
         action = await self._journal.prevoir_action(
             id_boucle, nom, bus().masqueur.valeur(arguments), cle
         )
@@ -834,22 +848,35 @@ class BoucleAgentique:
         return carte
 
     async def _curer(self, carte: Carte, id_boucle: str, etat: _Etat) -> None:
-        if self._curateur is None:
+        if self._curation is None:
             return
         actions = await self._journal.actions(id_boucle)
         delta = {
+            "boucle": id_boucle,
             "carte": carte.id,
             "projet": carte.projet,
+            "titre": carte.titre,
             "resultat": etat.resultat,
             "verdict": etat.verdict,
-            "actions": [a.model_dump(mode="json") for a in actions],
+            "actions": [
+                {
+                    **a.model_dump(mode="json"),
+                    "risque": self._descriptions.get(a.outil, {}).get("risque"),
+                    "approbation": "proprietaire" if a.cle_idempotence in etat.approuvees
+                    else None,
+                }
+                for a in actions
+            ],
             "messages_proprietaire": list(etat.messages_proprietaire),
-        }
-        curateur = self._curateur
+        }  # fmt: skip
+        curation = self._curation
 
         async def curer() -> None:
             with span("boucle.curation"):
-                await curateur.proposer(delta)
+                try:
+                    await curation.traiter(delta)
+                except Exception as exc:  # la boucle suivante ne doit jamais en pâtir
+                    signaler("boucle.curation", statut=StatutEvenement.ERREUR, erreur=str(exc))
 
         tache = asyncio.create_task(curer())
         self._curations.add(tache)

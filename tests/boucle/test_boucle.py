@@ -162,13 +162,12 @@ class FauxCanal:
         self.envoyes.append(texte)
 
 
-class FauxCurateur:
+class FausseCuration:
     def __init__(self) -> None:
         self.deltas: list[dict[str, Any]] = []
 
-    async def proposer(self, delta: dict[str, Any]) -> list[dict[str, Any]]:
+    async def traiter(self, delta: dict[str, Any]) -> None:
         self.deltas.append(delta)
-        return []
 
 
 class Interdire:
@@ -233,9 +232,9 @@ def test_boucle_complete_jusqu_au_recu(banc: Banc) -> None:
     lire = FauxOutil("lire", resultat={"lignes": 3})
     modele = FauxModele([outils(appel("lire", chemin="a.md")), finale("Rapport écrit.")])
     validateur = FauxValidateur()
-    curateur = FauxCurateur()
+    curation = FausseCuration()
     id_carte = banc.carte(criteres=["trois sections"])
-    boucle = banc.boucle(modele, outils=[lire], validateur=validateur, curateur=curateur)
+    boucle = banc.boucle(modele, outils=[lire], validateur=validateur, curation=curation)
 
     resultat = run(boucle.executer_une_carte())
 
@@ -264,7 +263,13 @@ def test_boucle_complete_jusqu_au_recu(banc: Banc) -> None:
     assert run(journal.dernier_point(resultat.boucle)).etape == "cloture"  # type: ignore[union-attr]
     assert run(journal.boucle_ouverte(id_carte)) is None
     run(boucle.attendre_curations())
-    assert curateur.deltas[0]["resultat"] == "Rapport écrit."
+    delta = curation.deltas[0]
+    assert (delta["resultat"], delta["boucle"], delta["projet"]) == (
+        "Rapport écrit.",
+        resultat.boucle,
+        "Estran",
+    )
+    assert delta["actions"][0]["outil"] == "lire"
 
 
 def test_rien_a_faire(banc: Banc) -> None:

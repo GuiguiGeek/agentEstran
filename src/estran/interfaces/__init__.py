@@ -36,7 +36,7 @@ from estran.interfaces.rag import (
     IndexTexte,
     IndexVectoriel,
 )
-from estran.interfaces.stockage import Bible, JournalBoucle, Kanban, Memoire
+from estran.interfaces.stockage import Bible, JournalBoucle, JournalCuration, Kanban, Memoire
 from estran.interfaces.systeme import Coffre, Plateforme
 
 __all__ = [
@@ -67,6 +67,7 @@ __all__ = [
     "IndexTexte",
     "IndexVectoriel",
     "JournalBoucle",
+    "JournalCuration",
     "Kanban",
     "Memoire",
     "Outil",

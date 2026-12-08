@@ -7,6 +7,7 @@ from estran.interfaces.base import contrat
 from estran.interfaces.types import (
     Carte,
     DecisionRoutage,
+    ElementCuration,
     MessageModele,
     ReponseModele,
     Verdict,
@@ -72,10 +73,16 @@ class Compacteur(Protocol):
 
 
 @runtime_checkable
-@contrat("Curateur", "0.1.0")
+@contrat("Curateur", "0.2.0")
 class Curateur(Protocol):
-    """Ranger le delta d'une boucle en fin de cycle (EF-CUR)."""
+    """Ranger le delta d'une boucle en fin de cycle (EF-CUR, ADR 0016).
 
-    async def proposer(self, delta: dict[str, Any]) -> list[dict[str, Any]]:
-        """Propose des écritures : destination, contenu, confiance, motif."""
+    0.2.0 : reçoit les entrées existantes les plus proches (``voisins`` : ``id``, ``type``,
+    ``contenu``) pour signaler doublons et contradictions, et rend des éléments typés.
+    """
+
+    async def proposer(
+        self, delta: dict[str, Any], voisins: Sequence[dict[str, Any]] = ()
+    ) -> list[ElementCuration]:
+        """Propose des écritures : destination, contenu, confiance, justification."""
         ...

@@ -7,6 +7,18 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Mémoire, bible et curateur (lot 2, étapes 2.3 à 2.5, ADR 0016) : souvenirs des étages
+  projet, transprojet et archive avec confiance, usages, sources et statut ; recherche floue
+  et par le sens (embedding local du RAG s'il est présent) ; fusion des doublons qui garde les
+  sources ; décroissance de priorité sans suppression ; bloc projet injecté au début de chaque
+  boucle dans un budget de tokens (décisions actives puis souvenirs) ; outil `rappel` ; bible
+  des décisions et actions par projet, remplacement sans effacement, notes, export Markdown ;
+  curateur de fin de boucle (rôle `curateur`) avec file de validation des conflits et des
+  propositions peu sûres, deltas différés en cas d'échec, écritures tracées et annulables.
+  Contrats `Memoire` 0.2.0, `Bible` 0.2.0, `Curateur` 0.2.0, nouveau `JournalCuration`
+  0.1.0 ; modules `memoire.sqlite`, `bible.sqlite`, `curation.sqlite` ; migration `0004` de
+  `agent.db` ; section `memoire:` d'`estran.yaml` ; commandes `estran memoire` et
+  `estran bible` (EF-MEM, EF-BIB, EF-CUR).
 - Boucle agentique (étape 1.5, ADR 0008) : sept étapes avec un point de reprise chacune,
   reprise exacte après un crash, journal d'actions avec clé d'idempotence (prévue, en cours,
   faite, échouée, inconnue) sans action en double, vérification ou approbation des actions
