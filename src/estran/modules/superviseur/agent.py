@@ -142,6 +142,12 @@ class FichiersConfig:
     estran: Path
     modeles: Path
     roles: Path
+    #: ``interface.yaml`` ; par défaut à côté de ``estran.yaml``.
+    interface: Path | None = None
+
+    @property
+    def fichier_interface(self) -> Path:
+        return self.interface or self.estran.parent / "interface.yaml"
 
     def charger_modeles(self) -> ConfigModeles:
         return charger_config_modeles(self.modeles, self.roles)

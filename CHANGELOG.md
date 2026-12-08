@@ -7,6 +7,14 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Interface minimale (étape 1.8, ADR 0015) : API locale FastAPI servie par le superviseur
+  (`api.actif`) ou seule par `estran interface` (état, kanban, journal, commandes suspendre,
+  reprendre et message, apparence, flux SSE), limitée à l'interface de bouclage avec
+  contrôle de l'hôte et de l'origine ; application web React Aria (Agents, Kanban, Journal,
+  Apparence) construite par Vite et pnpm ; tests Playwright et axe-core sur chaque écran et
+  chaque thème, en CI. Polices embarquées OpenDyslexic et Atkinson Hyperlegible, Luciole
+  prise en compte dès que ses fichiers sont déposés (ET-UI-01, ET-ACC-01, 02, 05,
+  ET-SEC-06, ET-THM-06).
 - Boucle agentique (étape 1.5, ADR 0008) : sept étapes avec un point de reprise chacune,
   reprise exacte après un crash, journal d'actions avec clé d'idempotence (prévue, en cours,
   faite, échouée, inconnue) sans action en double, vérification ou approbation des actions

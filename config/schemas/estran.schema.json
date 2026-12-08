@@ -2,7 +2,13 @@
   "$defs": {
     "ConfigApi": {
       "additionalProperties": false,
+      "description": "API locale et interface web, servies par le superviseur (étape 1.8).",
       "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
         "hote": {
           "default": "127.0.0.1",
           "title": "Hote",

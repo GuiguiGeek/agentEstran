@@ -6,6 +6,8 @@
 - télémétrie des agents reçue par la liaison et écrite dans ``telemetrie.db`` ;
 - état publié dans ``<racine>/superviseur.json`` (``estran superviseur --etat``), journal
   dans ``<racine>/superviseur.log`` (rotation 3 × 1 Mo) ;
+- API locale et interface web servies dans le même processus (``api.actif``, étape 1.8),
+  adresse publiée dans ``<racine>/interface.json`` ;
 - arrêt propre sur SIGTERM ou Ctrl+C (ET-ARC-03) ; SIGHUP relit la configuration à chaud
   sous Linux et macOS.
 """
@@ -25,9 +27,12 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
 
+from estran.api import NOM_ADRESSE, ContexteApi, ServeurApi, creer_application, ouvrir_socket
 from estran.core.config import ConfigEstran
 from estran.core.evenements import BusEvenements, bus, definir_bus
+from estran.core.liaison import TypeMessage
 from estran.core.superviseur import Superviseur
+from estran.interfaces.erreurs import ErreurConfiguration
 from estran.modules.superviseur.agent import FichiersConfig
 from estran.modules.superviseur.processus import LanceurLocal
 from estran.modules.superviseur.verrou import VerrouOccupe, VerrouSuperviseur
@@ -167,7 +172,50 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         publier=lambda etat: ecrire_etat(chemin_etat(lancement.dossier), etat),
     )
     _brancher_signaux(superviseur)
-    await superviseur.executer()
+    serveur = _serveur_api(lancement, superviseur)
+    tache_api = None
+    if serveur is not None:
+        tache_api = asyncio.create_task(serveur.servir(), name="estran-api")
+        journal.info("Interface web : %s", serveur.url)
+    try:
+        await superviseur.executer()
+    finally:
+        if serveur is not None and tache_api is not None:
+            serveur.arreter()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(tache_api, timeout=5)
+
+
+def _serveur_api(lancement: Lancement, superviseur: Superviseur) -> ServeurApi | None:
+    """Le serveur de l'interface, ou ``None`` s'il est désactivé ou ne peut pas démarrer.
+
+    Un problème d'interface (port, adresse refusée) est journalisé mais n'empêche jamais
+    la supervision des agents.
+    """
+    api = lancement.config.api
+    if not api.actif:
+        return None
+    try:
+        sock = ouvrir_socket(api.hote, api.port)
+    except (ErreurConfiguration, OSError) as exc:
+        journal.error("Interface web non démarrée : %s", exc)
+        return None
+
+    async def commander(agent: str, type_: TypeMessage, champs: Mapping[str, Any]) -> bool:
+        return await superviseur.commander(agent, type_, **champs)
+
+    contexte = ContexteApi(
+        lancement.dossier,
+        lancement.fichiers.fichier_interface,
+        etat_superviseur=superviseur.etat.vers_dict,
+        commander=commander,
+    )
+    return ServeurApi(
+        creer_application(contexte),
+        sock,
+        capter_signaux=False,
+        fichier_adresse=lancement.dossier.racine / NOM_ADRESSE,
+    )
 
 
 def _brancher_signaux(superviseur: Superviseur) -> None:

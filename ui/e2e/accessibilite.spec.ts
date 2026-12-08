@@ -1,0 +1,94 @@
+// ET-ACC-02 : axe-core sur chaque écran et chaque thème livré, zéro violation.
+// Les thèmes sont lus dans le dossier des thèmes livrés : un nouveau thème est testé
+// automatiquement.
+
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const DOSSIER_THEMES = fileURLToPath(new URL("../../src/estran/themes/livres", import.meta.url));
+const THEMES = readdirSync(DOSSIER_THEMES, { withFileTypes: true })
+  .filter((e) => e.isDirectory())
+  .map((e) => e.name)
+  .sort();
+
+const PAGES = [
+  { chemin: "/", titre: "Agents" },
+  { chemin: "/kanban", titre: "Kanban" },
+  { chemin: "/journal", titre: "Journal" },
+  { chemin: "/apparence", titre: "Apparence" },
+];
+
+// WCAG 2.2 A et AA : le socle commun au RGAA 4.1.2.
+const REGLES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+async function verifier(page: Page, contexte: string) {
+  const resultat = await new AxeBuilder({ page }).withTags(REGLES).analyze();
+  const lisible = resultat.violations.map(
+    (v) => `${v.id} (${v.impact}) : ${v.help}\n  ${v.nodes.map((n) => n.target.join(" ")).join("\n  ")}`,
+  );
+  expect(lisible, `${contexte}\n${lisible.join("\n")}`).toEqual([]);
+}
+
+async function ouvrir(page: Page, chemin: string, titre: string, params = "") {
+  await page.goto(`/${params}#${chemin}`);
+  await expect(page.getByRole("heading", { level: 1, name: titre })).toBeVisible();
+  // Attendre la fin des chargements (plus aucun « Chargement… » à l'écran).
+  await expect(page.getByText(/^Chargement/)).toHaveCount(0);
+  // La feuille du thème est chargée quand les jetons sont appliqués.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue("--estran-couleur-fond"),
+      ),
+    )
+    .not.toBe("");
+}
+
+for (const theme of THEMES) {
+  for (const { chemin, titre } of PAGES) {
+    test(`${titre} – thème ${theme}`, async ({ page }) => {
+      await ouvrir(page, chemin, titre, `?theme=${theme}`);
+      await verifier(page, `${titre}, thème ${theme}`);
+    });
+  }
+}
+
+for (const schema of ["clair", "sombre"]) {
+  test(`Kanban – thème du système, schéma ${schema}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: schema === "sombre" ? "dark" : "light" });
+    await ouvrir(page, "/kanban", "Kanban");
+    await verifier(page, `Kanban, système ${schema}`);
+  });
+}
+
+for (const police of ["lisibilite", "dyslexie"]) {
+  test(`Agents – police ${police}`, async ({ page }) => {
+    await ouvrir(page, "/", "Agents", `?police=${police}`);
+    const famille = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+    expect(famille).toContain(police === "dyslexie" ? "OpenDyslexic" : "Luciole");
+    await verifier(page, `Agents, police ${police}`);
+  });
+}
+
+test("Contraste élevé du système", async ({ page }) => {
+  await page.emulateMedia({ contrast: "more" });
+  await ouvrir(page, "/journal", "Journal");
+  await verifier(page, "Journal, contraste élevé");
+});
+
+test("Fenêtre de création de carte", async ({ page }) => {
+  await ouvrir(page, "/kanban", "Kanban");
+  await page.getByRole("button", { name: "Nouvelle carte" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await verifier(page, "Fenêtre de création de carte");
+});
+
+test("Liste déroulante ouverte", async ({ page }) => {
+  await ouvrir(page, "/apparence", "Apparence");
+  await page.getByRole("button", { name: /Thème de l'interface/ }).click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await verifier(page, "Liste des thèmes ouverte");
+});

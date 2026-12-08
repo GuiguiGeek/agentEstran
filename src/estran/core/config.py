@@ -39,7 +39,14 @@ class ProfilMateriel(StrEnum):
 
 
 class ConfigApi(Strict):
+    """API locale et interface web, servies par le superviseur (étape 1.8)."""
+
+    #: Le superviseur sert l'interface ; ``estran interface`` la sert aussi sans lui.
+    actif: bool = True
+    #: Interface de bouclage par défaut (ET-SEC-06). Une adresse réseau exige HTTPS et
+    #: l'authentification (ET-SEC-07, lot 5) : refusée d'ici là.
     hote: str = "127.0.0.1"
+    #: Port préféré ; s'il est occupé, un port libre est pris (ET-PLT-04). 0 = au hasard.
     port: int = Field(default=8765, ge=0, le=65535)
 
 
