@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=./schemas/politique.schema.json
+# Politique d'approbation des actions (EF-HUM-01, 02) et permissions d'outils (EF-OUT-02),
+# relue à chaud. Règles : autorise, approbation (le propriétaire tranche) ou interdit.
+# Pour une action, la règle la plus restrictive l'emporte entre : la règle générale de
+# chacune de ses catégories, celle de l'agent, celle du projet et celle de l'outil.
+# Vérifier : uv run estran controle verifier
+
+version_format: 1
+
+# Règles générales par catégorie d'action (valeurs par défaut si absentes).
+regles:
+  lecture: autorise
+  ecriture: autorise                 # dans les dossiers de travail autorisés
+  modification_fichiers: approbation # hors bac à sable et dossiers de travail
+  suppression: approbation
+  execution: approbation             # commandes et code (bac à sable au lot 4)
+  reseau: approbation
+  envoi_externe: approbation         # e-mail, message, requête qui modifie un service
+  publication: approbation
+  depense: approbation
+  identifiants: interdit
+
+# Outils utilisables par tous : null = tous ceux installés, sauf les interdits.
+outils_autorises: null
+outils_interdits: []
+
+# Réglages par outil : règle propre, ou catégories qui remplacent celles qu'il déclare.
+outils: {}
+#  envoyer_email:
+#    regle: approbation
+
+# Par agent et par projet : règles plus strictes et listes d'outils (ce qui est absent hérite).
+agents: {}
+#  veilleur:
+#    regles:
+#      reseau: autorise
+#    outils_autorises: [chercher_web, lire_page, rag]
+projets: {}
+#  site-perso:
+#    regles:
+#      publication: interdit
+
+# Sans réponse du propriétaire dans ce délai, la demande expire et l'action est refusée
+# (EF-HUM-05). L'agent passe à une autre carte en attendant.
+expiration_approbation_minutes: 1440
+
+# Contrôleur indépendant (EF-HUM-03) : avant une action à risque que les règles autorisent,
+# le modèle du rôle « controle » (roles.yaml) vérifie qu'elle correspond à la demande.
+# Dans le doute, l'action passe par le propriétaire.
+controleur:
+  actif: true
+  categories: [ecriture, modification_fichiers, suppression, execution, reseau,
+               envoi_externe, publication, depense, identifiants]

@@ -38,11 +38,12 @@ import re
 import threading
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 
 from estran.core.appel_modeles import ResultatAppel
+from estran.core.budgets import GardienBudgets
 from estran.core.config import ConfigBoucle
 from estran.core.evenements import bus, contexte, signaler, span
 from estran.core.non_progres import DetecteurNonProgres
@@ -50,23 +51,29 @@ from estran.core.ordonnanceur import Ordonnanceur
 from estran.core.registre_modeles import Role
 from estran.interfaces.communication import Canal
 from estran.interfaces.erreurs import (
+    ConflitConcurrent,
     ErreurConfiguration,
     ErreurPermanente,
     ErreurTemporaire,
 )
 from estran.interfaces.modeles import Routeur, Validateur
 from estran.interfaces.outils import Outil, PolitiqueApprobation
-from estran.interfaces.stockage import JournalBoucle, Kanban
+from estran.interfaces.stockage import JournalBoucle, Kanban, RegistreApprobations
 from estran.interfaces.types import (
     Acteur,
     Carte,
+    CategorieAction,
     DecisionApprobation,
+    DemandeApprobation,
     EtatCarte,
+    Evaluation,
     MessageModele,
     ModeValidation,
+    NatureDemande,
     Niveau,
     PointReprise,
     Recu,
+    ReponseApprobation,
     StatutAction,
     StatutBoucle,
     StatutEvenement,
@@ -197,14 +204,20 @@ class PolitiqueParDefaut:
     La politique configurable et le contrôleur indépendant arrivent au lot 4.
     """
 
-    __contrats_implementes__ = {"PolitiqueApprobation": "0.1.0"}  # noqa: RUF012
+    __contrats_implementes__ = {"PolitiqueApprobation": "0.2.0"}  # noqa: RUF012
 
-    async def evaluer(
-        self, action: dict[str, Any], contexte: dict[str, Any]
-    ) -> DecisionApprobation:
-        if action.get("risque") == "lecture":
-            return DecisionApprobation.AUTORISE
-        return DecisionApprobation.A_APPROUVER
+    async def evaluer(self, action: dict[str, Any], contexte: dict[str, Any]) -> Evaluation:
+        categories = action.get("categories") or (
+            [action["risque"]] if action.get("risque") else []
+        )
+        if categories and all(c == CategorieAction.LECTURE for c in categories):
+            return Evaluation(decision=DecisionApprobation.AUTORISE, motif="Lecture seule.")
+        return Evaluation(
+            decision=DecisionApprobation.A_APPROUVER, motif="Action à effet : approbation requise."
+        )
+
+    def outil_permis(self, outil: str, agent: str, projet: str | None) -> bool:
+        return True
 
 
 CONSIGNES_VALIDATION = (
@@ -327,11 +340,14 @@ class _Arret(Exception):
 class _Attente(Exception):
     """La boucle attend le propriétaire : approbation d'une action ou validation humaine."""
 
-    def __init__(self, nature: str, motif: str, cles: Sequence[str] = ()) -> None:
+    def __init__(self, nature: str, motif: str, cles: Sequence[str] = (), **details: Any) -> None:
         super().__init__(motif)
         self.nature = nature
         self.motif = motif
         self.cles = list(cles)
+        #: Ce que la demande d'approbation présente : outil, paramètres, catégories, raison,
+        #: coût estimé, conséquences (EF-HUM-04).
+        self.details = details
 
 
 class _BailPerdu(Exception):
@@ -362,6 +378,8 @@ class _Etat:
     messages_proprietaire: list[str] = field(default_factory=list)
     detecteur: dict[str, Any] = field(default_factory=dict)
     approuvees: list[str] = field(default_factory=list)
+    #: Clé refusée par le propriétaire (ou demande expirée) → son commentaire.
+    refusees: dict[str, str] = field(default_factory=dict)
     attente: dict[str, Any] | None = None
     verdict: dict[str, Any] | None = None
     conclue: bool = False
@@ -382,6 +400,7 @@ class _Etat:
             "messages_proprietaire": list(self.messages_proprietaire),
             "detecteur": self.detecteur,
             "approuvees": list(self.approuvees),
+            "refusees": dict(self.refusees),
             "attente": self.attente,
             "verdict": self.verdict,
             "conclue": self.conclue,
@@ -404,6 +423,7 @@ class _Etat:
             messages_proprietaire=list(d.get("messages_proprietaire", [])),
             detecteur=dict(d.get("detecteur", {})),
             approuvees=list(d.get("approuvees", [])),
+            refusees=dict(d.get("refusees", {})),
             attente=d.get("attente"),
             verdict=d.get("verdict"),
             conclue=bool(d.get("conclue", False)),
@@ -435,6 +455,9 @@ class BoucleAgentique:
         curation: CurationBoucle | None = None,
         canal: Canal | None = None,
         contexte_projet: FournisseurContexte | None = None,
+        budgets: GardienBudgets | None = None,
+        approbations: RegistreApprobations | None = None,
+        delai_approbation: Callable[[], timedelta] | None = None,
         consignes: str = CONSIGNES_PAR_DEFAUT,
         horloge: Callable[[], datetime] = _maintenant,
     ) -> None:
@@ -452,6 +475,9 @@ class BoucleAgentique:
         self._curation = curation
         self._canal = canal
         self._contexte_projet = contexte_projet
+        self._budgets = budgets
+        self._approbations = approbations
+        self._delai_approbation = delai_approbation or (lambda: timedelta(hours=24))
         self._consignes = consignes
         self._horloge = horloge
         self._outils: dict[str, Outil] = {}
@@ -461,7 +487,9 @@ class BoucleAgentique:
             self._outils[description["nom"]] = outil
             self._descriptions[description["nom"]] = description
         #: Définitions triées par nom : un préfixe stable profite du cache de prompt.
-        self._definitions = [definition_outil(self._descriptions[n]) for n in sorted(self._outils)]
+        self._definitions = {
+            n: definition_outil(self._descriptions[n]) for n in sorted(self._outils)
+        }
         self._curations: set[asyncio.Task[None]] = set()
 
     async def attendre_curations(self) -> None:
@@ -472,7 +500,17 @@ class BoucleAgentique:
     # --- Point d'entrée -------------------------------------------------------------------
 
     async def executer_une_carte(self, projet: str | None = None) -> ResultatBoucle | None:
-        """Traite la prochaine carte éligible ; ``None`` s'il n'y a rien à faire."""
+        """Traite la prochaine carte éligible ; ``None`` s'il n'y a rien à faire.
+
+        Rend aussi ``None`` sans prendre de carte quand un plafond de budget de
+        l'installation ou de l'agent est atteint (EF-BUD-03) : le superviseur espace ses
+        recherches jusqu'à la période suivante.
+        """
+        if self._budgets is not None:
+            motif = await self._budgets.motif_blocage(self.agent, None)
+            if motif is not None:
+                signaler("budget.pause", motif=motif)
+                return None
         carte = await self._ordonnanceur.prochaine_carte(projet)
         if carte is None:
             return None
@@ -527,6 +565,7 @@ class BoucleAgentique:
                 carte = await self._router(carte, etat)
                 await self._point(id_boucle, EtapeBoucle.ROUTAGE, etat)
             if etat.fin_tours is None:
+                await self._controler_budget(carte, etat)
                 await self._tours(carte, id_boucle, etat, detecteur)
             if not etat.conclue:
                 carte = await self._valider(carte, id_boucle, etat)
@@ -550,16 +589,88 @@ class BoucleAgentique:
         """Reprise d'une boucle restée ouverte : crash, ou retour du propriétaire."""
         inconnues = await self._journal.declarer_inconnues(id_boucle)
         if etat.attente is not None and carte.etat is EtatCarte.EN_COURS:
-            # Le propriétaire a remis la carte « En cours » : il approuve ce qu'on attendait.
-            etat.approuvees.extend(etat.attente.get("cles", []))
-            signaler("boucle.approbation", nature=etat.attente.get("nature"), approuve=True)
-            etat.attente = None
+            await self._lire_reponse(etat)
         signaler(
             "boucle.reprise",
             etape=etat.fin_tours or "",
             rang=etat.rang,
             actions_inconnues=[a.cle_idempotence for a in inconnues],
         )
+
+    async def _lire_reponse(self, etat: _Etat) -> None:
+        """La carte est revenue « En cours » : lit la réponse du propriétaire (EF-HUM-04).
+
+        Sans registre, ou si la demande n'a pas de réponse (carte remise « En cours » à la
+        main), le retour « En cours » vaut approbation, comme au lot 1.
+        """
+        assert etat.attente is not None
+        cles = list(etat.attente.get("cles", []))
+        reponse = ReponseApprobation.APPROUVEE
+        commentaire = ""
+        id_demande = etat.attente.get("demande")
+        if self._approbations is not None and id_demande:
+            demande = await self._approbations.lire(id_demande)
+            if demande is not None and demande.en_attente:
+                try:
+                    demande = await self._approbations.repondre(
+                        id_demande, ReponseApprobation.APPROUVEE, auteur="proprietaire",
+                        canal="kanban",
+                    )  # fmt: skip
+                except ConflitConcurrent:
+                    demande = await self._approbations.lire(id_demande)
+            if demande is not None and demande.reponse is not None:
+                reponse, commentaire = demande.reponse, demande.commentaire
+        if reponse is ReponseApprobation.APPROUVEE:
+            etat.approuvees.extend(cles)
+        else:
+            motif = {
+                ReponseApprobation.REFUSEE: "Refusé par le propriétaire",
+                ReponseApprobation.MODIFIEE: "Refusé par le propriétaire, avec une consigne",
+                ReponseApprobation.EXPIREE: "Sans réponse dans le délai : refusé",
+            }[reponse]
+            texte = f"{motif} : {commentaire}" if commentaire else f"{motif}."
+            for cle in cles:
+                etat.refusees[cle] = texte
+            if reponse is ReponseApprobation.MODIFIEE and commentaire:
+                self.messages.deposer(commentaire)
+        signaler(
+            "boucle.approbation", nature=etat.attente.get("nature"), reponse=reponse.value,
+            approuve=reponse is ReponseApprobation.APPROUVEE,
+        )  # fmt: skip
+        etat.attente = None
+
+    async def _controler_budget(self, carte: Carte, etat: _Etat) -> None:
+        """Plafonds de période et confirmation des cartes coûteuses (EF-BUD-03, 04)."""
+        if self._budgets is None:
+            return
+        motif = await self._budgets.motif_blocage(self.agent, carte.projet)
+        if motif is not None:
+            raise _Arret(motif)
+        if etat.rang > 0 or etat.reponse_en_attente is not None:
+            return
+        if "budget" in etat.refusees:
+            raise _Arret(f"Démarrage de la carte : {etat.refusees['budget']}")
+        if "budget" in etat.approuvees:
+            return
+        estimation = await self._budgets.confirmation_requise(self.agent)
+        if estimation is not None:
+            seuil = self._budgets.config.confirmation_au_dela or 0.0
+            raise _Attente(
+                NatureDemande.CONFIRMATION_BUDGET.value,
+                f"Coût estimé {estimation:.4f}, au-dessus du seuil de confirmation "
+                f"{seuil:.4f} : confirmez-vous le démarrage ?",
+                ["budget"],
+                cout_estime=estimation,
+                consequences="La carte démarre et consomme du budget de modèles.",
+            )
+
+    def _definitions_pour(self, projet: str | None) -> list[dict[str, Any]]:
+        """Outils présentés au modèle : ceux que l'agent et le projet peuvent utiliser."""
+        return [
+            definition
+            for nom, definition in self._definitions.items()
+            if self._politique.outil_permis(nom, self.agent, projet)
+        ]
 
     async def _point(self, id_boucle: str, etape: EtapeBoucle, etat: _Etat) -> None:
         en_cours: list[str] = []
@@ -704,7 +815,7 @@ class BoucleAgentique:
             )
         with span("boucle.tour", rang=etat.rang + 1) as s:
             appel = await self._generateur.generer_pour_niveau(
-                niveau, etat.messages, self._definitions, agent=self.agent
+                niveau, etat.messages, self._definitions_pour(carte.projet), agent=self.agent
             )
             s.definir(modele=appel.modele, appels_outils=len(appel.reponse.appels_outils))
         r = appel.reponse
@@ -719,8 +830,16 @@ class BoucleAgentique:
         )
         # Réponse sauvegardée avant toute exécution : la clé de chaque appel est stable.
         await self._point(id_boucle, EtapeBoucle.TOURS, etat)
-        if carte.budget is not None and etat.cout >= carte.budget:
-            raise _Arret(f"Budget atteint : {etat.cout:.4f} pour {carte.budget:.4f} prévus.")
+        if self._budgets is None:
+            if carte.budget is not None and etat.cout >= carte.budget:
+                raise _Arret(f"Budget atteint : {etat.cout:.4f} pour {carte.budget:.4f} prévus.")
+            return
+        tokens = etat.tokens_entree + etat.tokens_sortie
+        motif = self._budgets.motif_carte(carte, etat.cout, tokens)
+        if motif is None:
+            motif = await self._budgets.motif_blocage(self.agent, carte.projet)
+        if motif is not None:
+            raise _Arret(motif)
 
     async def _executer_appel(
         self,
@@ -746,14 +865,17 @@ class BoucleAgentique:
         cle = cle_idempotence(id_boucle, rang, index, nom, arguments)
         description = self._descriptions[nom]
         ctx = {
-            "agent": self.agent, "carte": carte.id, "projet": carte.projet, "boucle": id_boucle,
-            "cle": cle,
+            "agent": self.agent, "projet": carte.projet, "carte": carte.id, "boucle": id_boucle,
+            "cle": cle, "titre": carte.titre, "consigne": carte.description,
         }  # fmt: skip
-        action = await self._journal.prevoir_action(
-            id_boucle, nom, bus().masqueur.valeur(arguments), cle
-        )
+        masques = bus().masqueur.valeur(arguments)
+        action = await self._journal.prevoir_action(id_boucle, nom, masques, cle)
         maximum = self.config.longueur_resultat_max
 
+        if cle in etat.refusees and action.statut in (StatutAction.PREVUE, StatutAction.INCONNUE):
+            texte = f"Action « {nom} » non exécutée. {etat.refusees[cle]}"
+            await self._journal.marquer_action(action.id, StatutAction.ECHOUEE, texte)
+            return "Erreur : " + texte
         if action.statut is StatutAction.FAITE:
             return _tronquer(await self._journal.lire_resultat(action.id) or "", maximum)
         if action.statut is StatutAction.ECHOUEE:
@@ -775,31 +897,42 @@ class BoucleAgentique:
                 return "Erreur : " + texte
             else:
                 raise _Attente(
-                    "action_inconnue",
+                    NatureDemande.ACTION_INCONNUE.value,
                     f"Après une panne, on ignore si l'action « {nom} » a eu lieu : "
-                    "vérifiez-la, puis remettez la carte « En cours » pour continuer.",
+                    "vérifiez-la. Approuver laisse l'agent reprendre en vérifiant d'abord ; "
+                    "refuser la marque comme échouée.",
                     [cle],
+                    outil=nom,
+                    parametres=masques,
+                    consequences=str(description.get("consequences", "")),
                 )
         elif cle not in etat.approuvees:
-            decision = await self._politique.evaluer(
+            evaluation = await self._politique.evaluer(
                 {
                     "outil": nom,
                     "parametres": arguments,
+                    "categories": description.get("categories"),
                     "risque": description.get("risque"),
                     "cle": cle,
                 },
                 ctx,
             )
-            if decision is DecisionApprobation.INTERDIT:
-                texte = f"Action « {nom} » refusée par la politique d'approbation."
+            if evaluation.decision is DecisionApprobation.INTERDIT:
+                texte = f"Action « {nom} » refusée par la politique d'approbation. "
+                texte += evaluation.motif
                 await self._journal.marquer_action(action.id, StatutAction.ECHOUEE, texte)
                 return "Erreur : " + texte
-            if decision is DecisionApprobation.A_APPROUVER:
+            if evaluation.decision is DecisionApprobation.A_APPROUVER:
                 raise _Attente(
-                    "approbation",
-                    f"L'action « {nom} » attend votre approbation : remettez la carte "
-                    "« En cours » pour l'autoriser, ou bloquez-la.",
+                    NatureDemande.ACTION.value,
+                    f"L'action « {nom} » attend votre approbation. {evaluation.motif}",
                     [cle],
+                    outil=nom,
+                    parametres=masques,
+                    categories=[c.value for c in evaluation.categories],
+                    raison=evaluation.motif,
+                    cout_estime=etat.cout,
+                    consequences=str(description.get("consequences", "")),
                 )
 
         await self._journal.marquer_action(action.id, StatutAction.EN_COURS)
@@ -834,18 +967,23 @@ class BoucleAgentique:
             await self._renouveler(carte)
             humain = carte.mode_validation is ModeValidation.HUMAIN
             approuve = "validation" in etat.approuvees
-            if humain and not approuve:
+            refuse = etat.refusees.get("validation")
+            if humain and not approuve and refuse is None:
                 raise _Attente(
-                    "validation_humaine",
-                    "Résultat prêt pour votre validation : remettez la carte « En cours » "
-                    "pour l'accepter, ou bloquez-la avec un motif.",
+                    NatureDemande.VALIDATION_HUMAINE.value,
+                    "Résultat prêt pour votre validation : approuvez pour l'accepter, refusez "
+                    "avec un motif pour une nouvelle tentative.",
                     ["validation"],
+                    raison=_tronquer(etat.resultat, 1500),
+                    cout_estime=etat.cout,
                 )
             if carte.etat is EtatCarte.EN_COURS:
                 carte = await self._kanban.transitionner(
                     carte.id, EtatCarte.EN_VALIDATION, acteur=Acteur.AGENT, agent=self.agent
                 )
-            if humain:
+            if humain and refuse is not None and not approuve:
+                verdict = Verdict(valide=False, score=0.0, motif=refuse)
+            elif humain:
                 verdict = Verdict(valide=True, score=1.0, motif="Validé par le propriétaire.")
             else:
                 with span("boucle.validation"):
@@ -947,13 +1085,36 @@ class BoucleAgentique:
         self, carte: Carte, id_boucle: str, etat: _Etat, attente: _Attente
     ) -> ResultatBoucle:
         etat.attente = {"nature": attente.nature, "motif": attente.motif, "cles": attente.cles}
+        demande: DemandeApprobation | None = None
+        if self._approbations is not None:
+            details = attente.details
+            demande = await self._approbations.creer(
+                DemandeApprobation(
+                    agent=self.agent, projet=carte.projet, carte=carte.id,
+                    titre_carte=carte.titre, boucle=id_boucle,
+                    nature=NatureDemande(attente.nature), cle="|".join(attente.cles),
+                    outil=details.get("outil"), parametres=details.get("parametres") or {},
+                    categories=details.get("categories") or [],
+                    raison=str(details.get("raison") or attente.motif),
+                    cout_estime=details.get("cout_estime"),
+                    consequences=str(details.get("consequences") or ""),
+                    expiration=self._horloge() + self._delai_approbation(),
+                )
+            )  # fmt: skip
+            etat.attente["demande"] = demande.id
         await self._point(id_boucle, EtapeBoucle.TOURS, etat)
         await self._kanban.transitionner(
             carte.id, EtatCarte.EN_ATTENTE_APPROBATION, acteur=Acteur.AGENT, agent=self.agent,
             motif=attente.motif,
         )  # fmt: skip
         signaler("boucle.attente", nature=attente.nature, cles=attente.cles)
-        await self._notifier(f"Carte « {carte.titre} » : {attente.motif}")
+        if demande is not None and self._canal is not None:
+            try:
+                await self._canal.demander_approbation(demande)
+            except Exception as exc:  # la demande reste visible dans l'interface et la CLI
+                signaler("boucle.notification", statut=StatutEvenement.ERREUR, erreur=str(exc))
+        else:
+            await self._notifier(f"Carte « {carte.titre} » : {attente.motif}")
         return ResultatBoucle(StatutBoucle.SUSPENDUE, carte.id, id_boucle, attente.motif)
 
     async def _interrompre(

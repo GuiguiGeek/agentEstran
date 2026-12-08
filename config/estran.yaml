@@ -20,15 +20,27 @@ api:
   hote: 127.0.0.1   # interface de bouclage uniquement par défaut (ET-SEC-06)
   port: 8765        # remplacé automatiquement s'il est occupé (ET-PLT-04)
 
+# Canaux vers le propriétaire (EF-HUM-06) : Telegram en principal, e-mail en secours.
+# Seuls les utilisateurs et adresses listés peuvent commander Estran (EF-HUM-10).
+# Essai : uv run estran controle tester-canal
 canaux:
   telegram:
     actif: false
-    secret_jeton: telegram_jeton
-    utilisateurs_autorises: []
+    secret_jeton: telegram_jeton      # jeton donné par @BotFather (variable TELEGRAM_JETON)
+    utilisateurs_autorises: []        # identifiants numériques Telegram, ex. [123456789]
   email:
     actif: false
-    secret_mot_de_passe: email_mot_de_passe
-    adresses_autorisees: []
+    secret_mot_de_passe: email_mot_de_passe   # variable EMAIL_MOT_DE_PASSE
+    adresses_autorisees: []           # adresses du propriétaire
+    adresse: ""                       # adresse d'Estran (expéditeur)
+    utilisateur: null                 # identifiant de connexion, sinon l'adresse
+    smtp_hote: ""
+    smtp_port: 465
+    smtp_starttls: false              # vrai pour le port 587
+    imap_hote: null                   # vide : envoi seul, sans lecture des réponses
+    imap_port: 993
+    intervalle_releve_s: 60
+    exiger_authentification: true     # commandes retenues seulement si DKIM ou SPF validé
 
 sauvegardes:
   automatiques: true

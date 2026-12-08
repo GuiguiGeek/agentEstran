@@ -50,9 +50,24 @@ class ConfigTelegram(Strict):
 
 
 class ConfigEmail(Strict):
+    """Canal de secours (EF-HUM-06) : SMTP pour l'envoi, IMAP pour les réponses."""
+
     actif: bool = False
     secret_mot_de_passe: str = "email_mot_de_passe"
     adresses_autorisees: list[str] = Field(default_factory=list)
+    #: Adresse d'Estran (expéditeur) ; identifiant de connexion si ``utilisateur`` est vide.
+    adresse: str = ""
+    utilisateur: str | None = None
+    smtp_hote: str = ""
+    smtp_port: int = Field(default=465, ge=1, le=65535)
+    #: Faux : TLS direct (port 465) ; vrai : STARTTLS (port 587).
+    smtp_starttls: bool = False
+    #: Vide : envoi seul, les réponses passent par Telegram ou l'interface.
+    imap_hote: str | None = None
+    imap_port: int = Field(default=993, ge=1, le=65535)
+    intervalle_releve_s: float = Field(default=60.0, ge=10)
+    #: Commandes retenues seulement si DKIM ou SPF est validé par le serveur (ET-SEC-08).
+    exiger_authentification: bool = True
 
 
 class ConfigCanaux(Strict):

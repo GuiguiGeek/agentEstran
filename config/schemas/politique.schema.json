@@ -1,0 +1,197 @@
+{
+  "$defs": {
+    "CategorieAction": {
+      "description": "Catégories d'actions soumises aux règles d'approbation (EF-HUM-01).\n\nUn outil déclare les catégories de ses effets (``categories`` dans ``decrire``) ; la\nrègle la plus restrictive de ces catégories s'applique.",
+      "enum": [
+        "lecture",
+        "ecriture",
+        "modification_fichiers",
+        "suppression",
+        "execution",
+        "reseau",
+        "envoi_externe",
+        "publication",
+        "depense",
+        "identifiants"
+      ],
+      "title": "CategorieAction",
+      "type": "string"
+    },
+    "ConfigControleur": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "categories": {
+          "items": {
+            "$ref": "#/$defs/CategorieAction"
+          },
+          "title": "Categories",
+          "type": "array"
+        }
+      },
+      "title": "ConfigControleur",
+      "type": "object"
+    },
+    "Portee": {
+      "additionalProperties": false,
+      "description": "Règles et outils propres à un agent ou à un projet ; l'absent hérite.",
+      "properties": {
+        "regles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RegleAction"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/CategorieAction"
+          },
+          "title": "Regles",
+          "type": "object"
+        },
+        "outils_autorises": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outils Autorises"
+        },
+        "outils_interdits": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Outils Interdits",
+          "type": "array"
+        }
+      },
+      "title": "Portee",
+      "type": "object"
+    },
+    "ReglageOutil": {
+      "additionalProperties": false,
+      "description": "Réglage d'un outil : règle propre, ou catégories qui remplacent celles qu'il déclare.",
+      "properties": {
+        "regle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RegleAction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "categories": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CategorieAction"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Categories"
+        }
+      },
+      "title": "ReglageOutil",
+      "type": "object"
+    },
+    "RegleAction": {
+      "description": "Règle d'une catégorie d'action ; l'ordre va de la plus souple à la plus stricte.",
+      "enum": [
+        "autorise",
+        "approbation",
+        "interdit"
+      ],
+      "title": "RegleAction",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``politique.yaml``.",
+  "properties": {
+    "version_format": {
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+    },
+    "regles": {
+      "additionalProperties": {
+        "$ref": "#/$defs/RegleAction"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/CategorieAction"
+      },
+      "title": "Regles",
+      "type": "object"
+    },
+    "outils_autorises": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Outils Autorises"
+    },
+    "outils_interdits": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Outils Interdits",
+      "type": "array"
+    },
+    "outils": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ReglageOutil"
+      },
+      "title": "Outils",
+      "type": "object"
+    },
+    "agents": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Portee"
+      },
+      "title": "Agents",
+      "type": "object"
+    },
+    "projets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Portee"
+      },
+      "title": "Projets",
+      "type": "object"
+    },
+    "expiration_approbation_minutes": {
+      "default": 1440,
+      "minimum": 1,
+      "title": "Expiration Approbation Minutes",
+      "type": "integer"
+    },
+    "controleur": {
+      "$ref": "#/$defs/ConfigControleur"
+    }
+  },
+  "title": "ConfigPolitique",
+  "type": "object"
+}

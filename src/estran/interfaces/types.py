@@ -138,6 +138,133 @@ class DecisionApprobation(StrEnum):
     A_APPROUVER = "a_approuver"
 
 
+class CategorieAction(StrEnum):
+    """Catégories d'actions soumises aux règles d'approbation (EF-HUM-01).
+
+    Un outil déclare les catégories de ses effets (``categories`` dans ``decrire``) ; la
+    règle la plus restrictive de ces catégories s'applique.
+    """
+
+    LECTURE = "lecture"
+    #: Écriture de fichiers dans les dossiers de travail autorisés.
+    ECRITURE = "ecriture"
+    #: Modification de fichiers hors du bac à sable ou des dossiers de travail.
+    MODIFICATION_FICHIERS = "modification_fichiers"
+    SUPPRESSION = "suppression"
+    EXECUTION = "execution"
+    RESEAU = "reseau"
+    ENVOI_EXTERNE = "envoi_externe"
+    PUBLICATION = "publication"
+    DEPENSE = "depense"
+    IDENTIFIANTS = "identifiants"
+
+
+class RegleAction(StrEnum):
+    """Règle d'une catégorie d'action ; l'ordre va de la plus souple à la plus stricte."""
+
+    AUTORISE = "autorise"
+    APPROBATION = "approbation"
+    INTERDIT = "interdit"
+
+    @property
+    def rang(self) -> int:
+        return list(RegleAction).index(self)
+
+
+class NatureDemande(StrEnum):
+    """Ce qu'une demande d'approbation fait trancher au propriétaire."""
+
+    ACTION = "action"
+    #: Action interrompue par une panne : a-t-elle eu lieu ? (ET-BCL-01)
+    ACTION_INCONNUE = "action_inconnue"
+    VALIDATION_HUMAINE = "validation_humaine"
+    #: Coût estimé de la carte au-dessus du seuil de confirmation (EF-BUD-04).
+    CONFIRMATION_BUDGET = "confirmation_budget"
+
+
+class ReponseApprobation(StrEnum):
+    """Réponse du propriétaire (EF-HUM-04), ou expiration valant refus (EF-HUM-05)."""
+
+    APPROUVEE = "approuvee"
+    REFUSEE = "refusee"
+    #: Refus accompagné d'une consigne : l'agent reçoit le commentaire et adapte l'action.
+    MODIFIEE = "modifiee"
+    EXPIREE = "expiree"
+
+
+class DemandeApprobation(BaseModel):
+    """Demande d'approbation (EF-HUM-04) : action, paramètres, raison, carte, coût estimé et
+    conséquences. Les paramètres sont masqués (ET-SEC-02) avant d'être stockés ou envoyés.
+    """
+
+    id: str = ""
+    agent: str
+    projet: str = ""
+    carte: str
+    titre_carte: str = ""
+    boucle: str
+    nature: NatureDemande = NatureDemande.ACTION
+    #: Clé de ce qui est attendu : clé d'idempotence de l'action, « validation »…
+    cle: str
+    outil: str | None = None
+    parametres: dict[str, Any] = Field(default_factory=dict)
+    categories: list[CategorieAction] = Field(default_factory=list)
+    raison: str = ""
+    cout_estime: float | None = None
+    consequences: str = ""
+    cree_le: datetime | None = None
+    expiration: datetime | None = None
+    reponse: ReponseApprobation | None = None
+    auteur: str | None = None
+    canal: str | None = None
+    commentaire: str = ""
+    repondu_le: datetime | None = None
+
+    @property
+    def en_attente(self) -> bool:
+        return self.reponse is None
+
+
+class MessageEntrant(BaseModel):
+    """Message reçu d'un canal, d'un expéditeur déjà reconnu (EF-HUM-10).
+
+    Une pression sur un bouton d'approbation renseigne ``demande`` et ``reponse`` ;
+    sinon ``texte`` porte une commande (``/statut``) ou un message libre pour l'agent.
+    """
+
+    canal: str
+    auteur: str
+    texte: str = ""
+    demande: str | None = None
+    reponse: ReponseApprobation | None = None
+    #: Identifiant du message côté canal, pour accuser réception ou répondre au bon fil.
+    reference: str | None = None
+
+
+class Consommation(BaseModel):
+    """Un appel de modèle comptabilisé pour les budgets (EF-BUD-01, EF-BUD-02)."""
+
+    agent: str
+    projet: str | None = None
+    carte: str | None = None
+    boucle: str | None = None
+    modele: str
+    tokens_entree: int = 0
+    tokens_sortie: int = 0
+    cout: float = 0.0
+    date: datetime | None = None
+
+
+class Evaluation(BaseModel):
+    """Verdict de la politique d'approbation sur une action, avec sa raison (EF-HUM-04)."""
+
+    decision: DecisionApprobation
+    motif: str = ""
+    categories: list[CategorieAction] = Field(default_factory=list)
+    #: Avis du contrôleur indépendant, quand il a été consulté (EF-HUM-03).
+    controle: str | None = None
+
+
 class StatutAction(StrEnum):
     """Cycle d'une action à effet externe dans le journal (ET-BCL-01).
 

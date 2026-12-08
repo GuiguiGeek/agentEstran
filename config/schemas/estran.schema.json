@@ -170,6 +170,7 @@
     },
     "ConfigEmail": {
       "additionalProperties": false,
+      "description": "Canal de secours (EF-HUM-06) : SMTP pour l'envoi, IMAP pour les réponses.",
       "properties": {
         "actif": {
           "default": false,
@@ -187,6 +188,70 @@
           },
           "title": "Adresses Autorisees",
           "type": "array"
+        },
+        "adresse": {
+          "default": "",
+          "title": "Adresse",
+          "type": "string"
+        },
+        "utilisateur": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Utilisateur"
+        },
+        "smtp_hote": {
+          "default": "",
+          "title": "Smtp Hote",
+          "type": "string"
+        },
+        "smtp_port": {
+          "default": 465,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Smtp Port",
+          "type": "integer"
+        },
+        "smtp_starttls": {
+          "default": false,
+          "title": "Smtp Starttls",
+          "type": "boolean"
+        },
+        "imap_hote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Imap Hote"
+        },
+        "imap_port": {
+          "default": 993,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Imap Port",
+          "type": "integer"
+        },
+        "intervalle_releve_s": {
+          "default": 60.0,
+          "minimum": 10,
+          "title": "Intervalle Releve S",
+          "type": "number"
+        },
+        "exiger_authentification": {
+          "default": true,
+          "title": "Exiger Authentification",
+          "type": "boolean"
         }
       },
       "title": "ConfigEmail",
