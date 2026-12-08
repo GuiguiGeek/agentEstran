@@ -69,7 +69,8 @@ RapidFuzz, hashtags ; fusion RRF pondérée. Couvre RAG sauf e-mails.
 - [x] 3.4 Étiquetage par modèle avec secours à règles, normalisation et index des hashtags
       (EF-RAG-06) ; voisins sémantiques des hashtags avec le pipeline.
 - [x] 3.5 Fusion RRF pondérée, analyse de la requête et mise en forme balisée (EF-RAG-08).
-- [ ] Pipeline d'indexation et de recherche, commande `estran rag`.
+- [x] Pipeline d'indexation incrémentale et de recherche, commandes `estran rag indexer`,
+      `chercher` et `evaluer` (rappel@k, ET-RAG-05) ; [ADR 0010](adr/0010-rag-pipeline.md).
 - [ ] 3.6 Connecteur web.
 - [ ] 3.7 Rappel@10 et performances sur Raspberry Pi 5 (ET-RAG-03, 05).
 

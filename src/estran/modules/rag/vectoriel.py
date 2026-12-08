@@ -187,7 +187,12 @@ class IndexVectorielSQLite:
         lignes = self.base.lire(
             lambda c: c.execute(requete + " ORDER BY distance", parametres).fetchall()
         )
-        return [ResultatRecherche(portion_id=p, score=round(1 - d, 6)) for p, d in lignes]
+        # Distance indéfinie (vecteur nul) : aucun sens sémantique, la ligne est écartée.
+        return [
+            ResultatRecherche(portion_id=p, score=round(1 - d, 6))
+            for p, d in lignes
+            if d is not None
+        ]
 
     async def chercher(
         self, vecteur: Sequence[float], k: int, filtres: dict[str, Any] | None = None

@@ -1,7 +1,7 @@
 """RAG à trois niveaux : vectoriel, hashtags et plein texte flou (lot 3, EF-RAG).
 
-Ce paquet fournit les briques ; le pipeline qui les enchaîne (indexation et recherche)
-arrive dans une étape suivante. Briques disponibles :
+:class:`MoteurRag` (``pipeline``) enchaîne les briques : indexation incrémentale et
+recherche. Briques :
 
 - découpage par structure et extraction (``decoupage``, ``extraction``) ;
 - connecteurs dossier et dépôt Git (``connecteurs``) ;
@@ -31,6 +31,7 @@ from estran.modules.rag.etiquetage import (
     normaliser_hashtag,
 )
 from estran.modules.rag.fusion import FusionRRF, mettre_en_forme
+from estran.modules.rag.pipeline import BilanIndexation, MoteurRag, ResultatRag
 from estran.modules.rag.requete import AnalyseRequete, analyser_requete
 from estran.modules.rag.stockage import BaseRag
 from estran.modules.rag.texte import IndexTexteSQLite
@@ -41,6 +42,7 @@ __all__ = [
     "E5_SMALL_INT8",
     "AnalyseRequete",
     "BaseRag",
+    "BilanIndexation",
     "ConnecteurDepotGit",
     "ConnecteurDossier",
     "DecoupeurStructure",
@@ -52,6 +54,8 @@ __all__ = [
     "IndexHashtags",
     "IndexTexteSQLite",
     "IndexVectorielSQLite",
+    "MoteurRag",
+    "ResultatRag",
     "analyser_requete",
     "mettre_en_forme",
     "normaliser_hashtag",
