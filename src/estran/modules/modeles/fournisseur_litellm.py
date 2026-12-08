@@ -178,7 +178,22 @@ class FournisseurLiteLLM:
 
     @staticmethod
     def _message(message: MessageModele) -> dict[str, Any]:
-        return {"role": message.role, "content": message.contenu}
+        sortie: dict[str, Any] = {"role": message.role, "content": message.contenu}
+        if message.appels_outils:
+            sortie["tool_calls"] = [
+                {
+                    "id": appel.get("id"),
+                    "type": "function",
+                    "function": {
+                        "name": appel.get("nom"),
+                        "arguments": json.dumps(appel.get("arguments", {}), ensure_ascii=False),
+                    },
+                }
+                for appel in message.appels_outils
+            ]
+        if message.id_appel is not None:
+            sortie["tool_call_id"] = message.id_appel
+        return sortie
 
     @staticmethod
     def _estimer(messages: Sequence[MessageModele]) -> int:

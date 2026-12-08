@@ -429,7 +429,7 @@ def test_migration_0002_conserve_les_cartes_de_l_etape_1_1(tmp_path: Path) -> No
             " '2026-12-08T00:00:00.000000Z', '2026-12-08T00:00:00.000000Z', 1)"
         )
         c.commit()
-    assert migrer(chemin, Base.AGENT).actuelle == "0002"
+    assert migrer(chemin, Base.AGENT, cible="0002").actuelle == "0002"
     k = KanbanSQLite(chemin)
     try:
         carte = run(k.lire("C"))

@@ -15,6 +15,8 @@ ATTENDUS = {
     "Bible", "Kanban", "Decoupeur", "Embedder", "IndexVectoriel", "IndexTexte",
     "Etiqueteur", "Fusion", "Connecteur", "Outil", "BacASable", "Canal",
     "PolitiqueApprobation", "BusMessages", "PuitsEvenements", "Coffre", "Plateforme",
+    # Ajouté à l'étape 1.5 (ADR 0007) : boucles, points de reprise et journal d'actions.
+    "JournalBoucle",
 }  # fmt: skip
 
 

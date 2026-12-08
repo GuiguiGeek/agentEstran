@@ -91,6 +91,21 @@ def test_appels_d_outils_decodes(config: ConfigModeles) -> None:
                                       "arguments": {"ville": "Brest"}}]  # fmt: skip
 
 
+def test_appels_et_resultats_d_outils_renvoyes_au_format_openai() -> None:
+    demande = MessageModele(role="assistant", contenu="",
+                            appels_outils=[{"id": "a1", "nom": "meteo",
+                                            "arguments": {"ville": "Brest"}}])  # fmt: skip
+    resultat = MessageModele(role="tool", contenu="pluie", id_appel="a1")
+    assert FournisseurLiteLLM._message(demande)["tool_calls"] == [
+        {"id": "a1", "type": "function",
+         "function": {"name": "meteo", "arguments": '{"ville": "Brest"}'}}
+    ]  # fmt: skip
+    assert FournisseurLiteLLM._message(resultat) == {
+        "role": "tool", "content": "pluie", "tool_call_id": "a1"
+    }  # fmt: skip
+    assert FournisseurLiteLLM._message(MESSAGES[1]) == {"role": "user", "content": "Bonjour"}
+
+
 @pytest.mark.parametrize(
     ("exception", "attendue", "indice"),
     [

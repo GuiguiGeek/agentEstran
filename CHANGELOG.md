@@ -7,6 +7,15 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Boucle agentique (étape 1.5, ADR 0007) : sept étapes avec un point de reprise chacune,
+  reprise exacte après un crash, journal d'actions avec clé d'idempotence (prévue, en cours,
+  faite, échouée, inconnue) sans action en double, vérification ou approbation des actions
+  interrompues, messages du propriétaire lus au prochain appel, coupe-circuit sur appels
+  répétés ou tours sans progrès, arrêt sur budget, validation par un modèle distinct ou par
+  le propriétaire, escalade, curation en tâche de fond et reçu. Contrat `JournalBoucle`
+  0.1.0 et son implémentation `journal_boucle.sqlite`, migration `0003` de `agent.db`,
+  section `boucle:` d'`estran.yaml` (EF-QUA-01, ET-BCL-01, 03, 04, EF-HUM-08, 09,
+  EF-KAN-08).
 - Kanban (étape 1.2, ADR 0006) : machine d'états des cartes en fonctions pures (sept états,
   transitions par acteur, terminaison seulement par verdict, escalade puis blocage), graphe de
   dépendances acyclique, prise de carte par priorité avec verrou à bail et reprise après
@@ -23,6 +32,8 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Modifié
 
+- `MessageModele` gagne `appels_outils` et `id_appel` ; l'adaptateur LiteLLM renvoie les
+  appels d'outils et leurs résultats au format OpenAI.
 - Contrat `PuitsEvenements` 0.2.0 : `Evenement` gagne `id_span`, un statut typé et
   `duree_ms`.
 

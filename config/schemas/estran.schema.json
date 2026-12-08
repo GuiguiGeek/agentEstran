@@ -19,6 +19,50 @@
       "title": "ConfigApi",
       "type": "object"
     },
+    "ConfigBoucle": {
+      "additionalProperties": false,
+      "description": "Garde-fous de la boucle agentique (spécifications techniques 6.1, ET-BCL-04).",
+      "properties": {
+        "tours_max": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Tours Max",
+          "type": "integer"
+        },
+        "repetitions_identiques_max": {
+          "default": 3,
+          "minimum": 2,
+          "title": "Repetitions Identiques Max",
+          "type": "integer"
+        },
+        "tours_sans_progres_max": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Tours Sans Progres Max",
+          "type": "integer"
+        },
+        "bail_s": {
+          "default": 300,
+          "minimum": 10,
+          "title": "Bail S",
+          "type": "integer"
+        },
+        "longueur_resultat_max": {
+          "default": 20000,
+          "minimum": 100,
+          "title": "Longueur Resultat Max",
+          "type": "integer"
+        },
+        "seuil_compaction_tokens": {
+          "default": 100000,
+          "minimum": 1000,
+          "title": "Seuil Compaction Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigBoucle",
+      "type": "object"
+    },
     "ConfigCanaux": {
       "additionalProperties": false,
       "properties": {
@@ -250,6 +294,9 @@
     },
     "telemetrie": {
       "$ref": "#/$defs/ConfigTelemetrie"
+    },
+    "boucle": {
+      "$ref": "#/$defs/ConfigBoucle"
     }
   },
   "title": "ConfigEstran",

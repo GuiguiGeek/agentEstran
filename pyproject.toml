@@ -32,6 +32,7 @@ estran = "estran.cli:main"
 "modeles.litellm" = "estran.modules.modeles:FournisseurLiteLLM"
 "plateforme.defaut" = "estran.modules.plateforme:PlateformeLocale"
 "kanban.sqlite" = "estran.modules.kanban:KanbanSQLite"
+"journal_boucle.sqlite" = "estran.modules.journal_boucle:JournalBoucleSQLite"
 "telemetrie.sqlite" = "estran.modules.telemetrie:PuitsSQLite"
 "telemetrie.memoire" = "estran.modules.telemetrie:PuitsMemoire"
 

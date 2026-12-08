@@ -79,10 +79,17 @@ class Carte(BaseModel):
 
 
 class MessageModele(BaseModel):
-    """Un message de la conversation envoyée à un modèle."""
+    """Un message de la conversation envoyée à un modèle.
+
+    ``appels_outils`` porte les appels demandés par un message ``assistant`` (format de
+    ``ReponseModele.appels_outils`` : ``id``, ``nom``, ``arguments``) ; ``id_appel`` relie un
+    message ``tool`` (résultat d'outil) à l'appel qu'il satisfait.
+    """
 
     role: str
     contenu: str | list[dict[str, Any]]
+    appels_outils: list[dict[str, Any]] = Field(default_factory=list)
+    id_appel: str | None = None
 
 
 class ReponseModele(BaseModel):
@@ -127,6 +134,84 @@ class DecisionApprobation(StrEnum):
     AUTORISE = "autorise"
     INTERDIT = "interdit"
     A_APPROUVER = "a_approuver"
+
+
+class StatutAction(StrEnum):
+    """Cycle d'une action à effet externe dans le journal (ET-BCL-01).
+
+    « Prévue » avant toute exécution, « en cours » juste avant l'appel, puis « faite » ou
+    « échouée ». Au redémarrage, une action restée « en cours » devient « inconnue » : on ne
+    sait pas si l'effet a eu lieu, elle part en vérification ou en approbation.
+    """
+
+    PREVUE = "prevue"
+    EN_COURS = "en_cours"
+    FAITE = "faite"
+    ECHOUEE = "echouee"
+    INCONNUE = "inconnue"
+
+
+class StatutBoucle(StrEnum):
+    """Issue d'une boucle (une tentative de traitement d'une carte)."""
+
+    EN_COURS = "en_cours"
+    #: Validée : la carte est terminée.
+    TERMINEE = "terminee"
+    #: Validation refusée : la carte repart au niveau supérieur ou se bloque.
+    ECHOUEE = "echouee"
+    #: Attend le propriétaire (approbation d'une action ou validation humaine).
+    SUSPENDUE = "suspendue"
+    #: Coupe-circuit, budget atteint ou erreur permanente : carte « Bloqué ».
+    INTERROMPUE = "interrompue"
+    #: Le bail a été perdu : une autre boucle a repris la carte.
+    ABANDONNEE = "abandonnee"
+
+
+class ActionJournal(BaseModel):
+    """Une ligne du journal d'actions, à ajout seul (spécifications techniques 5.1)."""
+
+    id: str
+    boucle: str
+    outil: str
+    parametres: dict[str, Any] = Field(default_factory=dict)
+    cle_idempotence: str
+    statut: StatutAction = StatutAction.PREVUE
+    resultat: str | None = None
+
+
+class PointReprise(BaseModel):
+    """Dernière étape terminée d'une boucle et l'état sérialisé qui permet d'en repartir."""
+
+    boucle: str
+    etape: str
+    contexte: dict[str, Any] = Field(default_factory=dict)
+    actions_en_cours: list[str] = Field(default_factory=list)
+    date: datetime | None = None
+
+
+class Recu(BaseModel):
+    """Reçu d'une boucle (EF-KAN-08, EF-TDB-06) : ce qu'elle a coûté et produit.
+
+    ``decisions`` et ``sources`` se rempliront avec la bible (lot 2) et le RAG (lot 3).
+    """
+
+    carte: str
+    boucle: str
+    statut: StatutBoucle
+    motif: str = ""
+    niveau: str | None = None
+    modeles: list[str] = Field(default_factory=list)
+    debut: datetime
+    fin: datetime
+    duree_s: float = 0.0
+    tours: int = 0
+    tokens_entree: int = 0
+    tokens_sortie: int = 0
+    cout: float = 0.0
+    actions: list[dict[str, Any]] = Field(default_factory=list)
+    decisions: list[dict[str, Any]] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    verdict: Verdict | None = None
 
 
 class StatutEvenement(StrEnum):
