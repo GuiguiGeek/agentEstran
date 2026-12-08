@@ -34,6 +34,26 @@ uv run estran modeles lister              # modèles du registre et affectations
 uv run estran modeles tester <nom>        # connexion, tokens, latence, capacités
 ```
 
+### Points de sauvegarde
+
+L'état complet (kanban, boucles, actions, objets, configuration sans secrets) est versionné
+dans un dépôt Git à part, `<données>/etat-estran`, sans que Git soit installé. Chaque point
+est un commit étiqueté `sauvegarde/<date>-<nom>`.
+
+```sh
+uv run estran sauvegarde creer --nom "avant essai"   # point manuel (incrémental)
+uv run estran sauvegarde lister
+uv run estran sauvegarde comparer avant-essai <autre point>
+uv run estran sauvegarde restaurer avant-essai        # sauvegarde l'état actuel d'abord
+uv run estran sauvegarde restaurer avant-essai --agent principal   # un seul agent
+uv run estran sauvegarde verrous                      # quelle machine fait tourner quel agent
+```
+
+Changer de machine : copier le dossier `etat-estran` (avec son `.git`) dans le dossier de
+données de la nouvelle machine, `estran donnees initialiser`, puis
+`estran sauvegarde restaurer <point>`. Un export qui contiendrait une clé ou un mot de passe
+est bloqué ; un faux positif s'autorise par son empreinte dans `etat-estran/.secrets-autorises`.
+
 ### Démarrage automatique
 
 ```sh

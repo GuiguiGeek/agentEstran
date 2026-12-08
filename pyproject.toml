@@ -21,6 +21,7 @@ dependencies = [
     "sqlalchemy>=2.0",
     "alembic>=1.14",
     "litellm==1.111.1",
+    "dulwich>=1.2.22,<2",
     "rapidfuzz>=3.14.7",
     "sqlite-vec>=0.1.9",
     # Pas de roue ONNX Runtime pour macOS Intel : l'embedding y passe par un serveur du réseau.
@@ -28,6 +29,7 @@ dependencies = [
     "tokenizers>=0.23.3",
     "numpy>=2.5.5",
     "httpx>=0.28",
+    "pypdf>=7.2.0",
 ]
 
 [project.scripts]
@@ -45,6 +47,7 @@ estran = "estran.cli:main"
 "rag.decoupeur" = "estran.modules.rag:DecoupeurStructure"
 "rag.connecteur.dossier" = "estran.modules.rag:ConnecteurDossier"
 "rag.connecteur.git" = "estran.modules.rag:ConnecteurDepotGit"
+"rag.connecteur.web" = "estran.modules.rag:ConnecteurWeb"
 "rag.texte.sqlite" = "estran.modules.rag:IndexTexteSQLite"
 "rag.etiqueteur.modele" = "estran.modules.rag:EtiqueteurModele"
 "rag.etiqueteur.regles" = "estran.modules.rag:EtiqueteurRegles"

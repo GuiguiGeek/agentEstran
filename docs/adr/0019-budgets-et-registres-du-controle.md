@@ -15,8 +15,8 @@ partagé pour les demandes d'approbation (ADR 0020).
 
 ## Décision
 
-1. **`commun.db` accueille le contrôle** (migration commune `0002`, `version_schema` commun
-   à 2) : `consommation` (un appel de modèle : agent, projet, carte, boucle, modèle, tokens,
+1. **`commun.db` accueille le contrôle** (migration commune `0003`, `version_schema` commun
+   à 3) : `consommation` (un appel de modèle : agent, projet, carte, boucle, modèle, tokens,
    coût), `alerte_budget` (alertes déjà envoyées), `demande_approbation` et
    `journal_controle` (ADR 0020). Les agents y écrivent désormais aussi, en transactions
    `BEGIN IMMEDIATE` courtes (WAL, `busy_timeout`) : la règle « seul le superviseur écrit
@@ -46,7 +46,5 @@ partagé pour les demandes d'approbation (ADR 0020).
 
 - Les plafonds sont justes entre agents et entre processus, au prix d'une écriture par appel
   de modèle dans `commun.db` (négligeable devant l'appel).
-- La migration commune `0002` entre en conflit de numéro avec celle de l'étape 1.7 (PR 14) :
-  la seconde fusionnée est renumérotée `0003`.
 - L'estimation du coût d'une carte reste grossière tant que le routeur (lot 4, ROUT) ne la
   fournit pas ; EF-BUD-05 (coût mensuel des tâches planifiées) viendra avec la planification.
