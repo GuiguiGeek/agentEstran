@@ -1,0 +1,191 @@
+{
+  "$defs": {
+    "ConfigApi": {
+      "additionalProperties": false,
+      "properties": {
+        "hote": {
+          "default": "127.0.0.1",
+          "title": "Hote",
+          "type": "string"
+        },
+        "port": {
+          "default": 8765,
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Port",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigApi",
+      "type": "object"
+    },
+    "ConfigCanaux": {
+      "additionalProperties": false,
+      "properties": {
+        "telegram": {
+          "$ref": "#/$defs/ConfigTelegram"
+        },
+        "email": {
+          "$ref": "#/$defs/ConfigEmail"
+        }
+      },
+      "title": "ConfigCanaux",
+      "type": "object"
+    },
+    "ConfigDepotEtat": {
+      "additionalProperties": false,
+      "properties": {
+        "chemin": {
+          "default": "etat-estran",
+          "title": "Chemin",
+          "type": "string"
+        },
+        "distant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distant"
+        },
+        "secret_jeton": {
+          "default": "github_jeton_etat",
+          "title": "Secret Jeton",
+          "type": "string"
+        },
+        "chiffrement": {
+          "default": true,
+          "title": "Chiffrement",
+          "type": "boolean"
+        }
+      },
+      "title": "ConfigDepotEtat",
+      "type": "object"
+    },
+    "ConfigEmail": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": false,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "secret_mot_de_passe": {
+          "default": "email_mot_de_passe",
+          "title": "Secret Mot De Passe",
+          "type": "string"
+        },
+        "adresses_autorisees": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Adresses Autorisees",
+          "type": "array"
+        }
+      },
+      "title": "ConfigEmail",
+      "type": "object"
+    },
+    "ConfigSauvegardes": {
+      "additionalProperties": false,
+      "properties": {
+        "automatiques": {
+          "default": true,
+          "title": "Automatiques",
+          "type": "boolean"
+        },
+        "intervalle_minutes": {
+          "default": 60,
+          "minimum": 1,
+          "title": "Intervalle Minutes",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigSauvegardes",
+      "type": "object"
+    },
+    "ConfigTelegram": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": false,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "secret_jeton": {
+          "default": "telegram_jeton",
+          "title": "Secret Jeton",
+          "type": "string"
+        },
+        "utilisateurs_autorises": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Utilisateurs Autorises",
+          "type": "array"
+        }
+      },
+      "title": "ConfigTelegram",
+      "type": "object"
+    },
+    "ProfilMateriel": {
+      "enum": [
+        "auto",
+        "pc",
+        "serveur",
+        "raspberrypi"
+      ],
+      "title": "ProfilMateriel",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``estran.yaml`` : paramètres d'installation, non rechargés à chaud.",
+  "properties": {
+    "version_format": {
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+    },
+    "dossier_donnees": {
+      "anyOf": [
+        {
+          "format": "path",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dossier Donnees"
+    },
+    "profil_materiel": {
+      "$ref": "#/$defs/ProfilMateriel",
+      "default": "auto"
+    },
+    "langue": {
+      "default": "fr",
+      "title": "Langue",
+      "type": "string"
+    },
+    "api": {
+      "$ref": "#/$defs/ConfigApi"
+    },
+    "canaux": {
+      "$ref": "#/$defs/ConfigCanaux"
+    },
+    "sauvegardes": {
+      "$ref": "#/$defs/ConfigSauvegardes"
+    },
+    "depot_etat": {
+      "$ref": "#/$defs/ConfigDepotEtat"
+    }
+  },
+  "title": "ConfigEstran",
+  "type": "object"
+}

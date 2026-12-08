@@ -1,0 +1,25 @@
+# Registre des modèles (EF-MOD-03, spécifications techniques 12.2). Exemple, validé au lot 1.
+# Ajouter un modèle = ajouter une entrée. Aucun nom de modèle n'est codé en dur ailleurs.
+# Les identifiants et prix ci-dessous sont des exemples à vérifier avant usage.
+
+modeles:
+  - nom: local-leger
+    fournisseur: compatible-openai
+    identifiant: qwen3:8b
+    point_acces: http://serveur-gpu.local:11434/v1   # Ollama ou vLLM sur la machine dédiée
+    fenetre: 32768
+    sortie_max: 8192
+    prix: { entree: 0, sortie: 0, cache_lu: 0, cache_ecrit: 0 }
+    capacites: [outils, sortie_structuree]
+    tokenizer: estimation
+
+  - nom: claude-standard
+    fournisseur: anthropic
+    identifiant: claude-sonnet-5-5
+    secret: anthropic_cle
+    fenetre: 200000
+    sortie_max: 64000
+    prix: { entree: 3.0, sortie: 15.0, cache_lu: 0.3, cache_ecrit: 3.75 }
+    capacites: [outils, thinking, vision, sortie_structuree, cache_prompt]
+    tokenizer: api
+    repli: local-leger

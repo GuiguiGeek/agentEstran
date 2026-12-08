@@ -1,3 +1,83 @@
 # Estran
 
-Agent harnais autonome. Le squelette du projet arrive par pull request.
+Estran est un agent harnais autonome : il tourne en continu, choisit pour chaque tâche le
+modèle de langage adapté à sa complexité et gère lui-même son contexte, sa mémoire et son
+travail. Il fonctionne sous Windows, Linux, macOS et Raspberry Pi.
+
+> **État : squelette.** Les contrats des modules, la configuration et l'outillage sont en
+> place ; les modules eux-mêmes arrivent lot par lot (voir le
+> [plan de développement](docs/plan-developpement.md)).
+
+## Références
+
+- [Spécifications fonctionnelles](https://claude.ai/artifact/XgD8e9Yksg5nfyaL523VJe) : ce que fait
+  Estran, exigences `EF-*`.
+- [Spécifications techniques](https://claude.ai/artifact/Fs9hkvAHekvzna9MTozQRb) : comment le
+  construire, exigences `ET-*`.
+- [Plan de développement par lots](docs/plan-developpement.md).
+- [Décisions d'architecture](docs/adr/).
+
+## Démarrage rapide
+
+Prérequis : [uv](https://docs.astral.sh/uv/) (il installe Python 3.12 si besoin).
+
+```sh
+uv sync                                   # environnement et dépendances verrouillées
+uv run estran --version
+uv run estran plateforme                  # système détecté et dossier de données
+uv run estran config verifier             # valide config/estran.yaml (+ .env s'il existe)
+uv run estran modules                     # implémentations et plugins installés
+```
+
+Pour le développement local, copier `.env.example` en `.env` (fichier jamais versionné). Toute
+valeur de `estran.yaml` peut être surchargée par une variable `ESTRAN_<CHEMIN>`, les niveaux
+étant séparés par deux soulignés : `ESTRAN_API__PORT=8800`. Les secrets ne sont jamais écrits
+dans la configuration : on y référence seulement leur nom, la valeur vit dans le trousseau du
+système.
+
+## Vérifications
+
+```sh
+uv run pytest            # tests unitaires, conformité des contrats, architecture
+uv run ruff check .      # lint
+uv run ruff format .     # mise en forme
+uv run mypy              # typage strict
+```
+
+L'intégration continue (GitHub Actions) lance le lint et le typage, puis les tests sur
+Linux x64 et arm64, Windows, macOS Apple Silicon et macOS Intel.
+
+## Organisation du dépôt
+
+```text
+src/estran/
+  core/          noyau : boucle, ordonnanceur, chargeur de modules, configuration, événements
+  interfaces/    contrats versionnés des modules (protocoles typés) et erreurs typées
+  modules/       implémentations par défaut, déclarées comme des plugins
+  api/           API locale HTTP et WebSocket (lot 1)
+  cli.py         ligne de commande « estran »
+config/          configuration par défaut et schémas JSON publiés
+ui/              interface web TypeScript (lot 1, puis lot 5)
+desktop/         application Tauri et installateurs (lot 5)
+evals/           jeu de tâches de référence
+tests/           unitaires, conformité, architecture (puis intégration, bout en bout)
+docs/            plan de développement, décisions d'architecture (ADR)
+```
+
+Le noyau ne dépend que de `estran.interfaces`, jamais d'une implémentation : un test
+automatique le vérifie (ET-ARC-01). Une implémentation, livrée avec Estran ou par un plugin,
+se déclare par un point d'entrée Python dans le groupe `estran.modules` et précise la version
+de contrat qu'elle implémente ; le chargeur refuse une version incompatible.
+
+## Contribuer
+
+- Une branche et une pull request par étape du plan ; la branche `main` est protégée.
+- Chaque exigence couverte est citée par son identifiant (`EF-*`, `ET-*`) dans le code ou les
+  tests, pour la matrice de traçabilité.
+- Une décision d'architecture = un fichier dans `docs/adr/`.
+- Le code, les commentaires et la documentation sont rédigés en français ; les noms
+  techniques restent sans accents.
+
+## Licence
+
+À définir.

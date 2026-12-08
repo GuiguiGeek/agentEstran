@@ -1,0 +1,45 @@
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Données locales d'exécution (bases, index, caches, journaux)
+donnees-dev/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+index/
+cache/
+*.log
+tmp/
+
+# Interface et application de bureau
+node_modules/
+ui/dist/
+desktop/src-tauri/target/
+
+# Systèmes et éditeurs
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp

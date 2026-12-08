@@ -1,0 +1,154 @@
+"""Chargement et validation de la configuration d'installation ``estran.yaml``.
+
+- Fichier YAML validé par un modèle Pydantic (ET-CFG-01) ; une erreur indique le fichier,
+  l'emplacement de la valeur fautive et la correction attendue (EF-MOD-06).
+- Surcharge par variables d'environnement ``ESTRAN_<CHEMIN>``, les niveaux étant séparés
+  par deux soulignés : ``ESTRAN_API__PORT=8800`` (ET-CFG-04).
+- Un fichier ``.env`` (jamais versionné) peut fournir ces variables en développement.
+
+Les autres fichiers (modeles.yaml, roles.yaml, routage.yaml…) arriveront avec leurs lots.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+import yaml
+from dotenv import load_dotenv
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from estran.interfaces.erreurs import ErreurConfiguration
+
+PREFIXE_ENV = "ESTRAN_"
+SEPARATEUR_ENV = "__"
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ProfilMateriel(StrEnum):
+    AUTO = "auto"
+    PC = "pc"
+    SERVEUR = "serveur"
+    RASPBERRYPI = "raspberrypi"
+
+
+class ConfigApi(Strict):
+    hote: str = "127.0.0.1"
+    port: int = Field(default=8765, ge=0, le=65535)
+
+
+class ConfigTelegram(Strict):
+    actif: bool = False
+    secret_jeton: str = "telegram_jeton"
+    utilisateurs_autorises: list[int] = Field(default_factory=list)
+
+
+class ConfigEmail(Strict):
+    actif: bool = False
+    secret_mot_de_passe: str = "email_mot_de_passe"
+    adresses_autorisees: list[str] = Field(default_factory=list)
+
+
+class ConfigCanaux(Strict):
+    telegram: ConfigTelegram = Field(default_factory=ConfigTelegram)
+    email: ConfigEmail = Field(default_factory=ConfigEmail)
+
+
+class ConfigSauvegardes(Strict):
+    automatiques: bool = True
+    intervalle_minutes: int = Field(default=60, ge=1)
+
+
+class ConfigDepotEtat(Strict):
+    chemin: str = "etat-estran"
+    distant: str | None = None
+    secret_jeton: str = "github_jeton_etat"
+    chiffrement: bool = True
+
+
+class ConfigEstran(Strict):
+    """Contenu de ``estran.yaml`` : paramètres d'installation, non rechargés à chaud."""
+
+    version_format: int = 1
+    dossier_donnees: Path | None = None
+    profil_materiel: ProfilMateriel = ProfilMateriel.AUTO
+    langue: str = "fr"
+    api: ConfigApi = Field(default_factory=ConfigApi)
+    canaux: ConfigCanaux = Field(default_factory=ConfigCanaux)
+    sauvegardes: ConfigSauvegardes = Field(default_factory=ConfigSauvegardes)
+    depot_etat: ConfigDepotEtat = Field(default_factory=ConfigDepotEtat)
+
+
+def _surcharges_env(env: Mapping[str, str]) -> dict[str, Any]:
+    """Transforme ``ESTRAN_API__PORT=8800`` en ``{"api": {"port": "8800"}}``."""
+    arbre: dict[str, Any] = {}
+    for cle, valeur in env.items():
+        if not cle.startswith(PREFIXE_ENV):
+            continue
+        chemin = [p.lower() for p in cle[len(PREFIXE_ENV) :].split(SEPARATEUR_ENV) if p]
+        if not chemin:
+            continue
+        noeud = arbre
+        for partie in chemin[:-1]:
+            noeud = noeud.setdefault(partie, {})
+            if not isinstance(noeud, dict):
+                break
+        else:
+            noeud[chemin[-1]] = valeur
+    return arbre
+
+
+def _fusionner(base: dict[str, Any], dessus: Mapping[str, Any]) -> dict[str, Any]:
+    resultat = dict(base)
+    for cle, valeur in dessus.items():
+        if isinstance(valeur, Mapping) and isinstance(resultat.get(cle), dict):
+            resultat[cle] = _fusionner(resultat[cle], valeur)
+        else:
+            resultat[cle] = valeur
+    return resultat
+
+
+def _formater_erreurs(fichier: Path, erreur: ValidationError) -> str:
+    lignes = [f"Configuration invalide dans {fichier} :"]
+    for e in erreur.errors():
+        emplacement = ".".join(str(p) for p in e["loc"]) or "(racine)"
+        lignes.append(f"  - {emplacement} : {e['msg']}")
+    return "\n".join(lignes)
+
+
+def charger_config(
+    fichier: Path,
+    env: Mapping[str, str] | None = None,
+    fichier_env: Path | None = None,
+) -> ConfigEstran:
+    """Charge ``estran.yaml``, applique les surcharges d'environnement et valide le tout."""
+    if fichier_env is not None and fichier_env.is_file():
+        load_dotenv(fichier_env, override=False)
+    environnement = os.environ if env is None else env
+
+    donnees: dict[str, Any] = {}
+    if fichier.is_file():
+        try:
+            contenu = yaml.safe_load(fichier.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise ErreurConfiguration(f"YAML illisible dans {fichier} : {exc}") from exc
+        if contenu is not None and not isinstance(contenu, dict):
+            raise ErreurConfiguration(f"{fichier} doit contenir un dictionnaire YAML à la racine.")
+        donnees = contenu or {}
+
+    donnees = _fusionner(donnees, _surcharges_env(environnement))
+    try:
+        return ConfigEstran.model_validate(donnees)
+    except ValidationError as exc:
+        raise ErreurConfiguration(_formater_erreurs(fichier, exc)) from exc
+
+
+def schema_json() -> dict[str, Any]:
+    """Schéma JSON publié pour l'autocomplétion dans les éditeurs (ET-CFG-01)."""
+    return ConfigEstran.model_json_schema()

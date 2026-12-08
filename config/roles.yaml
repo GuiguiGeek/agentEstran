@@ -1,0 +1,13 @@
+# Affectation des rôles et des niveaux aux modèles du registre (EF-MOD-04). Exemple, lot 1.
+niveaux:
+  leger: [local-leger]
+  standard: [claude-standard]
+  expert: [claude-standard]
+
+roles:
+  classement: local-leger
+  curateur: local-leger
+  compaction: local-leger
+  etiquetage: local-leger
+  validation: claude-standard
+  resume_forum: local-leger
