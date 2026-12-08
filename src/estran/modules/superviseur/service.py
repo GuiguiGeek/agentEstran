@@ -1,0 +1,196 @@
+"""Service ``estran superviseur`` : assemblage et cycle de vie du processus superviseur.
+
+- un seul superviseur par dossier de données (verrou du système, libéré même après un
+  crash) ;
+- bases migrées au démarrage, puis un processus par agent présent dans ``agents/`` ;
+- télémétrie des agents reçue par la liaison et écrite dans ``telemetrie.db`` ;
+- état publié dans ``<racine>/superviseur.json`` (``estran superviseur --etat``), journal
+  dans ``<racine>/superviseur.log`` (rotation 3 × 1 Mo) ;
+- arrêt propre sur SIGTERM ou Ctrl+C (ET-ARC-03) ; SIGHUP relit la configuration à chaud
+  sous Linux et macOS.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import os
+import signal
+import sys
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from typing import Any
+
+from estran.core.config import ConfigEstran
+from estran.core.evenements import BusEvenements, bus, definir_bus
+from estran.core.superviseur import Superviseur
+from estran.modules.superviseur.agent import FichiersConfig
+from estran.modules.superviseur.processus import LanceurLocal
+from estran.modules.superviseur.verrou import VerrouOccupe, VerrouSuperviseur
+from estran.modules.telemetrie import PuitsSQLite
+from estran.persistance import DossierDonnees, initialiser
+
+journal = logging.getLogger("estran.superviseur")
+
+NOM_ETAT = "superviseur.json"
+NOM_VERROU = "superviseur.lock"
+NOM_JOURNAL = "superviseur.log"
+
+
+@dataclass(frozen=True)
+class Lancement:
+    """Tout ce qu'il faut pour lancer le superviseur et ses agents."""
+
+    dossier: DossierDonnees
+    config: ConfigEstran
+    fichiers: FichiersConfig
+    fichier_env: Path | None = None
+
+
+def chemin_etat(dossier: DossierDonnees) -> Path:
+    return dossier.racine / NOM_ETAT
+
+
+def ecrire_etat(chemin: Path, etat: Mapping[str, Any]) -> None:
+    """Écriture atomique : un lecteur ne voit jamais un fichier à moitié écrit."""
+    provisoire = chemin.with_suffix(".json.tmp")
+    provisoire.write_text(
+        json.dumps(etat, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
+    provisoire.replace(chemin)
+
+
+def lire_etat(dossier: DossierDonnees) -> tuple[bool, dict[str, Any] | None]:
+    """Le superviseur tourne-t-il, et son dernier état publié."""
+    en_marche = False
+    verrou = VerrouSuperviseur(dossier.racine / NOM_VERROU)
+    if dossier.racine.is_dir():
+        try:
+            verrou.acquerir()
+        except VerrouOccupe:
+            en_marche = True
+        else:
+            verrou.liberer()
+    try:
+        etat = json.loads(chemin_etat(dossier).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        etat = None
+    return en_marche, etat if isinstance(etat, dict) else None
+
+
+def commande_agent(lancement: Lancement, agent: str) -> list[str]:
+    """``python -m estran agent <nom>`` avec les mêmes fichiers que le superviseur."""
+    f = lancement.fichiers
+    commande = [
+        sys.executable, "-m", "estran", "agent", agent,
+        "--racine", str(lancement.dossier.racine.resolve()),
+        "--fichier", str(f.estran.resolve()),
+        "--modeles", str(f.modeles.resolve()),
+        "--roles", str(f.roles.resolve()),
+    ]  # fmt: skip
+    if lancement.fichier_env is not None:
+        commande += ["--env", str(lancement.fichier_env.resolve())]
+    return commande
+
+
+def configurer_journal(dossier: DossierDonnees) -> list[logging.Handler]:
+    racine = logging.getLogger("estran")
+    racine.setLevel(logging.INFO)
+    format_ = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+    fichier = RotatingFileHandler(
+        dossier.racine / NOM_JOURNAL, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
+    )
+    fichier.setFormatter(format_)
+    gestionnaires: list[logging.Handler] = [fichier]
+    if sys.stderr is not None:  # absent sous pythonw (Windows, sans console)
+        console = logging.StreamHandler(sys.stderr)
+        console.setFormatter(format_)
+        gestionnaires.append(console)
+    for g in gestionnaires:
+        racine.addHandler(g)
+    return gestionnaires
+
+
+def executer_superviseur(lancement: Lancement) -> int:
+    dossier = lancement.dossier
+    initialiser(dossier, [])
+    verrou = VerrouSuperviseur(dossier.racine / NOM_VERROU)
+    try:
+        verrou.acquerir()
+    except VerrouOccupe as exc:
+        # Code 0 : le service ne doit pas relancer en boucle un doublon.
+        print(exc, file=sys.stderr)
+        return 0
+    gestionnaires = configurer_journal(dossier)
+    ancien_bus = definir_bus(BusEvenements())
+    puits: PuitsSQLite | None = None
+    if lancement.config.telemetrie.actif:
+        puits = PuitsSQLite(dossier.telemetrie_db, lancement.config.telemetrie)
+        bus().brancher(puits)
+    agents = dossier.agents_existants()
+    if not agents:
+        journal.warning(
+            "Aucun agent dans %s : en créer un avec « estran donnees initialiser --agent NOM ».",
+            dossier.agents,
+        )
+    journal.info("Superviseur démarré (PID %s), agents : %s", os.getpid(), ", ".join(agents))
+    try:
+        asyncio.run(_superviser(lancement, agents))
+    finally:
+        with contextlib.suppress(Exception):
+            asyncio.run(bus().vider())
+        if puits is not None:
+            puits.fermer()
+        definir_bus(ancien_bus)
+        verrou.liberer()
+        journal.info("Superviseur arrêté.")
+        for g in gestionnaires:
+            logging.getLogger("estran").removeHandler(g)
+            g.close()
+    return 0
+
+
+async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
+    fichiers = lancement.fichiers
+    superviseur = Superviseur(
+        agents,
+        LanceurLocal(lambda agent: commande_agent(lancement, agent)),
+        lancement.config.superviseur,
+        pid=os.getpid(),
+        fichiers_a_chaud=(fichiers.modeles, fichiers.roles),
+        valider_config=fichiers.charger_modeles,
+        fichiers_redemarrage=(fichiers.estran,),
+        publier=lambda etat: ecrire_etat(chemin_etat(lancement.dossier), etat),
+    )
+    _brancher_signaux(superviseur)
+    await superviseur.executer()
+
+
+def _brancher_signaux(superviseur: Superviseur) -> None:
+    boucle = asyncio.get_running_loop()
+
+    taches: set[asyncio.Task[bool]] = set()
+
+    def recharger() -> None:
+        tache = boucle.create_task(superviseur.recharger())
+        taches.add(tache)
+        tache.add_done_callback(taches.discard)
+
+    if sys.platform != "win32":
+        boucle.add_signal_handler(signal.SIGTERM, superviseur.arreter)
+        boucle.add_signal_handler(signal.SIGINT, superviseur.arreter)
+        boucle.add_signal_handler(signal.SIGHUP, recharger)
+        return
+
+    def arreter(_signal: int, _cadre: Any) -> None:
+        boucle.call_soon_threadsafe(superviseur.arreter)
+
+    for nom in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        numero = getattr(signal, nom, None)
+        if numero is not None:
+            with contextlib.suppress(ValueError, OSError):
+                signal.signal(numero, arreter)
