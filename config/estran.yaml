@@ -51,3 +51,12 @@ telemetrie:
   retention_spans_jours: 30     # détail des spans
   retention_minutes_jours: 30   # agrégats par minute
   retention_jours_jours: 365    # agrégats par jour
+
+# Garde-fous de la boucle agentique.
+boucle:
+  tours_max: 30                     # au-delà, la boucle passe à la validation
+  repetitions_identiques_max: 3     # coupe-circuit : même appel d'outil, mêmes paramètres
+  tours_sans_progres_max: 5         # coupe-circuit : tours d'affilée sans élément nouveau
+  bail_s: 300                       # verrou d'une carte, renouvelé à chaque tour
+  longueur_resultat_max: 20000      # caractères d'un résultat d'outil remis au modèle
+  seuil_compaction_tokens: 100000   # appel du compacteur (lot 2) au-delà
