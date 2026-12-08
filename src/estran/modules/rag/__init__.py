@@ -4,7 +4,8 @@
 recherche. Briques :
 
 - découpage par structure et extraction (``decoupage``, ``extraction``) ;
-- connecteurs dossier et dépôt Git (``connecteurs``) ;
+- connecteurs dossier et dépôt Git (``connecteurs``), web (``web``) ;
+- extraction PDF, Office et OpenDocument (``bureautique``) ;
 - embedding ONNX sur CPU et index vectoriel sqlite-vec (``embedding``, ``vectoriel``) ;
 - index plein texte flou FTS5 + RapidFuzz (``texte``) ;
 - étiquetage, normalisation et index des hashtags (``etiquetage``) ;
@@ -36,6 +37,7 @@ from estran.modules.rag.requete import AnalyseRequete, analyser_requete
 from estran.modules.rag.stockage import BaseRag
 from estran.modules.rag.texte import IndexTexteSQLite
 from estran.modules.rag.vectoriel import IndexVectorielSQLite
+from estran.modules.rag.web import ConnecteurWeb
 
 __all__ = [
     "CATALOGUE",
@@ -45,6 +47,7 @@ __all__ = [
     "BilanIndexation",
     "ConnecteurDepotGit",
     "ConnecteurDossier",
+    "ConnecteurWeb",
     "DecoupeurStructure",
     "EmbedderONNX",
     "EmbedderReseau",

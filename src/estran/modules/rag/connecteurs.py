@@ -25,7 +25,7 @@ from typing import ClassVar
 
 from estran.interfaces.erreurs import ErreurConfiguration, ErreurPermanente
 from estran.modules.rag.decoupage import type_document_pour
-from estran.modules.rag.extraction import TAILLE_MAX_OCTETS
+from estran.modules.rag.extraction import TAILLE_MAX_BUREAUTIQUE, TAILLE_MAX_OCTETS
 
 CREE = "cree"
 MODIFIE = "modifie"
@@ -47,6 +47,14 @@ def _chemin_sur(racine: Path, chemin: str) -> Path:
     if not cible.is_relative_to(racine.resolve()):
         raise ErreurPermanente(f"Chemin hors de la source : {chemin!r}")
     return cible
+
+
+def _taille_admise(chemin: str, taille: int, taille_max: int) -> bool:
+    type_document = type_document_pour(chemin)
+    limite = taille_max
+    if type_document in {"pdf", "docx", "pptx", "xlsx", "odt", "odp", "ods"}:
+        limite = max(taille_max, TAILLE_MAX_BUREAUTIQUE)
+    return taille <= limite
 
 
 def _accepte(chemin: str, exclure: Iterable[str]) -> bool:
@@ -85,7 +93,7 @@ class ConnecteurDossier:
                 if not _accepte(relatif, self.exclure) or absolu.is_symlink():
                     continue
                 stat = absolu.stat()
-                if stat.st_size <= self.taille_max:
+                if _taille_admise(relatif, stat.st_size, self.taille_max):
                     trouves.append((relatif, stat))
         return trouves
 
@@ -183,7 +191,7 @@ class ConnecteurDepotGit:
                 _accepte(chemin, self.exclure)
                 and absolu.is_file()
                 and not absolu.is_symlink()
-                and absolu.stat().st_size <= self.taille_max
+                and _taille_admise(chemin, absolu.stat().st_size, self.taille_max)
             ):
                 retenus.append(chemin)
         return retenus
