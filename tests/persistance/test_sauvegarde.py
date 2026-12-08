@@ -602,3 +602,30 @@ def test_scanner_autorisations_et_binaire() -> None:
     [d] = ScannerSecrets().scanner("f", "AKIAABCDEFGHIJKLMNOP")
     assert ScannerSecrets([d.empreinte]).scanner("f", "AKIAABCDEFGHIJKLMNOP") == []
     assert ScannerSecrets().scanner_octets("f", b"\xff\xfeAKIAABCDEFGHIJKLMNOP") == []
+
+
+def test_ef_mig_migration_vers_une_autre_machine(
+    points: PointsSauvegarde, donnees: DossierDonnees, config: Path, tmp_path: Path
+) -> None:
+    """Copier le dépôt d'état sur une machine neuve, puis restaurer : même état exact."""
+    import shutil
+
+    ids = peupler(donnees)
+    VerrouInstance(points.chemin_depot, "alpha", MACHINE).acquerir()
+    point = points.creer("migration")
+
+    neuve = DossierDonnees(tmp_path / "machine-neuve")
+    initialiser(neuve)
+    shutil.copytree(points.chemin_depot, tmp_path / "machine-neuve" / "etat")
+    ailleurs = PointsSauvegarde(
+        neuve, tmp_path / "machine-neuve" / "etat", dossier_config=config, machine=AUTRE
+    )
+    Restauration(ailleurs).restaurer("migration")
+
+    with session(neuve) as s:
+        assert [c.id for c in s.query(Carte)] == [ids["carte"]]
+    assert MagasinObjets(neuve.objets).verifier(ids["asset"])
+    # Le verrou de l'ancienne machine a voyagé : l'agent ne démarre pas ici sans accord.
+    with pytest.raises(VerrouOccupe):
+        VerrouInstance(ailleurs.chemin_depot, "alpha", AUTRE).acquerir()
+    assert point.commit
