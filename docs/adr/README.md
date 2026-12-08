@@ -14,3 +14,5 @@ celle qui la remplace.
 | [0006](0006-kanban.md) | Kanban : machine d'états, dépendances et verrous à bail | proposée |
 | [0007](0007-rag-briques.md) | RAG : découpage, plein texte flou, hashtags et fusion | proposée |
 | [0008](0008-boucle-agentique.md) | Boucle agentique, points de reprise et journal d'actions | proposée |
+| [0009](0009-rag-embedding-et-vectoriel.md) | RAG : embedding local sur CPU et index vectoriel sqlite-vec | proposée |
+| [0010](0010-rag-pipeline.md) | RAG : pipeline d'indexation et de recherche | proposée |

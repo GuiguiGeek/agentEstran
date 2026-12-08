@@ -15,6 +15,10 @@ Commandes du squelette :
   estran donnees initialiser [--racine DOSSIER] [--agent NOM]...
   estran donnees etat [--racine DOSSIER]
   estran modeles verifier | lister | tester <nom> | schema {modeles,roles}
+  estran rag modele telecharger | etat [--racine DOSSIER]
+  estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL) [--nom SOURCE]
+  estran rag chercher "requête" --agent NOM [-k 5] [--contexte]
+  estran rag evaluer questions.yaml --agent NOM
 """
 
 from __future__ import annotations
@@ -37,7 +41,12 @@ from estran.core.registre_modeles import (
     schema_registre,
     schema_roles,
 )
-from estran.interfaces.erreurs import ErreurConfiguration, ErreurEstran
+from estran.interfaces.erreurs import (
+    ErreurConfiguration,
+    ErreurEstran,
+    ErreurPermanente,
+    ErreurTemporaire,
+)
 from estran.modules.plateforme import PlateformeLocale
 from estran.modules.plateforme.demarrage import (
     appliquer,
@@ -153,6 +162,32 @@ def _analyseur() -> argparse.ArgumentParser:
     tester.add_argument("nom", help="Nom du modèle dans le registre")
     schema = sous_modeles.add_parser("schema", help="Afficher un schéma JSON")
     schema.add_argument("fichier", choices=["modeles", "roles"])
+
+    rag = sous.add_parser("rag", help="RAG : modèle d'embedding et index")
+    sous_rag = rag.add_subparsers(dest="objet", required=True)
+    rag_modele = sous_rag.add_parser("modele", help="Modèle d'embedding local")
+    rag_modele.add_argument("action", choices=["telecharger", "etat"])
+    rag_modele.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
+    rag_modele.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+    rag_indexer = sous_rag.add_parser("indexer", help="Indexer un dossier ou un dépôt Git")
+    origine = rag_indexer.add_mutually_exclusive_group(required=True)
+    origine.add_argument("--dossier", type=Path, help="Dossier local à indexer")
+    origine.add_argument("--depot", help="URL ou chemin d'un dépôt Git")
+    rag_indexer.add_argument("--branche", help="Branche du dépôt (sinon celle par défaut)")
+    rag_indexer.add_argument("--nom", help="Nom de la source (sinon le nom du dossier)")
+    rag_chercher = sous_rag.add_parser("chercher", help="Chercher dans les sources indexées")
+    rag_chercher.add_argument("requete")
+    rag_chercher.add_argument("-k", type=int, default=5, help="Nombre de résultats")
+    rag_chercher.add_argument("--source", help="Limiter à une source")
+    rag_chercher.add_argument(
+        "--contexte", action="store_true", help="Afficher le contexte balisé pour un modèle"
+    )
+    rag_evaluer = sous_rag.add_parser("evaluer", help="Mesurer le rappel@k (questions YAML)")
+    rag_evaluer.add_argument("questions", type=Path)
+    for commande in (rag_indexer, rag_chercher, rag_evaluer):
+        commande.add_argument("--agent", default="principal", help="Agent propriétaire")
+        commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
+        commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
     return p
 
 
@@ -206,6 +241,98 @@ def _dossier_donnees(args: argparse.Namespace) -> DossierDonnees:
         return DossierDonnees(args.racine)
     config = charger_config(args.fichier)
     return DossierDonnees(resoudre_racine(config, PlateformeLocale()))
+
+
+def _commande_rag(args: argparse.Namespace) -> int:
+    from estran.modules.rag.embedding import (
+        E5_SMALL_INT8,
+        dossier_modele,
+        modele_present,
+        telecharger_modele,
+    )
+
+    if args.objet in {"indexer", "chercher", "evaluer"}:
+        return _commande_rag_index(args)
+    try:
+        dossier = dossier_modele(_dossier_donnees(args).racine, E5_SMALL_INT8)
+        if args.action == "etat":
+            present = modele_present(E5_SMALL_INT8, dossier)
+            print(f"{E5_SMALL_INT8.identifiant}\t{'présent' if present else 'absent'}\t{dossier}")
+            return 0 if present else 1
+        dernier = [-1]
+
+        def progression(fichier: str, recu: int, total: int) -> None:
+            pourcent = recu * 100 // max(total, 1)
+            if pourcent // 10 != dernier[0]:
+                dernier[0] = pourcent // 10
+                print(f"{fichier} : {pourcent} %", flush=True)
+
+        telecharger_modele(E5_SMALL_INT8, dossier, progression=progression)
+    except (ErreurConfiguration, ErreurPermanente, ErreurTemporaire) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    print(f"Modèle {E5_SMALL_INT8.identifiant} prêt et vérifié dans {dossier}")
+    return 0
+
+
+def _commande_rag_index(args: argparse.Namespace) -> int:
+    from estran.modules.rag.connecteurs import ConnecteurDepotGit, ConnecteurDossier
+    from estran.modules.rag.embedding import EmbedderONNX, dossier_modele
+    from estran.modules.rag.pipeline import MoteurRag
+
+    try:
+        donnees = _dossier_donnees(args)
+        dossier_agent = donnees.dossier_agent(args.agent)
+        embedder = EmbedderONNX(dossier_modele(donnees.racine))
+        embedder.charger()
+        moteur = MoteurRag(dossier_agent / "rag.db", embedder)
+        if args.objet == "indexer":
+            connecteur: ConnecteurDossier | ConnecteurDepotGit
+            if args.dossier is not None:
+                connecteur = ConnecteurDossier(args.dossier)
+                nom = args.nom or args.dossier.resolve().name
+            else:
+                nom = args.nom or Path(args.depot.rstrip("/")).stem
+                copie = dossier_agent / "sources" / nom
+                connecteur = ConnecteurDepotGit(args.depot, copie, args.branche)
+            bilan = asyncio.run(moteur.indexer(nom, connecteur))
+            print(
+                f"Source « {nom} » : {bilan.documents} documents changés, "
+                f"{bilan.portions_nouvelles} portions indexées, "
+                f"{bilan.portions_inchangees} inchangées, "
+                f"{bilan.portions_supprimees} supprimées, {bilan.doublons} doublons."
+            )
+            for chemin in bilan.ignores:
+                print(f"Ignoré (illisible ou binaire) : {chemin}")
+            return 0
+        if args.objet == "evaluer":
+            from estran.modules.rag.evaluation import charger_jeu, evaluer
+
+            jeu = charger_jeu(args.questions)
+            rapport = asyncio.run(evaluer(moteur, jeu.questions, jeu.k))
+            for q in rapport.questions:
+                manque = f" ; manquants : {', '.join(q.manquants)}" if q.manquants else ""
+                print(f"{q.rappel:.2f}  {q.question}{manque}")
+            print(
+                f"Rappel@{rapport.k} : {rapport.rappel:.3f} sur {len(rapport.questions)} questions"
+            )
+            return 0
+        if args.contexte:
+            print(asyncio.run(moteur.contexte(args.requete, k=args.k)))
+            return 0
+        resultats = asyncio.run(moteur.rechercher(args.requete, args.k, source=args.source))
+        for rang, r in enumerate(resultats, start=1):
+            emplacement = " > ".join(r.portion.titres)
+            print(f"{rang}. {r.portion.source}/{r.portion.chemin}  {emplacement}")
+            print(f"   score {r.score:.4f} ; niveaux : {', '.join(r.niveaux)}")
+            extrait = " ".join(r.portion.texte.split())[:200]
+            print(f"   {extrait}")
+        if not resultats:
+            print("Aucun résultat.")
+    except ErreurEstran as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
 
 
 def _afficher_etats(liste: list[EtatMigration]) -> None:
@@ -347,6 +474,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.commande == "modeles":
         return _commande_modeles(args)
+    if args.commande == "rag":
+        return _commande_rag(args)
     if args.commande == "modules":
         for module in lister_modules():
             print(f"{module.nom}\t{module.cible}")

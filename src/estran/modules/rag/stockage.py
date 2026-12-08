@@ -48,8 +48,15 @@ class BaseRag:
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        """Transaction ``BEGIN IMMEDIATE`` : validée en sortie, annulée sur exception."""
+        """Transaction ``BEGIN IMMEDIATE`` : validée en sortie, annulée sur exception.
+
+        Imbriquée dans une transaction déjà ouverte par le même fil, elle s'y joint : le
+        pipeline écrit ainsi une portion et ses trois index en une seule transaction.
+        """
         with self._verrou:
+            if self._connexion.in_transaction:
+                yield self._connexion
+                return
             self._connexion.execute("BEGIN IMMEDIATE")
             try:
                 yield self._connexion
