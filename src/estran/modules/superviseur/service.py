@@ -19,15 +19,21 @@ import logging
 import os
 import signal
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
 
+from estran.core.budgets import ConfigBudgets, GardienBudgets
 from estran.core.config import ConfigEstran
+from estran.core.controle import CentreControle
 from estran.core.evenements import BusEvenements, bus, definir_bus
 from estran.core.superviseur import Superviseur
+from estran.interfaces.erreurs import ErreurConfiguration
+from estran.modules.canaux import assembler_canal
+from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
+from estran.modules.kanban import KanbanSQLite
 from estran.modules.superviseur.agent import FichiersConfig
 from estran.modules.superviseur.processus import LanceurLocal
 from estran.modules.superviseur.verrou import VerrouOccupe, VerrouSuperviseur
@@ -91,6 +97,8 @@ def commande_agent(lancement: Lancement, agent: str) -> list[str]:
         "--fichier", str(f.estran.resolve()),
         "--modeles", str(f.modeles.resolve()),
         "--roles", str(f.roles.resolve()),
+        "--politique", str(f.politique.resolve()),
+        "--budgets", str(f.budgets.resolve()),
     ]  # fmt: skip
     if lancement.fichier_env is not None:
         commande += ["--env", str(lancement.fichier_env.resolve())]
@@ -161,13 +169,82 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         LanceurLocal(lambda agent: commande_agent(lancement, agent)),
         lancement.config.superviseur,
         pid=os.getpid(),
-        fichiers_a_chaud=(fichiers.modeles, fichiers.roles),
-        valider_config=fichiers.charger_modeles,
+        fichiers_a_chaud=fichiers.a_chaud(),
+        valider_config=fichiers.valider,
         fichiers_redemarrage=(fichiers.estran,),
         publier=lambda etat: ecrire_etat(chemin_etat(lancement.dossier), etat),
     )
     _brancher_signaux(superviseur)
-    await superviseur.executer()
+    controle = assembler_controle(lancement, agents, superviseur)
+    arret = asyncio.Event()
+    tache = asyncio.create_task(controle.centre.executer(arret), name="estran-controle")
+    try:
+        await superviseur.executer()
+    finally:
+        arret.set()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await tache
+        await controle.fermer()
+
+
+@dataclass
+class Controle:
+    """Centre de contrôle du superviseur et ce qu'il faut fermer à la fin."""
+
+    centre: CentreControle
+    a_fermer: list[Callable[[], Any]]
+
+    async def fermer(self) -> None:
+        for f in reversed(self.a_fermer):
+            with contextlib.suppress(Exception):
+                resultat = f()
+                if asyncio.iscoroutine(resultat):
+                    await resultat
+
+
+def _fermer_kanbans(kanbans: Mapping[str, KanbanSQLite]) -> None:
+    for k in kanbans.values():
+        k.fermer()
+
+
+def assembler_controle(
+    lancement: Lancement, agents: Sequence[str], superviseur: Superviseur
+) -> Controle:
+    """Canaux en réception, approbations, budgets et commandes du propriétaire (lot 4)."""
+    dossier = lancement.dossier
+    kanbans: dict[str, KanbanSQLite] = {}
+
+    def kanban(agent: str) -> KanbanSQLite:
+        if agent not in kanbans:
+            kanbans[agent] = KanbanSQLite(dossier.agent_db(agent))
+        return kanbans[agent]
+
+    approbations = RegistreApprobationsSQLite(dossier.commun_db)
+    consommation = RegistreConsommationSQLite(dossier.commun_db)
+    fichiers = lancement.fichiers
+    try:
+        config_budgets = fichiers.charger_budgets()
+    except ErreurConfiguration as exc:
+        journal.error("%s", exc)
+        config_budgets = ConfigBudgets()
+    gardien = GardienBudgets(config_budgets, consommation)
+    canaux = assembler_canal(lancement.config.canaux)
+    if not canaux:
+        journal.warning(
+            "Aucun canal actif (canaux: dans estran.yaml) : approbations par la CLI seulement."
+        )
+
+    def recharger() -> None:
+        gardien.remplacer_config(fichiers.charger_budgets())
+
+    centre = CentreControle(
+        pilote=superviseur, agents=agents, kanban=kanban, approbations=approbations,
+        canaux=canaux, budgets=gardien, recharger=recharger,
+    )  # fmt: skip
+    a_fermer: list[Callable[[], Any]] = [approbations.fermer, consommation.fermer]
+    a_fermer += [lambda: _fermer_kanbans(kanbans)]
+    a_fermer += [c.fermer for c in canaux if hasattr(c, "fermer")]
+    return Controle(centre, a_fermer)
 
 
 def _brancher_signaux(superviseur: Superviseur) -> None:

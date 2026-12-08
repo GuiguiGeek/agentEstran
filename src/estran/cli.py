@@ -40,6 +40,7 @@ from typing import Any
 from dotenv import load_dotenv
 
 from estran import __version__
+from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
 from estran.core.registre_modeles import (
@@ -224,6 +225,8 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
         commande.add_argument("--modeles", type=Path, default=Path("config/modeles.yaml"))
         commande.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
+        commande.add_argument("--politique", type=Path, default=Path("config/politique.yaml"))
+        commande.add_argument("--budgets", type=Path, default=Path("config/budgets.yaml"))
         commande.add_argument("--env", type=Path, default=Path(".env"))
     rag = sous.add_parser("rag", help="RAG : modèle d'embedding et index")
     sous_rag = rag.add_subparsers(dest="objet", required=True)
@@ -253,6 +256,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--agent", default="principal", help="Agent propriétaire")
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+    ajouter_analyseur_controle(sous)
     return p
 
 
@@ -314,7 +318,9 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
         config = charger_config(args.fichier, fichier_env=args.env)
         racine = args.racine or resoudre_racine(config, PlateformeLocale())
         dossier = DossierDonnees(racine)
-        fichiers = FichiersConfig(args.fichier, args.modeles, args.roles)
+        fichiers = FichiersConfig(
+            args.fichier, args.modeles, args.roles, args.politique, args.budgets
+        )
         if args.commande == "agent":
             return executer_agent(args.nom, dossier, config, fichiers)
         if args.etat:
@@ -700,6 +706,10 @@ def main(argv: list[str] | None = None) -> int:
         return _commande_sauvegarde(args)
     if args.commande == "rag":
         return _commande_rag(args)
+    if args.commande == "controle":
+        from estran.cli_controle import commande_controle
+
+        return commande_controle(args)
     if args.commande == "modules":
         for module in lister_modules():
             print(f"{module.nom}\t{module.cible}")

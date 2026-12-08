@@ -84,6 +84,22 @@ Routeur par règles puis modèle de classement, escalade ; budgets ; politique d
 contrôleur indépendant ; Telegram et e-mail ; planification ; mode proactif en lecture seule ;
 outils de base, MCP et bac à sable par plateforme. Couvre ROUT, BUD, HUM, PLA, PRO, OUT.
 
+Étapes :
+
+- [x] 4.1 Budgets de coût et de tokens par carte, jour, mois, agent et projet, alertes et
+      arrêt, confirmation des cartes coûteuses ; registres partagés dans `commun.db`
+      (EF-BUD-01 à 04, 06 ; [ADR 0019](adr/0019-budgets-et-registres-du-controle.md)).
+- [x] 4.2 Politique d'approbation configurable, permissions d'outils, contrôleur
+      indépendant, circuit d'approbation avec expiration et journal chaîné (EF-HUM-01 à 05,
+      EF-OUT-01, 02, ET-SEC-05, 09 ; [ADR 0020](adr/0020-politique-et-circuit-d-approbation.md)).
+- [x] 4.3 Canaux Telegram et e-mail de secours, commandes du propriétaire, commande
+      `estran controle` (EF-HUM-06 à 08, 10, ET-SEC-08 ;
+      [ADR 0021](adr/0021-canaux-et-centre-de-controle.md)).
+- [ ] 4.4 Routeur par règles puis modèle de classement, escalade (ROUT).
+- [ ] 4.5 Outils de base, serveurs MCP et bac à sable par plateforme (EF-OUT-03 à 07).
+- [ ] 4.6 Planification et déclencheurs, coût mensuel estimé (PLA, EF-BUD-05).
+- [ ] 4.7 Mode proactif en lecture seule (PRO).
+
 ## Lot 5 : interface et monitoring
 
 Vues graphiques (ECharts accessibles, carte des composants, chronologie), alertes, application
