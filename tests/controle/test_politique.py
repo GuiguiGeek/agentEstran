@@ -162,13 +162,19 @@ def test_lire_avis() -> None:
     assert lire_avis('{"avis": "peut-etre"}')[0] == "douteux"
 
 
-@pytest.mark.parametrize("nom", ["politique", "budgets"])
+@pytest.mark.parametrize("nom", ["politique", "budgets", "routage"])
 def test_cfg_01_schemas_publies_a_jour(nom: str) -> None:
     import json
 
-    from estran.core.budgets import ConfigBudgets
+    from pydantic import BaseModel
 
-    modele = ConfigPolitique if nom == "politique" else ConfigBudgets
+    from estran.core.budgets import ConfigBudgets
+    from estran.core.routage import ConfigRoutage
+
+    modeles: dict[str, type[BaseModel]] = {
+        "politique": ConfigPolitique, "budgets": ConfigBudgets, "routage": ConfigRoutage,
+    }  # fmt: skip
+    modele = modeles[nom]
     publie = json.loads((RACINE / "config" / "schemas" / f"{nom}.schema.json").read_text("utf-8"))
     assert publie == modele.model_json_schema(by_alias=True), (
         f"Regénérer : uv run estran controle schema {nom} > config/schemas/{nom}.schema.json"

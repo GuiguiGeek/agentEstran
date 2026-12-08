@@ -117,6 +117,8 @@ class ConfigBoucle(Strict):
     bail_s: int = Field(default=300, ge=10)
     #: Longueur maximale (caractères) d'un résultat d'outil remis au modèle.
     longueur_resultat_max: int = Field(default=20_000, ge=100)
+    #: Erreurs d'outil d'affilée qui font relancer la carte au niveau supérieur (EF-ROUT-05).
+    erreurs_outils_avant_escalade: int = Field(default=3, ge=1)
     #: Estimation de tokens à partir de laquelle le compacteur (lot 2) est appelé.
     seuil_compaction_tokens: int = Field(default=100_000, ge=1000)
 
