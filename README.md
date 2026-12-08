@@ -83,9 +83,30 @@ uv run estran superviseur --etat                      # état du superviseur et 
 
 Le superviseur lance un processus par agent, le relance après un crash (délai croissant,
 plafonné à 5 minutes), suspend un agent arrêté par le coupe-circuit et relit à chaud
-`modeles.yaml` et `roles.yaml`. Un seul superviseur tourne par dossier de données. Son état est
-publié dans `superviseur.json` et son journal dans `superviseur.log`, à la racine du dossier de
-données (ADR 0011).
+`modeles.yaml`, `roles.yaml`, `politique.yaml` et `budgets.yaml`. Un seul superviseur tourne
+par dossier de données. Son état est publié dans `superviseur.json` et son journal dans
+`superviseur.log`, à la racine du dossier de données (ADR 0011).
+
+### Contrôle : budgets, approbations, Telegram
+
+`config/budgets.yaml` plafonne le coût et les tokens (carte, jour, mois, agent, projet) ;
+`config/politique.yaml` dit quelles catégories d'actions sont autorisées, soumises à
+approbation ou interdites, et quels outils chaque agent et chaque projet peut utiliser
+(ADR 0019 à 0021).
+
+Telegram (gratuit) : créer un bot avec @BotFather, mettre son jeton dans la variable
+`TELEGRAM_JETON` (fichier `.env`), son identifiant numérique Telegram dans
+`canaux.telegram.utilisateurs_autorises` et passer `actif: true` dans `estran.yaml`. Les
+demandes d'approbation arrivent avec les boutons Approuver, Refuser et Modifier ; `/aide`
+liste les commandes. L'e-mail sert de secours (section `canaux.email`).
+
+```sh
+uv run estran controle verifier                       # valider politique.yaml et budgets.yaml
+uv run estran controle tester-canal                   # message d'essai par les canaux actifs
+uv run estran controle commande /approbations         # toute commande, sans Telegram
+uv run estran controle commande "/approuver <demande>"
+uv run estran controle journal                        # vérifier le journal chaîné
+```
 
 ### Interface web
 

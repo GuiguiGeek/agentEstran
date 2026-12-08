@@ -1,6 +1,7 @@
 """Contrats de stockage métier : mémoire, bible et kanban."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, Protocol, runtime_checkable
 
 from estran.interfaces.base import contrat
@@ -8,9 +9,12 @@ from estran.interfaces.types import (
     Acteur,
     ActionJournal,
     Carte,
+    Consommation,
+    DemandeApprobation,
     EtatCarte,
     PointReprise,
     Recu,
+    ReponseApprobation,
     StatutAction,
     StatutBoucle,
 )
@@ -187,3 +191,76 @@ class JournalBoucle(Protocol):
         ...
 
     async def lire_recu(self, id_boucle: str) -> Recu | None: ...
+
+
+@runtime_checkable
+@contrat("RegistreApprobations", "0.1.0")
+class RegistreApprobations(Protocol):
+    """Demandes d'approbation de tous les agents et leur journal chaîné (EF-HUM-04, 05,
+    ET-SEC-09).
+
+    Partagé par les agents (qui créent les demandes) et le superviseur (qui reçoit les
+    réponses des canaux et fait expirer les demandes). Chaque création, réponse ou
+    expiration ajoute une ligne au journal, chaînée par empreinte.
+    """
+
+    async def creer(self, demande: DemandeApprobation) -> DemandeApprobation:
+        """Enregistre la demande ; une demande déjà ouverte pour la même boucle et la même
+        clé est rendue telle quelle (reprise après crash)."""
+        ...
+
+    async def lire(self, id_demande: str) -> DemandeApprobation | None: ...
+
+    async def derniere(self, boucle: str, cle: str) -> DemandeApprobation | None:
+        """La demande la plus récente pour cette boucle et cette clé."""
+        ...
+
+    async def repondre(
+        self,
+        id_demande: str,
+        reponse: ReponseApprobation,
+        *,
+        auteur: str,
+        canal: str,
+        commentaire: str = "",
+    ) -> DemandeApprobation:
+        """Enregistre la réponse ; lève ``ConflitConcurrent`` si la demande est déjà
+        tranchée (deux réponses croisées : la première gagne)."""
+        ...
+
+    async def en_attente(self, agent: str | None = None) -> list[DemandeApprobation]: ...
+
+    async def expirer(self, maintenant: datetime) -> list[DemandeApprobation]:
+        """Passe « expirée » chaque demande échue et la rend (EF-HUM-05)."""
+        ...
+
+    async def verifier_journal(self) -> list[str]:
+        """Anomalies de la chaîne d'empreintes ; vide si le journal est intact."""
+        ...
+
+
+@runtime_checkable
+@contrat("RegistreConsommation", "0.1.0")
+class RegistreConsommation(Protocol):
+    """Coût et tokens consommés, pour les plafonds de budget (EF-BUD-01 à 03)."""
+
+    async def enregistrer(self, consommation: Consommation) -> None: ...
+
+    async def totaux(
+        self,
+        *,
+        depuis: datetime | None = None,
+        agent: str | None = None,
+        projet: str | None = None,
+        carte: str | None = None,
+    ) -> tuple[float, int]:
+        """Coût et tokens (entrée + sortie) cumulés selon les filtres donnés."""
+        ...
+
+    async def cout_moyen_carte(self, agent: str, dernieres: int = 20) -> float | None:
+        """Coût moyen des dernières cartes de l'agent ; ``None`` sans historique."""
+        ...
+
+    async def marquer_alerte(self, cle: str) -> bool:
+        """Vrai la première fois pour cette clé : une alerte n'est envoyée qu'une fois."""
+        ...

@@ -220,6 +220,10 @@ class Superviseur:
         await processus.envoyer(type_, **champs)
         return True
 
+    def etats_agents(self) -> dict[str, dict[str, Any]]:
+        """État publié de chaque agent (centre de contrôle, commande /statut)."""
+        return {nom: suivi.vers_dict() for nom, suivi in self.etat.agents.items()}
+
     async def executer(self) -> None:
         signaler("superviseur.demarrage", agents=sorted(self.etat.agents))
         self.publier()

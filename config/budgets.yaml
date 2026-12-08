@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=./schemas/budgets.schema.json
+# Plafonds de coût (dans la devise des prix de modeles.yaml) et de tokens (EF-BUD-01),
+# relus à chaud. Un plafond absent ou null ne limite rien. Jours et mois : heure locale.
+# À seuil_alerte d'un plafond, le propriétaire est alerté une fois ; à 100 %, les boucles
+# concernées s'arrêtent, et les cartes reprennent d'elles-mêmes à la période suivante.
+# Vérifier : uv run estran controle verifier ; consulter : uv run estran controle commande /budget
+
+version_format: 1
+
+seuil_alerte: 0.8
+
+# Une carte dont le coût estimé (moyenne des dernières cartes de l'agent) dépasse ce montant
+# attend la confirmation du propriétaire avant de démarrer (EF-BUD-04). null = jamais.
+confirmation_au_dela: null
+
+# Plafond d'une carte ; le champ « budget » de la carte remplace le coût.
+carte:
+  cout: 2.0
+  tokens: 2000000
+
+# Toute l'installation.
+global:
+  jour:
+    cout: 5.0
+  mois:
+    cout: 50.0
+
+# Par agent et par projet : jour, mois ou total.
+agents: {}
+#  veilleur:
+#    jour: {cout: 0.5}
+projets: {}
+#  site-perso:
+#    mois: {cout: 10.0, tokens: 20000000}
+#    total: {cout: 40.0}

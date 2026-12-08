@@ -20,18 +20,33 @@ import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import IO, Any, ClassVar
 
 from estran.core.appel_modeles import AppelModeles
 from estran.core.boucle import BoucleAgentique, ValidateurModele
+from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete, charger_budgets
 from estran.core.config import ConfigEstran
 from estran.core.evenements import BusEvenements, bus, definir_bus, instrumenter
 from estran.core.liaison import TypeMessage, decoder, encoder
+from estran.core.politique import (
+    ConfigPolitique,
+    ControleurIndependant,
+    PolitiqueConfigurable,
+    charger_politique,
+)
 from estran.core.registre_modeles import ConfigModeles, charger_config_modeles
 from estran.core.travailleur import TravailleurAgent
-from estran.interfaces.stockage import JournalBoucle, Kanban
+from estran.interfaces.stockage import (
+    JournalBoucle,
+    Kanban,
+    RegistreApprobations,
+    RegistreConsommation,
+)
 from estran.interfaces.types import Evenement
+from estran.modules.canaux import CanalSecours, assembler_canal
+from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.modeles import FournisseurLiteLLM
@@ -142,6 +157,9 @@ class FichiersConfig:
     estran: Path
     modeles: Path
     roles: Path
+    #: Fichiers du contrôle (lot 4), relus à chaud ; absents, valeurs par défaut.
+    politique: Path = Path("config/politique.yaml")
+    budgets: Path = Path("config/budgets.yaml")
     #: ``interface.yaml`` ; par défaut à côté de ``estran.yaml``.
     interface: Path | None = None
 
@@ -152,6 +170,22 @@ class FichiersConfig:
     def charger_modeles(self) -> ConfigModeles:
         return charger_config_modeles(self.modeles, self.roles)
 
+    def charger_politique(self) -> ConfigPolitique:
+        return charger_politique(self.politique)
+
+    def charger_budgets(self) -> ConfigBudgets:
+        return charger_budgets(self.budgets)
+
+    def a_chaud(self) -> tuple[Path, ...]:
+        """Fichiers relus à chaud (ET-CFG-02)."""
+        return (self.modeles, self.roles, self.politique, self.budgets)
+
+    def valider(self) -> None:
+        """Valide en entier tout ce qui est relu à chaud ; lève à la première erreur."""
+        self.charger_modeles()
+        self.charger_politique()
+        self.charger_budgets()
+
 
 @dataclass
 class AgentAssemble:
@@ -160,6 +194,8 @@ class AgentAssemble:
     boucle: BoucleAgentique
     appel: AppelModeles
     a_fermer: list[Callable[[], None]] = field(default_factory=list)
+    politique: PolitiqueConfigurable | None = None
+    budgets: GardienBudgets | None = None
 
     def fermer(self) -> None:
         for f in reversed(self.a_fermer):
@@ -168,21 +204,57 @@ class AgentAssemble:
 
 
 def assembler(
-    agent: str, dossier: DossierDonnees, config: ConfigEstran, config_modeles: ConfigModeles
+    agent: str,
+    dossier: DossierDonnees,
+    config: ConfigEstran,
+    config_modeles: ConfigModeles,
+    config_politique: ConfigPolitique | None = None,
+    config_budgets: ConfigBudgets | None = None,
 ) -> AgentAssemble:
-    """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01)."""
+    """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01).
+
+    Contrôle (lot 4) : chaque appel de modèle est comptabilisé dans ``commun.db`` et soumis
+    aux plafonds ; les actions passent par la politique configurable et le contrôleur
+    indépendant ; les demandes d'approbation vont au registre partagé et au canal.
+    """
     kanban_reel = KanbanSQLite(dossier.agent_db(agent))
     journal_reel = JournalBoucleSQLite(dossier.agent_db(agent), dossier.objets)
+    approbations = RegistreApprobationsSQLite(dossier.commun_db)
+    consommation = RegistreConsommationSQLite(dossier.commun_db)
     appel = AppelModeles(config_modeles, FournisseurLiteLLM)
+    canaux = assembler_canal(config.canaux)
+    canal = CanalSecours(canaux) if canaux else None
+    budgets = GardienBudgets(
+        config_budgets or ConfigBudgets(),
+        instrumenter(consommation, RegistreConsommation),
+        notifier=canal.envoyer if canal is not None else None,
+    )
+    generateur = GenerateurBudgete(appel, budgets, agent)
+    politique = PolitiqueConfigurable(
+        config_politique or ConfigPolitique(), ControleurIndependant(generateur, agent)
+    )
+
+    def delai_approbation() -> timedelta:
+        return timedelta(minutes=politique.config.expiration_approbation_minutes)
+
     boucle = BoucleAgentique(
         agent=agent,
         kanban=instrumenter(kanban_reel, Kanban),
         journal=instrumenter(journal_reel, JournalBoucle),
-        generateur=appel,
-        validateur=ValidateurModele(appel, agent),
+        generateur=generateur,
+        validateur=ValidateurModele(generateur, agent),
         config=config.boucle,
+        politique=politique,
+        canal=canal,
+        budgets=budgets,
+        approbations=instrumenter(approbations, RegistreApprobations),
+        delai_approbation=delai_approbation,
     )
-    return AgentAssemble(boucle, appel, [kanban_reel.fermer, journal_reel.fermer])
+    return AgentAssemble(
+        boucle, appel,
+        [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer],
+        politique, budgets,
+    )  # fmt: skip
 
 
 def executer_agent(
@@ -197,7 +269,10 @@ def executer_agent(
     if config.telemetrie.actif:
         bus().brancher(PuitsLiaison(sortie))
     try:
-        assemble = assembler(agent, dossier, config, fichiers.charger_modeles())
+        assemble = assembler(
+            agent, dossier, config, fichiers.charger_modeles(), fichiers.charger_politique(),
+            fichiers.charger_budgets(),
+        )  # fmt: skip
     except Exception as exc:
         print(f"Agent {agent} : assemblage impossible : {exc}", file=sys.stderr)
         sortie.fermer()
@@ -206,7 +281,14 @@ def executer_agent(
 
     async def recharger() -> None:
         # Validée en entier avant d'être appliquée ; une erreur laisse l'ancienne active.
-        assemble.appel.remplacer_config(fichiers.charger_modeles())
+        modeles = fichiers.charger_modeles()
+        politique = fichiers.charger_politique()
+        budgets = fichiers.charger_budgets()
+        assemble.appel.remplacer_config(modeles)
+        if assemble.politique is not None:
+            assemble.politique.remplacer_config(politique)
+        if assemble.budgets is not None:
+            assemble.budgets.remplacer_config(budgets)
 
     async def principal() -> None:
         travailleur = TravailleurAgent(

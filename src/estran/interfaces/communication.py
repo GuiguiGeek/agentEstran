@@ -4,21 +4,33 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from typing import Any, Protocol, runtime_checkable
 
 from estran.interfaces.base import contrat
-from estran.interfaces.types import Evenement
+from estran.interfaces.types import DemandeApprobation, Evenement, MessageEntrant
 
 
 @runtime_checkable
-@contrat("Canal", "0.1.0")
+@contrat("Canal", "0.2.0")
 class Canal(Protocol):
-    """Parler au propriétaire : Telegram, e-mail (EF-HUM-06, EF-ALR-03)."""
+    """Parler au propriétaire : Telegram, e-mail (EF-HUM-06, EF-ALR-03).
 
-    async def envoyer(self, texte: str) -> None: ...
+    0.2.0 : la demande d'approbation ne bloque plus. Elle est envoyée (avec des boutons
+    quand le canal en a) et la réponse revient plus tard par :meth:`recevoir`, comme les
+    commandes. L'agent passe à une autre carte en attendant (EF-HUM-05).
+    """
 
-    async def demander_approbation(
-        self, demande: str, options: Sequence[str], expiration_s: int
-    ) -> str | None: ...
+    @property
+    def nom(self) -> str: ...
 
-    def recevoir_commandes(self) -> AsyncIterator[str]: ...
+    async def envoyer(self, texte: str) -> None:
+        """Notification au propriétaire ; lève une erreur si le canal est injoignable."""
+        ...
+
+    async def demander_approbation(self, demande: DemandeApprobation) -> None:
+        """Présente la demande (EF-HUM-04) avec les choix Approuver, Refuser, Modifier."""
+        ...
+
+    def recevoir(self) -> AsyncIterator[MessageEntrant]:
+        """Messages des seuls expéditeurs autorisés (EF-HUM-10), sans fin."""
+        ...
 
 
 @runtime_checkable

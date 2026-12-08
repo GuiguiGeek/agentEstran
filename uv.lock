@@ -547,6 +547,7 @@ dependencies = [
     { name = "alembic" },
     { name = "dulwich" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "litellm" },
     { name = "numpy" },
     { name = "onnxruntime", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
@@ -563,7 +564,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
@@ -575,6 +575,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.14" },
     { name = "dulwich", specifier = ">=1.2.22,<2" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "litellm", specifier = "==1.111.1" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "onnxruntime", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'", specifier = ">=1.32.0" },
@@ -591,7 +592,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.28" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.8" },
