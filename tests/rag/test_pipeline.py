@@ -27,7 +27,8 @@ class FauxEmbedder:
         self.appels = 0
 
     async def vectoriser(self, textes: Sequence[str], requete: bool = False) -> list[list[float]]:
-        self.appels += len(textes)
+        if not requete:  # seules les portions comptent (pas les requêtes ni les hashtags)
+            self.appels += len(textes)
         sortie = []
         for texte in textes:
             v = np.zeros(self.dimension, dtype=np.float32)

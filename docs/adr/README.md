@@ -18,3 +18,4 @@ celle qui la remplace.
 | [0010](0010-rag-pipeline.md) | RAG : pipeline d'indexation et de recherche | proposée |
 | [0011](0011-superviseur.md) | Superviseur, processus d'agents et liaison par flux standard | proposée |
 | [0013](0013-rag-web-et-documents.md) | RAG : connecteur web, PDF, Office et OpenDocument | proposée |
+| [0014](0014-rag-voisins-et-file-embedding.md) | RAG : voisins sémantiques des hashtags et file d'embedding partagée | proposée |
