@@ -102,6 +102,10 @@ des mots et des paragraphes, police pour la basse vision ou la dyslexie, contras
 des graphiques pour la protanopie, la deutéranopie, la tritanopie ou l'achromatopsie,
 décorations et sons (coupés par défaut).
 
+Polices embarquées (ET-THM-06), servies par l'API locale : OpenDyslexic pour la dyslexie,
+Atkinson Hyperlegible pour la basse vision, et Luciole dès que ses fichiers sont déposés dans
+`src/estran/themes/polices/luciole/` (voir le `LISEZMOI.md` de ce dossier).
+
 Les préférences du système sont suivies tant que le réglage vaut `systeme` : clair ou sombre,
 contraste élevé, couleurs forcées de Windows, réduction des animations et des transparences.
 

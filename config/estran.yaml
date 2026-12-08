@@ -16,7 +16,9 @@ profil_materiel: auto
 
 langue: fr
 
+# API locale et interface web (servies par « estran superviseur » ou « estran interface »).
 api:
+  actif: true       # le superviseur sert l'interface à l'adresse affichée dans son journal
   hote: 127.0.0.1   # interface de bouclage uniquement par défaut (ET-SEC-06)
   port: 8765        # remplacé automatiquement s'il est occupé (ET-PLT-04)
 

@@ -1,0 +1,263 @@
+"""Lectures et écritures de l'API locale : état, kanban, journal, apparence.
+
+L'API ne garde aucun état propre : elle lit ce que le superviseur publie
+(``superviseur.json`` ou, dans son propre processus, son état en mémoire), le kanban de
+chaque agent (``agent.db``, écritures concurrentes sûres grâce à ``BEGIN IMMEDIATE`` et aux
+révisions) et les spans de ``telemetrie.db`` (déjà masqués à l'écriture, ET-SEC-02).
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Awaitable, Callable, Mapping
+from contextlib import closing
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from estran import __version__
+from estran.core.kanban import ETATS_FINAUX, TRANSITIONS, TRANSITIONS_DEDIEES
+from estran.core.liaison import TypeMessage
+from estran.interfaces.types import Acteur, Carte, EtatCarte
+from estran.modules.kanban import KanbanSQLite
+from estran.persistance import DossierDonnees
+from estran.persistance.dossiers import verifier_nom_agent
+from estran.themes.catalogue import Catalogue
+from estran.themes.modele import ConfigInterface, charger_config_interface
+
+__all__ = [
+    "Commander",
+    "ContexteApi",
+    "carte_vers_dict",
+    "transitions_proprietaire",
+]
+
+#: Transmet une commande à un agent vivant ; faux si l'agent ne tourne pas.
+Commander = Callable[[str, TypeMessage, Mapping[str, Any]], Awaitable[bool]]
+
+LIBELLES_ETATS: Mapping[EtatCarte, str] = {
+    EtatCarte.A_FAIRE: "À faire",
+    EtatCarte.EN_COURS: "En cours",
+    EtatCarte.EN_ATTENTE_APPROBATION: "En attente d'approbation",
+    EtatCarte.EN_VALIDATION: "En validation",
+    EtatCarte.TERMINE: "Terminé",
+    EtatCarte.BLOQUE: "Bloqué",
+    EtatCarte.ANNULE: "Annulé",
+}
+
+
+def transitions_proprietaire(depart: EtatCarte) -> list[EtatCarte]:
+    """États où le propriétaire peut envoyer une carte depuis ``depart``, dans l'ordre."""
+    if depart in ETATS_FINAUX:
+        return []
+    return [
+        arrivee
+        for arrivee in EtatCarte
+        if Acteur.PROPRIETAIRE in TRANSITIONS.get((depart, arrivee), frozenset())
+        and (depart, arrivee) not in TRANSITIONS_DEDIEES
+    ]
+
+
+def carte_vers_dict(carte: Carte) -> dict[str, Any]:
+    donnees = carte.model_dump(mode="json")
+    donnees["transitions"] = [e.value for e in transitions_proprietaire(carte.etat)]
+    return donnees
+
+
+@dataclass
+class ContexteApi:
+    """Ce que l'API sert : un dossier de données, et le superviseur s'il est dans le processus.
+
+    ``etat_superviseur`` et ``commander`` ne sont fournis que lorsque l'API tourne dans le
+    processus du superviseur ; sinon l'état est lu dans ``superviseur.json`` et les commandes
+    aux agents sont indisponibles.
+    """
+
+    dossier: DossierDonnees
+    fichier_interface: Path
+    etat_superviseur: Callable[[], Mapping[str, Any]] | None = None
+    commander: Commander | None = None
+    catalogue: Catalogue = field(default_factory=Catalogue)
+    _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
+
+    # --- Superviseur et agents -----------------------------------------------------------
+
+    def etat(self) -> dict[str, Any]:
+        """État du superviseur et liste des agents (connus du disque ou du superviseur)."""
+        if self.etat_superviseur is not None:
+            en_marche, publie = True, dict(self.etat_superviseur())
+        else:
+            from estran.modules.superviseur import lire_etat
+
+            en_marche, lu = lire_etat(self.dossier)
+            publie = lu or {}
+        suivis: Mapping[str, Any] = publie.get("agents") or {}
+        noms = sorted(set(self.dossier.agents_existants()) | set(suivis))
+        agents = []
+        for nom in noms:
+            suivi = dict(suivis.get(nom) or {"nom": nom, "etat": "inconnu"})
+            if not en_marche or publie.get("arret"):
+                suivi["etat"] = "arrete" if suivi.get("etat") != "inconnu" else "inconnu"
+            agents.append(suivi)
+        return {
+            "version": __version__,
+            "superviseur": {
+                "en_marche": en_marche,
+                "pid": publie.get("pid"),
+                "demarre_le": publie.get("demarre_le"),
+                "mis_a_jour_le": publie.get("mis_a_jour_le"),
+                "config": publie.get("config"),
+            },
+            "commandes_disponibles": self.commander is not None,
+            "agents": agents,
+        }
+
+    def verifier_agent(self, nom: str) -> str:
+        """Le nom, s'il désigne un agent existant ; ``KeyError`` sinon."""
+        try:
+            verifier_nom_agent(nom)
+        except Exception as exc:
+            raise KeyError(nom) from exc
+        if nom not in self.dossier.agents_existants():
+            raise KeyError(nom)
+        return nom
+
+    # --- Kanban --------------------------------------------------------------------------
+
+    def kanban(self, agent: str) -> KanbanSQLite:
+        self.verifier_agent(agent)
+        if agent not in self._kanbans:
+            self._kanbans[agent] = KanbanSQLite(self.dossier.agent_db(agent))
+        return self._kanbans[agent]
+
+    def signature_kanban(self, agent: str) -> tuple[int, int]:
+        """Change dès qu'une carte est créée ou modifiée (nombre, somme des révisions)."""
+        chemin = self.dossier.agent_db(agent)
+        if not chemin.is_file():
+            return (0, 0)
+        with closing(sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)) as cnx:
+            try:
+                nombre, somme = cnx.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(revision), 0) FROM carte"
+                ).fetchone()
+            except sqlite3.Error:
+                return (0, 0)
+        return (int(nombre), int(somme))
+
+    # --- Journal -------------------------------------------------------------------------
+
+    def journal(
+        self,
+        *,
+        limite: int = 100,
+        agent: str | None = None,
+        statut: str | None = None,
+        apres: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Spans les plus récents d'abord ; ``apres`` (horodatage ISO) ne garde que les neufs."""
+        chemin = self.dossier.telemetrie_db
+        if not chemin.is_file():
+            return []
+        clauses, parametres = [], []
+        if agent:
+            clauses.append("agent = ?")
+            parametres.append(agent)
+        if statut:
+            clauses.append("statut = ?")
+            parametres.append(statut)
+        if apres:
+            clauses.append("debut > ?")
+            parametres.append(_horodatage_sqlite(apres))
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        requete = (
+            "SELECT id_span, debut, duree_ms, statut, module, nom, agent, projet, carte, "
+            f"attributs FROM span {where} ORDER BY debut DESC, id_span DESC LIMIT ?"
+        )
+        with closing(sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)) as cnx:
+            try:
+                lignes = cnx.execute(requete, [*parametres, max(1, min(limite, 1000))]).fetchall()
+            except sqlite3.Error:
+                return []
+        resultat = []
+        for id_span, debut, duree, st, module, nom, ag, projet, carte, attributs in lignes:
+            try:
+                attrs = json.loads(attributs or "{}")
+            except ValueError:
+                attrs = {}
+            resultat.append(
+                {
+                    "id": id_span,
+                    "debut": _iso(debut),
+                    "duree_ms": duree,
+                    "statut": st,
+                    "module": module,
+                    "nom": nom,
+                    "agent": ag,
+                    "projet": projet,
+                    "carte": carte,
+                    "attributs": attrs if isinstance(attrs, dict) else {},
+                }
+            )
+        return resultat
+
+    # --- Apparence -----------------------------------------------------------------------
+
+    def config_interface(self) -> ConfigInterface:
+        return charger_config_interface(self.fichier_interface)
+
+    def enregistrer_interface(self, config: ConfigInterface) -> None:
+        """Écrit ``interface.yaml`` (thème inconnu refusé avant toute écriture)."""
+        if config.theme != "systeme" and config.theme not in self.catalogue:
+            raise ValueError(f"Thème inconnu : {config.theme}")
+        entete = (
+            "# yaml-language-server: $schema=./schemas/interface.schema.json\n"
+            "# Apparence de l'interface, enregistrée depuis la page « Apparence ».\n"
+            "# Rechargée à chaud ; les réglages d'adaptation l'emportent sur le thème.\n\n"
+        )
+        corps = yaml.safe_dump(config.model_dump(mode="json"), allow_unicode=True, sort_keys=False)
+        self.fichier_interface.parent.mkdir(parents=True, exist_ok=True)
+        provisoire = self.fichier_interface.with_suffix(".yaml.tmp")
+        provisoire.write_text(entete + corps, encoding="utf-8", newline="\n")
+        provisoire.replace(self.fichier_interface)
+
+    def themes(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": t.id,
+                "nom": t.manifeste.nom,
+                "description": t.manifeste.description,
+                "mode": t.manifeste.mode.value,
+            }
+            for t in self.catalogue.themes()
+        ]
+
+    def fermer(self) -> None:
+        for kanban in self._kanbans.values():
+            kanban.fermer()
+        self._kanbans.clear()
+
+
+def _horodatage_sqlite(iso: str) -> str:
+    """Format de stockage de la télémétrie (``AAAA-MM-JJTHH:MM:SS.ffffffZ``, en UTC)."""
+    try:
+        moment = datetime.fromisoformat(iso)
+    except ValueError:
+        return iso
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(UTC)
+    return moment.replace(tzinfo=None).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _iso(valeur: Any) -> str | None:
+    if valeur is None:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(valeur))
+    except ValueError:
+        return str(valeur)
+    # Les horodatages sont stockés en UTC, sans fuseau.
+    return (moment if moment.tzinfo else moment.replace(tzinfo=UTC)).isoformat()

@@ -39,7 +39,7 @@ VER, SAV, ACC.
 | 1.5 Boucle et reprise ✓ | Boucle complète avec points de reprise, journal d'actions idempotent, détecteur de non-progrès | QUA-01, ET-BCL-01, 03, 04 |
 | 1.6 Superviseur ✓ | Processus agents, battement, redémarrage avec délai croissant, arrêt propre, rechargement transactionnel de la config | ET-ARC-02, 03, ET-CFG-02 |
 | 1.7 Dépôt d'état et sauvegardes ✓ | Export déterministe, dulwich, scanner de secrets, points de sauvegarde et restauration, verrou d'instance | VER, SAV, ET-VER-01 à 04, ET-SAV-01 à 05 |
-| 1.8 Interface minimale | API FastAPI locale, SPA React Aria : kanban, état des agents, journal ; tests axe-core | ACC, ET-UI-01, ET-ACC-01, 02 |
+| 1.8 Interface minimale ✓ | API FastAPI locale, SPA React Aria : kanban, état des agents, journal ; tests axe-core ([ADR 0015](adr/0015-interface-minimale.md)) | ACC, ET-UI-01, ET-ACC-01, 02 |
 | 1.9 Démarrage automatique | systemd utilisateur (ou système sur Pi et VPS), LaunchAgent, tâche planifiée Windows, commande `estran demarrage` | PLT-03 |
 | 1.10 Recette du lot | Test de reprise par injection de pannes, prototype de mesures de performance (section 13.3) | QUA-01 |
 
@@ -125,7 +125,8 @@ Commencé en avance, car indépendant des lots 2 à 4 :
       compilateur CSS, réglages d'adaptation et préférences du système, palettes daltonisme,
       deux thèmes de base et six thèmes pop culture originaux, galerie d'aperçu
       (EF-THM-01, 03 à 10, 12 ; ET-THM-01 à 05, 07, 08 ; [ADR 0004](adr/0004-systeme-de-themes.md)).
-- [ ] Polices Luciole et OpenDyslexic embarquées (ET-THM-06), avec l'interface de l'étape 1.8.
+- [x] Polices OpenDyslexic et Atkinson Hyperlegible embarquées (ET-THM-06), avec l'interface de
+      l'étape 1.8 ; Luciole prise en compte dès que ses fichiers sont déposés (ADR 0015).
 - [ ] Éditeur de thème avec aperçu en direct, import et export (EF-THM-02).
 - [ ] Réglages d'adaptation au premier écran de l'installateur (EF-THM-11).
 
