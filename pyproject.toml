@@ -21,6 +21,7 @@ dependencies = [
     "sqlalchemy>=2.0",
     "alembic>=1.14",
     "litellm==1.111.1",
+    "rapidfuzz>=3.14.7",
 ]
 
 [project.scripts]
@@ -35,6 +36,13 @@ estran = "estran.cli:main"
 "journal_boucle.sqlite" = "estran.modules.journal_boucle:JournalBoucleSQLite"
 "telemetrie.sqlite" = "estran.modules.telemetrie:PuitsSQLite"
 "telemetrie.memoire" = "estran.modules.telemetrie:PuitsMemoire"
+"rag.decoupeur" = "estran.modules.rag:DecoupeurStructure"
+"rag.connecteur.dossier" = "estran.modules.rag:ConnecteurDossier"
+"rag.connecteur.git" = "estran.modules.rag:ConnecteurDepotGit"
+"rag.texte.sqlite" = "estran.modules.rag:IndexTexteSQLite"
+"rag.etiqueteur.modele" = "estran.modules.rag:EtiqueteurModele"
+"rag.etiqueteur.regles" = "estran.modules.rag:EtiqueteurRegles"
+"rag.fusion.rrf" = "estran.modules.rag:FusionRRF"
 
 [dependency-groups]
 dev = [

@@ -8,11 +8,17 @@ from estran.interfaces.types import Portion, ResultatRecherche
 
 
 @runtime_checkable
-@contrat("Decoupeur", "0.1.0")
+@contrat("Decoupeur", "0.2.0")
 class Decoupeur(Protocol):
-    """Découper un document selon sa structure (EF-RAG-04)."""
+    """Découper un document selon sa structure (EF-RAG-04).
 
-    def decouper(self, document: str, type_document: str) -> list[Portion]: ...
+    0.2.0 : ``source`` et ``chemin`` (facultatifs) servent à calculer des identifiants de
+    portion stables ; chaque portion porte l'empreinte SHA-256 de son texte.
+    """
+
+    def decouper(
+        self, document: str, type_document: str, source: str = "", chemin: str = ""
+    ) -> list[Portion]: ...
 
 
 @runtime_checkable

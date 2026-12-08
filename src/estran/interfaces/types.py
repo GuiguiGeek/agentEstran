@@ -123,6 +123,8 @@ class Portion(BaseModel):
     texte: str
     titres: list[str] = Field(default_factory=list)
     hashtags: list[str] = Field(default_factory=list)
+    #: SHA-256 du texte : une portion inchangée n'est pas retraitée (spécifications 7.1).
+    empreinte: str = ""
 
 
 class ResultatRecherche(BaseModel):

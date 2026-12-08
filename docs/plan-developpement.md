@@ -59,9 +59,18 @@ Connecteurs dossier et dépôt Git, puis sites web ; découpage par structure ; 
 (multilingual-e5-small int8) ; index vectoriel sqlite-vec, plein texte FTS5 trigram et
 RapidFuzz, hashtags ; fusion RRF pondérée. Couvre RAG sauf e-mails.
 
-Étapes : 3.1 extraction et découpage ; 3.2 embedding et index vectoriel ; 3.3 index plein texte
-flou ; 3.4 étiquetage ; 3.5 fusion et mise en forme balisée ; 3.6 connecteur web ;
-3.7 rappel@10 et performances sur Raspberry Pi 5.
+Étapes :
+
+- [x] 3.1 Extraction et découpage par structure, connecteurs dossier et dépôt Git
+      (EF-RAG-01, 04 ; [ADR 0007](adr/0007-rag-briques.md)).
+- [ ] 3.2 Embedding ONNX CPU et index vectoriel sqlite-vec (EF-RAG-05, ET-RAG-01, 02).
+- [x] 3.3 Index plein texte flou : FTS5 trigram et RapidFuzz (EF-RAG-07).
+- [x] 3.4 Étiquetage par modèle avec secours à règles, normalisation et index des hashtags
+      (EF-RAG-06) ; voisins sémantiques des hashtags avec le pipeline.
+- [x] 3.5 Fusion RRF pondérée, analyse de la requête et mise en forme balisée (EF-RAG-08).
+- [ ] Pipeline d'indexation et de recherche, commande `estran rag`.
+- [ ] 3.6 Connecteur web.
+- [ ] 3.7 Rappel@10 et performances sur Raspberry Pi 5 (ET-RAG-03, 05).
 
 ## Lot 4 : contrôle
 
