@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "id": "terminal-phosphore",
+  "nom": "Terminal phosphore",
+  "description": "Écran cathodique monochrome des années 80 : phosphore vert sur noir, tout en chasse fixe.",
+  "mode": "sombre",
+  "pop_culture": true,
+  "decorations": {
+    "fond": "repeating-linear-gradient(0deg, rgb(0 0 0 / 0.25) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, rgb(63 212 99 / 0.06), transparent 70%)"
+  },
+  "revue_originalite": {
+    "date": "2026-12-08",
+    "relecteur": "Claude (agent de développement), à confirmer par Guillaume",
+    "inspiration": "Terminaux informatiques à écran cathodique des années 1980 (époque)",
+    "elements_verifies": [
+      "Nom générique, sans nom d'œuvre, de marque, de studio ni de personnage",
+      "Couleurs choisies pour Estran, sans reprendre la charte d'une œuvre précise",
+      "Polices : uniquement des polices système ou génériques, aucune police d'œuvre",
+      "Décorations : motifs CSS abstraits écrits pour Estran (aucune image ni logo)",
+      "Aucun son livré",
+      "Aucune reproduction d'interface, de logo ou d'invite de commande d'un système réel"
+    ],
+    "conclusion": "Création originale qui évoque un genre ou une époque sans reprendre d'élément protégé."
+  }
+}

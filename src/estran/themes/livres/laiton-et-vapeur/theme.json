@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "id": "laiton-et-vapeur",
+  "nom": "Laiton et vapeur",
+  "description": "Atelier d'inventeur à l'ère de la vapeur : cuir sombre, laiton, cuivre et vert-de-gris.",
+  "mode": "sombre",
+  "pop_culture": true,
+  "decorations": {
+    "fond": "repeating-linear-gradient(45deg, rgb(205 164 52 / 0.035) 0 2px, transparent 2px 10px)"
+  },
+  "revue_originalite": {
+    "date": "2026-12-08",
+    "relecteur": "Claude (agent de développement), à confirmer par Guillaume",
+    "inspiration": "Steampunk, rétrofuturisme de l'ère victorienne (genre)",
+    "elements_verifies": [
+      "Nom générique, sans nom d'œuvre, de marque, de studio ni de personnage",
+      "Couleurs choisies pour Estran, sans reprendre la charte d'une œuvre précise",
+      "Polices : uniquement des polices système ou génériques, aucune police d'œuvre",
+      "Décorations : motifs CSS abstraits écrits pour Estran (aucune image ni logo)",
+      "Aucun son livré",
+      "Aucun engrenage, blason ou machine issus d'une œuvre précise"
+    ],
+    "conclusion": "Création originale qui évoque un genre ou une époque sans reprendre d'élément protégé."
+  }
+}

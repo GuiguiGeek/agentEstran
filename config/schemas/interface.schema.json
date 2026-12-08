@@ -1,0 +1,219 @@
+{
+  "$defs": {
+    "PaletteGraphiques": {
+      "enum": [
+        "theme",
+        "protanopie",
+        "deuteranopie",
+        "tritanopie",
+        "achromatopsie"
+      ],
+      "title": "PaletteGraphiques",
+      "type": "string"
+    },
+    "Preference": {
+      "description": "Suivre le système, ou forcer un choix.",
+      "enum": [
+        "systeme",
+        "reduites",
+        "normales"
+      ],
+      "title": "Preference",
+      "type": "string"
+    },
+    "ReglagesAdaptation": {
+      "additionalProperties": false,
+      "description": "Réglages d'adaptation visuelle, prioritaires sur tout thème (EF-THM-07, EF-THM-09).\n\nUne valeur ``None`` laisse la main au thème ; toute autre valeur l'emporte toujours.",
+      "properties": {
+        "taille_texte": {
+          "default": 100,
+          "description": "En %, jusqu'à 200 %",
+          "maximum": 200,
+          "minimum": 100,
+          "title": "Taille Texte",
+          "type": "integer"
+        },
+        "focus_epaisseur": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 2,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "En px",
+          "title": "Focus Epaisseur"
+        },
+        "focus_decalage": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "En px",
+          "title": "Focus Decalage"
+        },
+        "curseur_agrandi": {
+          "default": false,
+          "title": "Curseur Agrandi",
+          "type": "boolean"
+        },
+        "interlignage": {
+          "anyOf": [
+            {
+              "maximum": 3.0,
+              "minimum": 1.5,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interlignage"
+        },
+        "espacement_lettres": {
+          "anyOf": [
+            {
+              "maximum": 0.4,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "En em",
+          "title": "Espacement Lettres"
+        },
+        "espacement_mots": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "En em",
+          "title": "Espacement Mots"
+        },
+        "espacement_paragraphes": {
+          "anyOf": [
+            {
+              "maximum": 4.0,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "En multiple de la taille du texte",
+          "title": "Espacement Paragraphes"
+        },
+        "police": {
+          "default": "theme",
+          "enum": [
+            "theme",
+            "lisibilite",
+            "dyslexie"
+          ],
+          "title": "Police",
+          "type": "string"
+        },
+        "schema_couleurs": {
+          "default": "systeme",
+          "enum": [
+            "systeme",
+            "clair",
+            "sombre"
+          ],
+          "title": "Schema Couleurs",
+          "type": "string"
+        },
+        "contraste": {
+          "default": "systeme",
+          "enum": [
+            "systeme",
+            "normal",
+            "eleve"
+          ],
+          "title": "Contraste",
+          "type": "string"
+        },
+        "sombre_attenue": {
+          "default": false,
+          "description": "Mode sombre à luminance réduite (moins éblouissant)",
+          "title": "Sombre Attenue",
+          "type": "boolean"
+        },
+        "animations": {
+          "$ref": "#/$defs/Preference",
+          "default": "systeme"
+        },
+        "transparences": {
+          "$ref": "#/$defs/Preference",
+          "default": "systeme"
+        },
+        "palette_graphiques": {
+          "$ref": "#/$defs/PaletteGraphiques",
+          "default": "theme"
+        },
+        "decorations": {
+          "default": true,
+          "title": "Decorations",
+          "type": "boolean"
+        },
+        "sons": {
+          "default": false,
+          "description": "Sons d'interface, coupés par défaut",
+          "title": "Sons",
+          "type": "boolean"
+        }
+      },
+      "title": "ReglagesAdaptation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``interface.yaml`` (rechargé à chaud).",
+  "properties": {
+    "version_format": {
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+    },
+    "theme": {
+      "default": "systeme",
+      "description": "Identifiant du thème, ou « systeme » pour suivre le clair/sombre du système",
+      "title": "Theme",
+      "type": "string"
+    },
+    "langue": {
+      "default": "fr",
+      "title": "Langue",
+      "type": "string"
+    },
+    "reglages": {
+      "$ref": "#/$defs/ReglagesAdaptation"
+    }
+  },
+  "title": "ConfigInterface",
+  "type": "object"
+}

@@ -1,0 +1,83 @@
+{
+  "$description": "Séries de graphiques pour la tritanopie (absence de cônes S (bleu)), fond sombre. Calculées pour Estran par optimisation de l'écart perçu (simulation de Machado et al., 2009).",
+  "graphique": {
+    "$type": "color",
+    "fond": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0784,
+          0.0941,
+          0.1098
+        ],
+        "hex": "#14181c"
+      }
+    },
+    "serie-1": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8863,
+          0.2549,
+          0.1882
+        ],
+        "hex": "#e24130"
+      }
+    },
+    "serie-2": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.9216,
+          0.6118
+        ],
+        "hex": "#00eb9c"
+      }
+    },
+    "serie-3": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0941,
+          0.6275,
+          0.4941
+        ],
+        "hex": "#18a07e"
+      }
+    },
+    "serie-4": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5843,
+          0.2627,
+          0.7765
+        ],
+        "hex": "#9543c6"
+      }
+    },
+    "serie-5": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.898,
+          0.9882
+        ],
+        "hex": "#ffe5fc"
+      }
+    },
+    "serie-6": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.851,
+          0.5686,
+          0.8235
+        ],
+        "hex": "#d991d2"
+      }
+    }
+  }
+}

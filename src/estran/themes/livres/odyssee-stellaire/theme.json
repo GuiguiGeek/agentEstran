@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "id": "odyssee-stellaire",
+  "nom": "Odyssée stellaire",
+  "description": "Grande aventure spatiale : bleu nuit profond, or des insignes, champ d'étoiles discret.",
+  "mode": "sombre",
+  "pop_culture": true,
+  "decorations": {
+    "fond": "radial-gradient(1px 1px at 12% 18%, rgb(255 255 255 / 0.5), transparent 2px), radial-gradient(1px 1px at 67% 42%, rgb(255 255 255 / 0.35), transparent 2px), radial-gradient(1.5px 1.5px at 38% 77%, rgb(233 184 78 / 0.4), transparent 2px), radial-gradient(1px 1px at 88% 85%, rgb(255 255 255 / 0.3), transparent 2px)"
+  },
+  "revue_originalite": {
+    "date": "2026-12-08",
+    "relecteur": "Claude (agent de développement), à confirmer par Guillaume",
+    "inspiration": "Space opera, aventure spatiale à grand spectacle (genre)",
+    "elements_verifies": [
+      "Nom générique, sans nom d'œuvre, de marque, de studio ni de personnage",
+      "Couleurs choisies pour Estran, sans reprendre la charte d'une œuvre précise",
+      "Polices : uniquement des polices système ou génériques, aucune police d'œuvre",
+      "Décorations : motifs CSS abstraits écrits pour Estran (aucune image ni logo)",
+      "Aucun son livré",
+      "Aucun vaisseau, emblème, typographie de générique ni nom d'univers existant"
+    ],
+    "conclusion": "Création originale qui évoque un genre ou une époque sans reprendre d'élément protégé."
+  }
+}

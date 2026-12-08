@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "id": "case-et-bulle",
+  "nom": "Case et bulle",
+  "description": "Planche de bande dessinée : papier crème, encrage noir épais, couleurs primaires et trame de points.",
+  "mode": "clair",
+  "pop_culture": true,
+  "decorations": {
+    "fond": "radial-gradient(circle, rgb(0 0 0 / 0.07) 1px, transparent 1.6px) 0 0 / 9px 9px"
+  },
+  "revue_originalite": {
+    "date": "2026-12-08",
+    "relecteur": "Claude (agent de développement), à confirmer par Guillaume",
+    "inspiration": "Bande dessinée et comics imprimés (genre et technique de la trame)",
+    "elements_verifies": [
+      "Nom générique, sans nom d'œuvre, de marque, de studio ni de personnage",
+      "Couleurs choisies pour Estran, sans reprendre la charte d'une œuvre précise",
+      "Polices : uniquement des polices système ou génériques, aucune police d'œuvre",
+      "Décorations : motifs CSS abstraits écrits pour Estran (aucune image ni logo)",
+      "Aucun son livré",
+      "Aucun héros, onomatopée signée, logo d'éditeur ni lettrage d'un auteur"
+    ],
+    "conclusion": "Création originale qui évoque un genre ou une époque sans reprendre d'élément protégé."
+  }
+}

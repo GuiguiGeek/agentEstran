@@ -1,0 +1,83 @@
+{
+  "$description": "Séries de graphiques pour la achromatopsie (vision sans couleur : séries séparées par la luminosité, motifs indispensables), fond sombre. Calculées pour Estran par optimisation de l'écart perçu (simulation de Machado et al., 2009).",
+  "graphique": {
+    "$type": "color",
+    "fond": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0784,
+          0.0941,
+          0.1098
+        ],
+        "hex": "#14181c"
+      }
+    },
+    "serie-1": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.749,
+          0.1647,
+          0.5098
+        ],
+        "hex": "#bf2a82"
+      }
+    },
+    "serie-2": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4431,
+          0.5216,
+          0.6078
+        ],
+        "hex": "#71859b"
+      }
+    },
+    "serie-3": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9098,
+          0.5216,
+          0.098
+        ],
+        "hex": "#e88519"
+      }
+    },
+    "serie-4": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8275,
+          0.698,
+          0.6745
+        ],
+        "hex": "#d3b2ac"
+      }
+    },
+    "serie-5": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.9529,
+          0.6314
+        ],
+        "hex": "#00f3a1"
+      }
+    },
+    "serie-6": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8784,
+          1.0,
+          0.4392
+        ],
+        "hex": "#e0ff70"
+      }
+    }
+  }
+}

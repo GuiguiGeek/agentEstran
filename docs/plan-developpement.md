@@ -75,6 +75,16 @@ Vues graphiques (ECharts accessibles, carte des composants, chronologie), alerte
 Tauri, installateurs natifs signés, assistant de premier lancement, système de thèmes et
 réglages d'adaptation, migration entre machines. Couvre VIS, TDB, ALR, INS, GUI, THM, MIG.
 
+Commencé en avance, car indépendant des lots 2 à 4 :
+
+- [x] 5.0 Moteur de thèmes : jetons DTCG, validateur RGAA avec correction automatique,
+      compilateur CSS, réglages d'adaptation et préférences du système, palettes daltonisme,
+      deux thèmes de base et six thèmes pop culture originaux, galerie d'aperçu
+      (EF-THM-01, 03 à 10, 12 ; ET-THM-01 à 05, 07, 08 ; [ADR 0002](adr/0002-systeme-de-themes.md)).
+- [ ] Polices Luciole et OpenDyslexic embarquées (ET-THM-06), avec l'interface de l'étape 1.8.
+- [ ] Éditeur de thème avec aperçu en direct, import et export (EF-THM-02).
+- [ ] Réglages d'adaptation au premier écran de l'installateur (EF-THM-11).
+
 ## Lot 6 : multi-agents
 
 Profils d'agents, annuaire, broker de messages (forum et canaux directs), kanban partagé,
