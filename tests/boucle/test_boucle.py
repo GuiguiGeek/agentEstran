@@ -637,3 +637,49 @@ def test_cle_idempotence_stable_et_distincte() -> None:
     assert a == cle_idempotence("b", 1, 0, "o", {"y": 2, "x": 1})
     assert a != cle_idempotence("b", 2, 0, "o", {"x": 1, "y": 2})
     assert a != cle_idempotence("b", 1, 1, "o", {"x": 1, "y": 2})
+
+
+# --- Compaction (lot 2, ADR 0017) -----------------------------------------------------------
+
+
+class FausseCompaction:
+    """Remplace tout résultat d'outil par « [compacté] » et note le contexte reçu."""
+
+    def __init__(self) -> None:
+        self.contextes: list[dict[str, Any]] = []
+
+    async def reduire(
+        self, messages: Sequence[MessageModele], contexte: dict[str, Any]
+    ) -> list[MessageModele]:
+        self.contextes.append(contexte)
+        return [
+            m.model_copy(update={"contenu": "[compacté]"}) if m.role == "tool" else m
+            for m in messages
+        ]
+
+
+def test_ef_cmp_compaction_apres_chaque_tour(banc: Banc) -> None:
+    lire = FauxOutil("lire", resultat="contenu volumineux")
+    modele = FauxModele([outils(appel("lire", chemin="a")), finale("Fini.")])
+    compaction = FausseCompaction()
+    id_carte = banc.carte()
+    boucle = banc.boucle(modele, outils=[lire], compaction=compaction)
+
+    resultat = run(boucle.executer_une_carte())
+
+    assert resultat is not None and resultat.statut is StatutBoucle.TERMINEE
+    assert modele.recus[1][-1].contenu == "[compacté]"
+    (ctx,) = compaction.contextes
+    assert (ctx["projet"], ctx["carte"], ctx["niveau"]) == ("Estran", id_carte, "standard")
+
+
+def test_une_compaction_qui_leve_ne_casse_pas_la_boucle(banc: Banc) -> None:
+    class Cassee:
+        async def reduire(self, messages: Any, contexte: Any) -> list[MessageModele]:
+            raise RuntimeError("panne")
+
+    modele = FauxModele([outils(appel("lire", chemin="a")), finale("Fini.")])
+    banc.carte()
+    boucle = banc.boucle(modele, outils=[FauxOutil("lire")], compaction=Cassee())
+    resultat = run(boucle.executer_une_carte())
+    assert resultat is not None and resultat.statut is StatutBoucle.TERMINEE

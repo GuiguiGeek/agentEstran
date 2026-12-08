@@ -18,3 +18,4 @@ celle qui la remplace.
 | [0010](0010-rag-pipeline.md) | RAG : pipeline d'indexation et de recherche | proposée |
 | [0011](0011-superviseur.md) | Superviseur, processus d'agents et liaison par flux standard | proposée |
 | [0016](0016-memoire-bible-et-curateur.md) | Mémoire, bible de projet et curateur de fin de boucle | proposée |
+| [0017](0017-compaction-du-contexte.md) | Compaction du contexte de travail | proposée |

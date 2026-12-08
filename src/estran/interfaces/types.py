@@ -406,3 +406,16 @@ class EcritureCuration(BaseModel):
     operation: str
     annulee: bool = False
     cree_le: datetime | None = None
+
+
+class ResultatCompaction(BaseModel):
+    """Contexte réduit par une compaction (ADR 0017)."""
+
+    messages: list[MessageModele]
+    #: Références d'archive (identifiants de souvenirs de l'étage archive) des éléments retirés
+    #: ou résumés : l'outil ``rappel`` les restitue (EF-CMP-08).
+    archives: list[str] = Field(default_factory=list)
+    #: Nombre d'éléments retirés ou résumés.
+    retires: int = 0
+    #: Modèle utilisé (``None`` pour la micro-compaction et la troncature).
+    modele: str | None = None

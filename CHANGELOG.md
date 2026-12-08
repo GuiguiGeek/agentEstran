@@ -7,6 +7,14 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Compaction du contexte (lot 2, étapes 2.1 et 2.2, ADR 0017) : mesure après chaque tour
+  avec le tokenizer du modèle actif, seuil en tokens ou en pourcentage de la fenêtre (60 %
+  par défaut), micro-compaction des résultats d'outils anciens et volumineux, compaction par
+  le modèle du rôle `compaction` (garder, résumer, retirer), troncature de secours
+  déterministe, préfixe stable jamais modifié, appels et résultats jamais séparés, N derniers
+  raisonnements conservés, tout élément retiré archivé et retrouvable par l'outil `rappel`,
+  événement `compaction.journal`. Contrat `Compacteur` 0.2.0, section `compaction:`
+  d'`estran.yaml` (remplace `boucle.seuil_compaction_tokens`) (EF-CMP-01 à 10).
 - Mémoire, bible et curateur (lot 2, étapes 2.3 à 2.5, ADR 0016) : souvenirs des étages
   projet, transprojet et archive avec confiance, usages, sources et statut ; recherche floue
   et par le sens (embedding local du RAG s'il est présent) ; fusion des doublons qui garde les

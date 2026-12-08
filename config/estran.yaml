@@ -59,7 +59,6 @@ boucle:
   tours_sans_progres_max: 5         # coupe-circuit : tours d'affilée sans élément nouveau
   bail_s: 300                       # verrou d'une carte, renouvelé à chaque tour
   longueur_resultat_max: 20000      # caractères d'un résultat d'outil remis au modèle
-  seuil_compaction_tokens: 100000   # appel du compacteur (lot 2) au-delà
 
 # Mémoire, bible et curateur de fin de boucle (lot 2).
 memoire:
@@ -69,6 +68,17 @@ memoire:
   seuil_confiance: 0.6              # en dessous : file de validation humaine
   voisins_curation: 8               # entrées proches montrées au curateur
   reprises_par_curation: 3          # curations ratées retentées à chaque fin de boucle
+
+# Compaction du contexte de travail : mesurée après chaque tour avec le tokenizer du modèle.
+compaction:
+  seuil_pourcentage: 60             # de la fenêtre du modèle actif…
+  seuil_tokens: null                # … ou un seuil fixe en tokens, prioritaire s'il est donné
+  fenetre_par_defaut: 128000        # fenêtre supposée si le modèle est inconnu
+  age_micro_tours: 3                # micro-compaction : résultats d'outils de plus de 3 tours…
+  taille_micro_tokens: 400          # … et de plus de 400 tokens, archivés et résumés
+  extrait_caracteres: 300           # extrait gardé à la place d'un résultat archivé
+  thinkings_conserves: 10           # derniers raisonnements gardés tels quels
+  tours_recents: 2                  # derniers tours jamais compactés
 
 # Superviseur (« estran superviseur ») : un processus par agent, relancé après un crash.
 # modeles.yaml et roles.yaml sont relus à chaud ; ce fichier-ci demande un redémarrage.

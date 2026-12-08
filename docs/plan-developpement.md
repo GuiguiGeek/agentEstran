@@ -51,8 +51,10 @@ Couvre CMP, CUR, MEM, BIB, CMPT.
 
 Étapes :
 
-- [ ] 2.1 Comptage de tokens et micro-compaction.
-- [ ] 2.2 Compaction par modèle et archive.
+- [x] 2.1 Comptage de tokens (tokenizer du modèle actif) et micro-compaction, seuil en
+      tokens ou en pourcentage de la fenêtre (EF-CMP-01 à 03, 07 ;
+      [ADR 0017](adr/0017-compaction-du-contexte.md)).
+- [x] 2.2 Compaction par modèle, archive et troncature de secours (EF-CMP-04 à 06, 08 à 10).
 - [x] 2.3 Bible : décisions, actions consignées, remplacement sans effacement, notes, export
       Markdown, commande `estran bible` (EF-BIB-01 à 07 sauf indexation RAG ;
       [ADR 0016](adr/0016-memoire-bible-et-curateur.md)).

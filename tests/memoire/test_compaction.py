@@ -1,0 +1,297 @@
+"""Compaction du contexte : micro, par modèle, troncature, archive et journal (ADR 0017)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Coroutine, Iterator, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from estran.core.compaction import (
+    BALISE_COMPACTION,
+    ArchiveMemoire,
+    CompacteurModele,
+    Compaction,
+    debut_variable,
+    estimer_messages,
+    grouper,
+    tronquer,
+)
+from estran.core.config import ConfigCompaction
+from estran.core.evenements import BusEvenements, definir_bus
+from estran.core.memoire import OutilRappel
+from estran.core.registre_modeles import Role
+from estran.interfaces import Compacteur
+from estran.interfaces.types import EtageMemoire, MessageModele, ResultatCompaction
+from estran.modules.memoire import MemoireSQLite
+from estran.modules.telemetrie import PuitsMemoire
+from estran.persistance import DossierDonnees, initialiser
+
+REGLES = {"projet": "Estran", "carte": "C1", "boucle": "B1"}
+
+
+def run[T](coro: Coroutine[Any, Any, T]) -> T:
+    return asyncio.run(coro)
+
+
+@pytest.fixture
+def memoire(tmp_path: Path) -> Iterator[MemoireSQLite]:
+    d = DossierDonnees(tmp_path / "donnees")
+    initialiser(d, ["principal"])
+    m = MemoireSQLite(d.agent_db("principal"))
+    yield m
+    m.fermer()
+
+
+@pytest.fixture
+def puits() -> Iterator[PuitsMemoire]:
+    p = PuitsMemoire()
+    bus = BusEvenements()
+    bus.brancher(p)
+    ancien = definir_bus(bus)
+    yield p
+    definir_bus(ancien)
+
+
+def msg(role: str, contenu: str, **champs: Any) -> MessageModele:
+    return MessageModele(role=role, contenu=contenu, **champs)
+
+
+def contexte(tours: int, taille: int = 3000) -> list[MessageModele]:
+    """Préfixe (consignes, projet, carte) puis ``tours`` tours avec un résultat d'outil."""
+    messages = [
+        msg("system", "Consignes stables."),
+        msg("user", "<projet>\nDécisions.\n</projet>"),
+        msg("user", "<carte>\nTitre : Écrire le rapport\n</carte>"),
+    ]
+    for i in range(tours):
+        messages.append(
+            msg(
+                "assistant",
+                f"Raisonnement {i}",
+                appels_outils=[{"id": f"a{i}", "nom": "lire", "arguments": {"n": i}}],
+            )
+        )
+        messages.append(msg("tool", f"résultat {i} " + "x" * taille, id_appel=f"a{i}"))
+    return messages
+
+
+@dataclass
+class Reponse:
+    contenu: str
+
+
+@dataclass
+class Resultat:
+    reponse: Reponse
+    modele: str = "compacteur-local"
+
+
+@dataclass
+class FauxGenerateur:
+    reponse: str | Exception
+    recus: list[tuple[Role, list[MessageModele]]] = field(default_factory=list)
+
+    async def generer_pour_role(self, role: Role, messages: Any, **_: Any) -> Resultat:
+        self.recus.append((role, list(messages)))
+        if isinstance(self.reponse, Exception):
+            raise self.reponse
+        return Resultat(Reponse(self.reponse))
+
+
+# --- Découpage ------------------------------------------------------------------------------
+
+
+def test_prefixe_et_elements_indivisibles() -> None:
+    messages = contexte(2)
+    assert debut_variable(messages) == 3
+    groupes = grouper(messages[3:])
+    assert [[m.role for m in g] for g in groupes] == [["assistant", "tool"]] * 2
+    assert debut_variable([msg("system", "s"), msg("user", "<projet>p</projet>")]) == 2
+    assert estimer_messages(messages) > 2000
+
+
+# --- Micro-compaction -----------------------------------------------------------------------
+
+
+def test_ef_cmp_03_micro_compaction(memoire: MemoireSQLite) -> None:
+    compacteur = CompacteurModele(FauxGenerateur("{}"), ArchiveMemoire(memoire))
+    assert isinstance(compacteur, Compacteur)
+    messages = contexte(5)
+    r = run(
+        compacteur.micro_compacter(
+            messages, {**REGLES, "age_micro_tours": 3, "taille_micro_tokens": 400}
+        )
+    )
+    assert r.messages[:3] == messages[:3]  # EF-CMP-07 : préfixe intact
+    outils = [m for m in r.messages if m.role == "tool"]
+    assert [str(m.contenu).startswith("[résultat archivé") for m in outils] == [
+        True,
+        True,
+        False,
+        False,
+        False,
+    ]
+    assert len(r.archives) == 2 and r.retires == 2
+    # EF-CMP-08 : l'original est à l'étage archive, et le rappel le retrouve.
+    s = run(memoire.lire(r.archives[0]))
+    assert s is not None and s.etage is EtageMemoire.ARCHIVE and "x" * 3000 in s.contenu
+    assert f"archive:{s.id}" in str(outils[0].contenu)
+    texte = run(
+        OutilRappel(memoire).executer({"identifiant": f"archive:{s.id}"}, {"projet": "Estran"})
+    )
+    assert "résultat 0" in texte
+    # Rejouer ne réarchive rien.
+    assert (
+        run(compacteur.micro_compacter(r.messages, {**REGLES, "age_micro_tours": 3})).retires == 0
+    )
+
+
+# --- Compaction par modèle ------------------------------------------------------------------
+
+
+def test_ef_cmp_04_a_06_compaction_par_modele(memoire: MemoireSQLite) -> None:
+    reponse = json.dumps(
+        {
+            "resume": "Fichiers 0 et 1 lus ; il reste la conclusion.",
+            "elements": [
+                {"numero": 1, "decision": "retirer"},
+                {"numero": 2, "decision": "resumer", "resume": "Le fichier 1 compte 42 lignes."},
+                {"numero": 3, "decision": "retirer"},
+            ],
+        }
+    )
+    generateur = FauxGenerateur(reponse)
+    compacteur = CompacteurModele(generateur, ArchiveMemoire(memoire))
+    messages = contexte(5, taille=100)
+    regles = {**REGLES, "tours_recents": 2, "thinkings_conserves": 3}
+    r = run(compacteur.compacter(messages, regles))
+
+    role, envoyes = generateur.recus[0]
+    assert role is Role.COMPACTION
+    assert "Écrire le rapport" in str(envoyes[1].contenu)  # la consigne de la carte
+    assert "Consignes stables." not in str(envoyes[1].contenu)  # jamais le préfixe
+    assert 'numero="4"' not in str(envoyes[1].contenu)  # 2 derniers tours protégés
+    assert r.messages[:3] == messages[:3]
+    resume = r.messages[3]
+    assert str(resume.contenu).startswith(BALISE_COMPACTION)
+    assert "42 lignes" in str(resume.contenu) and "il reste la conclusion" in str(resume.contenu)
+    # Élément 3 = 3e raisonnement en partant de la fin : gardé (N = 3 derniers thinkings).
+    restants = [m.contenu for m in r.messages if m.role == "assistant"]
+    assert restants == ["Raisonnement 2", "Raisonnement 3", "Raisonnement 4"]
+    assert r.retires == 2 and len(r.archives) == 2 and r.modele == "compacteur-local"
+    # Un appel n'est jamais séparé de son résultat.
+    ids = {m.id_appel for m in r.messages if m.role == "tool"}
+    assert ids == {a["id"] for m in r.messages for a in m.appels_outils}
+
+    # Une deuxième compaction fusionne les résumés en un seul message.
+    generateur.reponse = json.dumps(
+        {"resume": "Conclusion entamée.", "elements": [{"numero": 1, "decision": "retirer"}]}
+    )
+    r2 = run(compacteur.compacter([*r.messages, *contexte(3, 10)[3:]], regles))
+    resumes = [m for m in r2.messages if str(m.contenu).startswith(BALISE_COMPACTION)]
+    assert len(resumes) == 1 and "42 lignes" in str(resumes[0].contenu)
+
+
+def test_reponse_illisible_du_compacteur(memoire: MemoireSQLite) -> None:
+    compacteur = CompacteurModele(FauxGenerateur("pas de JSON"), ArchiveMemoire(memoire))
+    with pytest.raises(Exception, match="illisible"):
+        run(compacteur.compacter(contexte(5), REGLES))
+
+
+# --- Troncature et orchestration ------------------------------------------------------------
+
+
+def test_ef_cmp_10_troncature_deterministe(memoire: MemoireSQLite) -> None:
+    async def compter(ms: Sequence[MessageModele]) -> int:
+        return estimer_messages(ms)
+
+    messages = contexte(6, taille=600)
+    r = run(tronquer(messages, 800, compter, ArchiveMemoire(memoire), REGLES))
+    assert r.messages[:3] == messages[:3]
+    assert str(r.messages[3].contenu).startswith(BALISE_COMPACTION)
+    assert r.messages[-1] == messages[-1]  # le dernier tour reste toujours
+    assert r.retires >= 3 and len(r.archives) == 1
+    assert estimer_messages(r.messages) <= 800
+    assert run(tronquer(r.messages, 10_000, compter, ArchiveMemoire(memoire), REGLES)).retires == 0
+
+
+class CompacteurScripte:
+    def __init__(self, micro: ResultatCompaction | Exception, modele: Any) -> None:
+        self.micro, self.modele = micro, modele
+        self.appels: list[str] = []
+
+    async def micro_compacter(self, contexte: Any, regles: Any) -> ResultatCompaction:
+        self.appels.append("micro")
+        if isinstance(self.micro, Exception):
+            raise self.micro
+        return self.micro
+
+    async def compacter(self, contexte: Any, regles: Any) -> ResultatCompaction:
+        self.appels.append("modele")
+        if isinstance(self.modele, Exception):
+            raise self.modele
+        return self.modele
+
+
+def test_ef_cmp_02_seuil_en_pourcentage_de_la_fenetre(memoire: MemoireSQLite) -> None:
+    async def compteur(ms: Sequence[MessageModele], ctx: dict[str, Any]) -> tuple[int, int]:
+        assert ctx["niveau"] == "standard"
+        return 6_100, 10_000
+
+    scripte = CompacteurScripte(ResultatCompaction(messages=contexte(1, 10)), None)
+    c = Compaction(
+        scripte, ArchiveMemoire(memoire), ConfigCompaction(seuil_pourcentage=60), compteur=compteur
+    )
+    # 6 100 > 60 % de 10 000 : compaction, mais le compteur mesure toujours 6 100…
+    resultat = run(c.reduire(contexte(4), {**REGLES, "niveau": "standard"}))
+    # … donc micro, puis modèle (qui renvoie None : échec), puis troncature.
+    assert scripte.appels == ["micro", "modele"]
+    assert resultat[:3] == contexte(1)[:3]
+
+    seuil_fixe = Compaction(
+        scripte, ArchiveMemoire(memoire), ConfigCompaction(seuil_tokens=7_000), compteur=compteur
+    )
+    messages = contexte(4)
+    assert run(seuil_fixe.reduire(messages, {**REGLES, "niveau": "standard"})) == messages
+
+
+def test_ef_cmp_09_journal_et_arret_des_que_sous_le_seuil(
+    memoire: MemoireSQLite, puits: PuitsMemoire
+) -> None:
+    petit = contexte(1, 10)
+    scripte = CompacteurScripte(
+        ResultatCompaction(messages=petit, retires=3, archives=["A"]),
+        AssertionError("le modèle ne doit pas être appelé"),
+    )
+    c = Compaction(scripte, ArchiveMemoire(memoire), ConfigCompaction(seuil_tokens=1_000))
+    assert run(c.reduire(contexte(5), REGLES)) == petit
+    assert scripte.appels == ["micro"]
+    (journal,) = [e for e in puits.evenements if e.nom == "compaction.journal"]
+    a = journal.attributs
+    assert a["tokens_avant"] > 1_000 >= a["tokens_apres"]
+    assert (a["etapes"], a["retires"], a["archives"]) == (["micro"], 3, ["A"])
+
+
+def test_echecs_en_cascade_puis_troncature(memoire: MemoireSQLite, puits: PuitsMemoire) -> None:
+    scripte = CompacteurScripte(RuntimeError("micro"), RuntimeError("modèle"))
+    c = Compaction(scripte, ArchiveMemoire(memoire), ConfigCompaction(seuil_tokens=1_000))
+    resultat = run(c.reduire(contexte(6, taille=600), REGLES))
+    assert estimer_messages(resultat) <= 1_000 or len(grouper(resultat[3:])) <= 2
+    assert sum(e.nom == "compaction.echec" for e in puits.evenements) == 2
+    (journal,) = [e for e in puits.evenements if e.nom == "compaction.journal"]
+    assert journal.attributs["etapes"] == ["troncature"]
+
+
+def test_sans_compacteur_ni_archive(puits: PuitsMemoire) -> None:
+    async def archive_cassee(texte: str, regles: dict[str, Any]) -> str | None:
+        raise RuntimeError("disque plein")
+
+    c = Compaction(None, archive_cassee, ConfigCompaction(seuil_tokens=1_000))
+    resultat = run(c.reduire(contexte(6, taille=600), REGLES))
+    assert len(resultat) < len(contexte(6))
+    assert any(e.nom == "compaction.archive" for e in puits.evenements)

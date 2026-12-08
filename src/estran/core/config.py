@@ -102,8 +102,27 @@ class ConfigBoucle(Strict):
     bail_s: int = Field(default=300, ge=10)
     #: Longueur maximale (caractères) d'un résultat d'outil remis au modèle.
     longueur_resultat_max: int = Field(default=20_000, ge=100)
-    #: Estimation de tokens à partir de laquelle le compacteur (lot 2) est appelé.
-    seuil_compaction_tokens: int = Field(default=100_000, ge=1000)
+
+
+class ConfigCompaction(Strict):
+    """Compaction du contexte de travail (EF-CMP, spécifications techniques 6.3, ADR 0017)."""
+
+    #: Seuil en pourcentage de la fenêtre du modèle actif (EF-CMP-02).
+    seuil_pourcentage: float = Field(default=60.0, gt=0, le=95)
+    #: Seuil absolu en tokens ; prioritaire sur le pourcentage s'il est donné.
+    seuil_tokens: int | None = Field(default=None, ge=1000)
+    #: Fenêtre supposée quand le modèle actif est inconnu.
+    fenetre_par_defaut: int = Field(default=128_000, ge=4000)
+    #: Micro-compaction : résultats d'outils plus anciens que K tours… (EF-CMP-03)
+    age_micro_tours: int = Field(default=3, ge=1)
+    #: … et plus longs que L tokens.
+    taille_micro_tokens: int = Field(default=400, ge=50)
+    #: Longueur de l'extrait gardé à la place d'un résultat archivé.
+    extrait_caracteres: int = Field(default=300, ge=0)
+    #: Raisonnements (messages de l'assistant) récents gardés tels quels (EF-CMP-05).
+    thinkings_conserves: int = Field(default=10, ge=0)
+    #: Derniers tours jamais touchés par la compaction par modèle ni la troncature.
+    tours_recents: int = Field(default=2, ge=1)
 
 
 class ConfigMemoire(Strict):
@@ -174,6 +193,7 @@ class ConfigEstran(Strict):
     telemetrie: ConfigTelemetrie = Field(default_factory=ConfigTelemetrie)
     boucle: ConfigBoucle = Field(default_factory=ConfigBoucle)
     memoire: ConfigMemoire = Field(default_factory=ConfigMemoire)
+    compaction: ConfigCompaction = Field(default_factory=ConfigCompaction)
     superviseur: ConfigSuperviseur = Field(default_factory=ConfigSuperviseur)
 
 

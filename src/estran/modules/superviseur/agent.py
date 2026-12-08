@@ -18,13 +18,14 @@ import queue
 import signal
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, ClassVar
 
 from estran.core.appel_modeles import AppelModeles
 from estran.core.boucle import BoucleAgentique, ValidateurModele
+from estran.core.compaction import ArchiveMemoire, CompacteurModele, Compaction
 from estran.core.config import ConfigEstran
 from estran.core.curation import CurateurModele, Curation
 from estran.core.evenements import BusEvenements, bus, definir_bus, instrumenter
@@ -32,10 +33,10 @@ from estran.core.liaison import TypeMessage, decoder, encoder
 from estran.core.memoire import InjecteurContexte, OutilRappel
 from estran.core.registre_modeles import ConfigModeles, charger_config_modeles
 from estran.core.travailleur import TravailleurAgent
-from estran.interfaces.modeles import Curateur
+from estran.interfaces.modeles import Compacteur, Curateur
 from estran.interfaces.rag import Embedder
 from estran.interfaces.stockage import Bible, JournalBoucle, JournalCuration, Kanban, Memoire
-from estran.interfaces.types import Evenement
+from estran.interfaces.types import Evenement, MessageModele, Niveau
 from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.memoire import BibleSQLite, JournalCurationSQLite, MemoireSQLite
@@ -187,6 +188,18 @@ def assembler(
         config.memoire,
         agent=agent,
     )
+    archive = ArchiveMemoire(memoire)
+
+    async def compter(messages: Sequence[MessageModele], ctx: dict[str, Any]) -> tuple[int, int]:
+        niveau = Niveau(ctx.get("niveau") or Niveau.STANDARD.value)
+        return await appel.compter_pour_niveau(niveau, messages, agent)
+
+    compaction = Compaction(
+        instrumenter(CompacteurModele(appel, archive, agent=agent), Compacteur),
+        archive,
+        config.compaction,
+        compteur=compter,
+    )
     boucle = BoucleAgentique(
         agent=agent,
         kanban=instrumenter(kanban_reel, Kanban),
@@ -196,6 +209,7 @@ def assembler(
         outils=[OutilRappel(memoire, bible)],
         config=config.boucle,
         curation=curation,
+        compaction=compaction,
         contexte_projet=InjecteurContexte(memoire, bible, config.memoire),
     )
     a_fermer = [kanban_reel.fermer, journal_reel.fermer, memoire_reelle.fermer,
