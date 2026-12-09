@@ -21,6 +21,10 @@ travail. Il fonctionne sous Windows, Linux, macOS et Raspberry Pi.
 
 Prérequis : [uv](https://docs.astral.sh/uv/) (il installe Python 3.12 si besoin).
 
+Sur macOS, le Python du système ou de Homebrew ne charge pas les extensions SQLite dont le
+RAG a besoin (sqlite-vec) : faites `export UV_PYTHON_PREFERENCE=only-managed` avant
+`uv sync` pour utiliser un Python géré par uv.
+
 ```sh
 uv sync                                   # environnement et dépendances verrouillées
 uv run estran --version

@@ -135,7 +135,7 @@ def _git(*arguments: str, dossier: Path | None = None) -> str:
     environnement = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
     try:
         resultat = subprocess.run(
-            ["git", *arguments],
+            ["git", "-c", "core.autocrlf=false", *arguments],
             cwd=dossier,
             capture_output=True,
             text=True,

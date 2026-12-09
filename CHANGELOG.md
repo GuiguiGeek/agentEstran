@@ -7,6 +7,19 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Recette du lot 1 (étape 1.10, ADR 0032, [rapport](docs/recette/lot-1.md)) : reprise par
+  injection de pannes avant et après chacun des 36 appels d'une boucle (EF-QUA-01) ; matrice
+  de traçabilité EF → ET → tests générée depuis `docs/exigences/exigences.yaml`, publiée par
+  la CI, avec un test qui refuse tout nouvel écart au lot 1 (ET-QUA-06) ; prototype de
+  mesures de performance `evals/performance/mesurer.py` (spécifications techniques 13.3).
+- Points de sauvegarde automatiques créés par le superviseur : fin de chaque carte,
+  configuration rechargée, et périodiques selon `sauvegardes.intervalle_minutes`
+  (EF-SAV-02, EF-MOD-08, ET-CFG-03).
+- Page « Sauvegardes » de l'interface et API `GET|POST /api/sauvegardes`,
+  `GET /api/sauvegardes/comparer` : lister, créer un point nommé, comparer deux points
+  (EF-SAV-03, EF-SAV-04). Tests de l'interface à 320 px, avec animations réduites et sur les
+  erreurs de formulaire (EF-ACC-07, 08, 09).
+
 - Interface minimale (étape 1.8, ADR 0015) : API locale FastAPI servie par le superviseur
   (`api.actif`) ou seule par `estran interface` (état, kanban, journal, commandes suspendre,
   reprendre et message, apparence, flux SSE), limitée à l'interface de bouclage avec
@@ -69,6 +82,20 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `modeles.appel` et `modeles.generer` (ET-CTR-04, ET-OBS-01 à 03, EF-MON-01 à 04).
 
 ### Modifié
+
+- Contrat `JournalBoucle` 0.2.0 : `boucles_ouvertes()`. Au démarrage, la boucle clôt avec
+  leur reçu les boucles restées ouvertes alors que leur carte est terminée ou annulée.
+- Le connecteur de dépôts Git du RAG lit les fichiers tels qu'ils sont dans Git
+  (`core.autocrlf=false`) : même contenu indexé sur Windows que sur Linux et macOS.
+- Workflow Multiplateforme : Python géré par uv imposé (`UV_PYTHON_PREFERENCE`), le Python
+  préinstallé sur macOS ne chargeant pas les extensions SQLite.
+
+### Corrigé
+
+- Une panne entre la conclusion de la validation et la clôture d'une boucle laissait la
+  carte « Terminé » sans reçu et sa boucle ouverte pour toujours (trouvé par la recette 1.10).
+- Aucun point de sauvegarde automatique n'était créé pendant le fonctionnement : la section
+  `sauvegardes:` d'`estran.yaml` n'était lue par personne.
 
 - `MessageModele` gagne `appels_outils` et `id_appel` ; l'adaptateur LiteLLM renvoie les
   appels d'outils et leurs résultats au format OpenAI.

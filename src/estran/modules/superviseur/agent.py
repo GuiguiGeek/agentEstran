@@ -65,6 +65,9 @@ from estran.persistance import DossierDonnees
 #: battements : ils passent par un emplacement réservé).
 TAILLE_FILE_SORTIE = 10_000
 
+#: Événements transmis au superviseur même quand la télémétrie est coupée.
+EVENEMENTS_ESSENTIELS = frozenset({"boucle.recu"})
+
 
 class SortieLiaison:
     """Écrit les messages pour le superviseur depuis un fil dédié : jamais bloquant."""
@@ -114,10 +117,13 @@ class PuitsLiaison:
 
     __contrats_implementes__: ClassVar[dict[str, str]] = {"PuitsEvenements": "0.2.0"}
 
-    def __init__(self, sortie: SortieLiaison) -> None:
+    def __init__(self, sortie: SortieLiaison, seulement: frozenset[str] | None = None) -> None:
         self._sortie = sortie
+        self._seulement = seulement
 
     def recevoir(self, evenement: Evenement) -> None:
+        if self._seulement is not None and evenement.nom not in self._seulement:
+            return
         self._sortie.envoyer(TypeMessage.EVENEMENT, evenement=evenement.model_dump(mode="json"))
 
     async def vider(self) -> None:
@@ -325,8 +331,9 @@ def executer_agent(
     sys.stdout = sys.stderr  # la sortie standard n'appartient qu'au protocole
     sortie = SortieLiaison(flux_sortie)
     ancien_bus = definir_bus(BusEvenements())
-    if config.telemetrie.actif:
-        bus().brancher(PuitsLiaison(sortie))
+    # Sans télémétrie, la fin de carte est quand même transmise : le superviseur en fait un
+    # point de sauvegarde automatique (EF-SAV-02).
+    bus().brancher(PuitsLiaison(sortie, None if config.telemetrie.actif else EVENEMENTS_ESSENTIELS))
     try:
         assemble = assembler(
             agent, dossier, config, fichiers.charger_modeles(), fichiers.charger_politique(),

@@ -33,6 +33,7 @@ from estran.interfaces.types import (
     Acteur,
     Carte,
     DecisionApprobation,
+    DecisionRoutage,
     EtatCarte,
     Evaluation,
     MessageModele,
@@ -274,6 +275,7 @@ def test_boucle_complete_jusqu_au_recu(banc: Banc) -> None:
     assert delta["actions"][0]["outil"] == "lire"
 
 
+# EF-KAN-01 : le kanban de l'agent est la seule source de son travail : sans carte, rien.
 def test_rien_a_faire(banc: Banc) -> None:
     assert run(banc.boucle(FauxModele([])).executer_une_carte()) is None
 
@@ -284,6 +286,27 @@ def test_routage_sans_niveau_prend_le_niveau_standard_et_le_note(banc: Banc) -> 
     run(banc.boucle(modele).executer_une_carte())
     assert modele.niveaux == [Niveau.STANDARD]
     assert banc.lire(id_carte).niveau == "standard"
+
+
+def test_ef_rout_08_niveau_force_sur_la_carte_l_emporte_sur_le_routeur(banc: Banc) -> None:
+    """Part du lot 1 d'EF-ROUT-08 : le niveau posé sur la carte par le propriétaire est suivi.
+    Forcer un modèle, ou un niveau par projet ou par agent, relève du routeur (étape 4.4)."""
+
+    class RouteurLeger:
+        appels = 0
+
+        async def classer(self, carte: Carte) -> DecisionRoutage:
+            RouteurLeger.appels += 1
+            return DecisionRoutage(niveau=Niveau.LEGER, modele="", confiance=1.0, motif="test")
+
+        async def escalader(self, carte: Carte, resume_echec: str) -> DecisionRoutage | None:
+            return None
+
+    banc.carte(niveau="expert")
+    modele = FauxModele([finale()])
+    run(banc.boucle(modele, routeur=RouteurLeger()).executer_une_carte())
+    assert modele.niveaux == [Niveau.EXPERT]
+    assert RouteurLeger.appels == 0
 
 
 # --- Reprise sans action en double (EF-QUA-01, ET-BCL-01) -----------------------------------
