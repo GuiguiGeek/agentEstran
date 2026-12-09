@@ -316,10 +316,12 @@ def _texte(valeur: Any) -> str:
         return str(valeur)
 
 
-def _tronquer(texte: str, maximum: int) -> str:
+def _tronquer(texte: str, maximum: int, action: str | None = None) -> str:
+    """Coupe un résultat pour le contexte ; le journal garde le texte entier (EF-OUT-06)."""
     if len(texte) <= maximum:
         return texte
-    return texte[:maximum] + f"\n[… {len(texte) - maximum} caractères tronqués]"
+    archive = f" ; résultat complet archivé (action {action})" if action else ""
+    return texte[:maximum] + f"\n[… {len(texte) - maximum} caractères tronqués{archive}]"
 
 
 # --- Résultat et état ------------------------------------------------------------------------
@@ -517,6 +519,13 @@ class BoucleAgentique:
         self._horloge = horloge
         self._outils: dict[str, Outil] = {}
         self._descriptions: dict[str, dict[str, Any]] = {}
+        self._definitions: dict[str, dict[str, Any]] = {}
+        self.inscrire_outils(outils)
+        self._curations: set[asyncio.Task[None]] = set()
+        self._orphelines_achevees = False
+
+    def inscrire_outils(self, outils: Sequence[Outil]) -> None:
+        """Ajoute des outils (serveurs MCP démarrés après l'assemblage, EF-OUT-04)."""
         for outil in outils:
             description = outil.decrire()
             self._outils[description["nom"]] = outil
@@ -525,8 +534,6 @@ class BoucleAgentique:
         self._definitions = {
             n: definition_outil(self._descriptions[n]) for n in sorted(self._outils)
         }
-        self._curations: set[asyncio.Task[None]] = set()
-        self._orphelines_achevees = False
 
     async def attendre_curations(self) -> None:
         """Attend les curations en cours (arrêt propre, tests)."""
@@ -1014,7 +1021,7 @@ class BoucleAgentique:
             await self._journal.marquer_action(action.id, StatutAction.ECHOUEE, texte)
             return "Erreur : " + texte
         if action.statut is StatutAction.FAITE:
-            return _tronquer(await self._journal.lire_resultat(action.id) or "", maximum)
+            return _tronquer(await self._journal.lire_resultat(action.id) or "", maximum, action.id)
         if action.statut is StatutAction.ECHOUEE:
             return "Erreur : " + (await self._journal.lire_resultat(action.id) or "échec")
         if action.statut is StatutAction.INCONNUE:
@@ -1050,6 +1057,7 @@ class BoucleAgentique:
                     "parametres": arguments,
                     "categories": description.get("categories"),
                     "risque": description.get("risque"),
+                    "approbation_requise": bool(description.get("approbation_requise")),
                     "cle": cle,
                 },
                 ctx,
@@ -1086,7 +1094,7 @@ class BoucleAgentique:
             texte = _texte(brut)
             await self._journal.marquer_action(action.id, StatutAction.FAITE, texte)
             s.definir(statut_action=StatutAction.FAITE.value)
-        return _tronquer(texte, maximum)
+        return _tronquer(texte, maximum, action.id)
 
     async def _compacter(self, carte: Carte, id_boucle: str, etat: _Etat) -> None:
         """Après chaque tour : mesure et, au-delà du seuil, compaction (EF-CMP)."""

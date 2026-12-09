@@ -409,7 +409,7 @@ def test_ef_mem_03_outil_rappel(m: Magasins) -> None:
     run(m.bible.ajouter(EntreeBible(projet="Estran", enonce="Indexer chaque nuit.")))
     outil = OutilRappel(m.memoire, m.bible)
     assert isinstance(outil, Outil)
-    assert outil.decrire()["risque"] == "lecture"
+    assert outil.decrire()["categories"] == ["lecture"]
     ctx = {"projet": "Estran"}
     texte = run(outil.executer({"requete": "fichiers indexés"}, ctx))
     assert archive.id in texte and "archive" in texte

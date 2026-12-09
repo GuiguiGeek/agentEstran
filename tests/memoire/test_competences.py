@@ -200,7 +200,7 @@ def test_ef_cmpt_02_outil_charge_le_contenu(magasin: CompetencesSQLite) -> None:
     run(magasin.enregistrer(comp()))
     run(magasin.enregistrer(comp("secrete", agent="veilleur")))
     outil = OutilCompetence(magasin, "principal")
-    assert outil.decrire()["risque"] == "lecture"
+    assert outil.decrire()["categories"] == ["lecture"]
     texte = run(outil.executer({"nom": "Publier une version"}, {"agent": "principal"}))
     assert texte.startswith(BALISE_COMPETENCE + 'nom="publier-une-version" version="1">')
     assert "## Règles" in texte

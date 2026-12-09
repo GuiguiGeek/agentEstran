@@ -54,6 +54,9 @@ jobs:
           uv run estran donnees initialiser --racine "${{ runner.temp }}/estran" --agent principal
           uv run estran donnees etat --racine "${{ runner.temp }}/estran"
           uv run estran modeles verifier
+          uv run estran outils verifier
+          uv run estran outils lister
+          uv run estran outils bac
       # Matrice de traçabilité EF → ET → tests, régénérée à chaque modification (ET-QUA-06).
       - run: uv run python evals/tracabilite.py --sortie matrice-tracabilite.md
       - uses: actions/upload-artifact@v7

@@ -1,0 +1,111 @@
+"""Socle des outils intégrés : fiche déclarative et ressources partagées (ADR 0023)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, ClassVar, Protocol
+
+from estran.core.outils import ConfigOutils, EspaceFichiers, nom_sur
+from estran.interfaces.communication import Canal
+from estran.interfaces.erreurs import ErreurPermanente
+from estran.interfaces.outils import BacASable
+from estran.interfaces.stockage import Kanban
+from estran.interfaces.types import CategorieAction
+
+__all__ = ["EnvoiDirect", "OutilBase", "RessourcesOutils", "SourceRag"]
+
+
+class EnvoiDirect(Protocol):
+    """Ce que l'outil de messagerie attend du bus : ``BusSQLite`` le fournit (lot 6)."""
+
+    async def envoyer_direct(
+        self, destinataires: Sequence[str], contenu: str, **champs: Any
+    ) -> Any: ...
+
+
+class SourceRag(Protocol):
+    """Ce que l'outil RAG attend du moteur : ``MoteurRag`` le fournit."""
+
+    async def contexte(self, requete: str, budget_tokens: int = 2000, k: int = 10) -> str: ...
+
+
+@dataclass
+class RessourcesOutils:
+    """Ce dont les outils ont besoin ; une ressource absente retire les outils qui en
+    dépendent du catalogue (la messagerie arrive avec le lot 6)."""
+
+    agent: str
+    dossier_agent: Path
+    config: Callable[[], ConfigOutils]
+    systeme: str
+    bac: BacASable | None = None
+    kanban: Kanban | None = None
+    canal: Canal | None = None
+    rag: Callable[[], SourceRag] | None = None
+    bus: EnvoiDirect | None = None
+
+    def dossier_travail(self, projet: str | None) -> Path:
+        return self.dossier_agent / "travail" / nom_sur(projet or "general")
+
+    def espace(self, projet: str | None) -> EspaceFichiers:
+        espace = EspaceFichiers(self.dossier_travail(projet), self.config().dossiers_projet(projet))
+        espace.preparer()
+        return espace
+
+
+class OutilBase:
+    """Outil décrit par des attributs de classe ; ``decrire`` les assemble (EF-OUT-01)."""
+
+    __contrats_implementes__: ClassVar[dict[str, str]] = {"Outil": "0.1.0"}
+    NOM: ClassVar[str]
+    DESCRIPTION: ClassVar[str]
+    PARAMETRES: ClassVar[dict[str, Any]] = {"type": "object", "properties": {}}
+    CATEGORIES: ClassVar[tuple[CategorieAction, ...]]
+    PLATEFORMES: ClassVar[tuple[str, ...]] = ("*",)
+    CONSEQUENCES: ClassVar[str] = ""
+
+    def __init__(self, ressources: RessourcesOutils) -> None:
+        self.r = ressources
+
+    def decrire(self) -> dict[str, Any]:
+        fiche: dict[str, Any] = {
+            "nom": self.NOM,
+            "description": self.DESCRIPTION,
+            "parametres": self.PARAMETRES,
+            "categories": [c.value for c in self.CATEGORIES],
+            "plateformes": list(self.PLATEFORMES),
+        }
+        if self.CONSEQUENCES:
+            fiche["consequences"] = self.CONSEQUENCES
+        return fiche
+
+    async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> Any:
+        raise NotImplementedError
+
+    @staticmethod
+    def texte(parametres: dict[str, Any], nom: str, *, requis: bool = True) -> str:
+        valeur = parametres.get(nom)
+        if valeur is None or valeur == "":
+            if requis:
+                raise ErreurPermanente(f"Paramètre « {nom} » manquant.")
+            return ""
+        if not isinstance(valeur, str):
+            raise ErreurPermanente(f"Paramètre « {nom} » : texte attendu.")
+        return valeur
+
+    @staticmethod
+    def entier(parametres: dict[str, Any], nom: str, defaut: int, mini: int, maxi: int) -> int:
+        valeur = parametres.get(nom, defaut)
+        if valeur is None:
+            return defaut
+        try:
+            return max(mini, min(maxi, int(valeur)))
+        except (TypeError, ValueError):
+            raise ErreurPermanente(f"Paramètre « {nom} » : nombre entier attendu.") from None
+
+    @classmethod
+    def disponible(cls, ressources: RessourcesOutils) -> bool:
+        """L'outil a ce qu'il lui faut (sinon il n'est pas inscrit au catalogue)."""
+        return True
