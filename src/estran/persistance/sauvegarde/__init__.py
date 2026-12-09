@@ -5,6 +5,10 @@
 - ``verrou`` : verrou d'instance d'un agent, voyage avec l'état (ET-SAV-05) ;
 - ``secrets`` : scanner lancé avant chaque commit (ET-VER-04) ;
 - ``depot_git`` : opérations Git par dulwich, objets LFS (ET-VER-02, 03) ;
+- ``distant``, ``chiffrement``, ``reglages_distant`` : envoi vers GitHub ou un dossier,
+  miroir chiffré, clonage (EF-VER-06, 07, ADR 0041) ;
+- ``migration_machine`` : analyse et import d'un état venu d'une autre machine, export en
+  archive (EF-MIG-01 à 05, ADR 0042) ;
 - ``export_depot``, ``arborescence``, ``manifeste``, ``brut`` : export déterministe et
   incrémental des bases vers l'arborescence de la section 5.4 (ET-VER-01, ET-SAV-02).
 """

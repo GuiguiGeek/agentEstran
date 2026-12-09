@@ -21,6 +21,7 @@ import yaml
 
 from estran import __version__
 from estran.api.authentification import GardienAcces
+from estran.core.config import ConfigDepotEtat
 from estran.core.kanban import ETATS_FINAUX, TRANSITIONS, TRANSITIONS_DEDIEES
 from estran.core.liaison import TypeMessage
 from estran.interfaces.types import Acteur, Carte, EtatCarte
@@ -95,6 +96,8 @@ class ContexteApi:
     acces: GardienAcces | None = None
     #: Création, clonage, suspension et suppression d'agents (EF-AGT-05, ADR 0036).
     gestion: Any | None = None
+    #: Section ``depot_etat`` de ``estran.yaml`` : dépôt distant (EF-VER-07, ADR 0041).
+    depot_etat: ConfigDepotEtat | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
     _registre_alertes: Any | None = field(default=None, repr=False)

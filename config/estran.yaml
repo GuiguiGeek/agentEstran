@@ -55,9 +55,14 @@ sauvegardes:
 
 depot_etat:
   chemin: etat-estran
+  # Dépôt distant (EF-VER-07, ADR 0041) : GitHub privé ou dossier (disque externe, NAS).
+  # Se relie plutôt depuis la page « Sauvegardes » ou « estran depot relier » : le choix est
+  # alors gardé dans <données>/distant.json et l'emporte sur ces valeurs initiales.
   distant: null              # ex. https://github.com/<compte>/etat-estran (dépôt privé exigé)
   secret_jeton: github_jeton_etat
-  chiffrement: true
+  chiffrement: true          # mémoire, bible et archives chiffrées avant l'envoi (AES-SIV)
+  secret_cle_chiffrement: cle_chiffrement_etat
+  frequence: quotidienne     # apres_point, horaire, quotidienne ou manuelle
 
 # Télémétrie locale (telemetrie.db) : file mémoire bornée vidée par lots, jamais bloquante.
 telemetrie:

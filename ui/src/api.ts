@@ -79,6 +79,21 @@ export type ConfigInterface = {
   reglages: Reglages;
 };
 
+export type EtatDepot = {
+  disponible: boolean;
+  coffre?: string;
+  relie?: boolean;
+  url?: string | null;
+  github?: boolean;
+  frequence?: string;
+  frequence_libelle?: string;
+  chiffrement?: boolean;
+  cle?: string | null;
+  jeton_present?: boolean;
+  derniere?: string | null;
+  derniere_erreur?: string | null;
+};
+
 export type PointSauvegarde = {
   id: string;
   nom: string;
@@ -396,6 +411,20 @@ export const api = {
     requete<{ changements: { type: string; chemin: string }[] }>(
       `/api/sauvegardes/comparer?${new URLSearchParams({ avant, apres })}`,
     ),
+  depot: () => requete<EtatDepot>("/api/depot"),
+  relierDepot: (liaison: { url: string; jeton?: string; frequence: string; chiffrement: boolean }) =>
+    requete<{ phrase: string | null; depot_github: string | null }>("/api/depot", {
+      method: "PUT",
+      body: JSON.stringify(liaison),
+    }),
+  delierDepot: () => requete<{ relie: boolean }>("/api/depot", { method: "DELETE" }),
+  synchroniserDepot: () =>
+    requete<{ references: number; objets_lfs: number; chiffre: boolean; deja_a_jour: boolean }>(
+      "/api/depot/synchroniser",
+      { method: "POST" },
+    ),
+  phraseRecuperation: () =>
+    requete<{ phrase: string; empreinte: string }>("/api/depot/cle", { method: "POST" }),
   alertes: () => requete<Alertes>("/api/alertes"),
   acquitter: (id: string) =>
     requete<Alerte>(`/api/alertes/${encodeURIComponent(id)}/acquitter`, { method: "POST" }),

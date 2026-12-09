@@ -22,6 +22,7 @@ from estran.api import ContexteApi, ServeurApi, creer_application, ouvrir_socket
 from estran.api.authentification import GardienAcces
 from estran.core.alertes import ConfigAlertes, MoteurAlertes
 from estran.core.budgets import ConfigBudgets, GardienBudgets
+from estran.core.config import ConfigDepotEtat
 from estran.core.liaison import TypeMessage
 from estran.core.proactif import PREFIXE_MOTIF_PROPOSITION
 from estran.interfaces.systeme import MesureMachine
@@ -36,6 +37,7 @@ from estran.interfaces.types import (
     StatutBoucle,
     StatutEvenement,
 )
+from estran.modules.coffre import CoffreCompose, CoffreFichier, definir_coffre
 from estran.modules.controle import RegistreAlertesSQLite, RegistreConsommationSQLite
 from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
@@ -346,6 +348,8 @@ def main() -> int:
             suivi.update(etat="actif", motif_suspension=None)
         return True
 
+    # Coffre de démonstration : un fichier dans le dossier jetable, jamais le trousseau.
+    definir_coffre(CoffreCompose([CoffreFichier(racine / "coffre.json")]))
     # Deux points de démonstration pour la page Sauvegardes (EF-SAV-04).
     dossier_config = racine / "config"
     dossier_config.mkdir(exist_ok=True)
@@ -370,6 +374,7 @@ def main() -> int:
         ),
         budgets=GardienBudgets(budgets, RegistreConsommationSQLite(dossier.commun_db)),
         acces=GardienAcces(racine) if args.authentification else None,
+        depot_etat=ConfigDepotEtat(),
     )
     serveur = ServeurApi(creer_application(contexte), ouvrir_socket("127.0.0.1", args.port))
     print(f"Démonstration : {serveur.url} (données dans {racine})", flush=True)

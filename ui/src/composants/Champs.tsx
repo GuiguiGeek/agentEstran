@@ -29,10 +29,13 @@ export function ChampTexte(props: {
   requis?: boolean;
   multiligne?: boolean;
   autoFocus?: boolean;
+  /** Saisie masquée (jeton, clé) : jamais remplie automatiquement par le navigateur. */
+  secret?: boolean;
 }) {
   return (
     <TextField
       className="champ"
+      type={props.secret ? "password" : "text"}
       name={props.name}
       value={props.valeur}
       onChange={props.onChange}
@@ -44,7 +47,11 @@ export function ChampTexte(props: {
         {props.label}
         {props.requis ? <span aria-hidden="true"> *</span> : null}
       </Label>
-      {props.multiligne ? <TextArea rows={4} /> : <Input />}
+      {props.multiligne ? (
+        <TextArea rows={4} />
+      ) : (
+        <Input autoComplete={props.secret ? "off" : undefined} spellCheck={props.secret ? false : undefined} />
+      )}
       {props.aide ? <Text slot="description">{props.aide}</Text> : null}
       <FieldError className="champ-erreur" />
     </TextField>
