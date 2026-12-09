@@ -48,10 +48,12 @@ from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsomma
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.planification import RegistrePlanificationSQLite, ServeurWebhooks
 from estran.modules.superviseur.agent import FichiersConfig
+from estran.modules.superviseur.points_auto import PointsAutomatiques
 from estran.modules.superviseur.processus import LanceurLocal
 from estran.modules.superviseur.verrou import VerrouOccupe, VerrouSuperviseur
 from estran.modules.telemetrie import PuitsSQLite
 from estran.persistance import DossierDonnees, initialiser
+from estran.persistance.sauvegarde import PointsSauvegarde
 
 journal = logging.getLogger("estran.superviseur")
 
@@ -207,6 +209,18 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         asyncio.create_task(controle.centre.executer(arret), name="estran-controle"),
         asyncio.create_task(controle.planificateur.executer(arret), name="estran-planification"),
     ]
+    # Points de sauvegarde automatiques (EF-SAV-02, ET-CFG-03) : fin de carte, configuration
+    # rechargée, et périodiques. Branchés sur le bus, qui reçoit les événements des agents.
+    points_auto = PointsAutomatiques(
+        lambda: PointsSauvegarde(
+            lancement.dossier,
+            lancement.dossier.depot_etat(lancement.config),
+            dossier_config=lancement.fichiers.estran.parent,
+        ),
+        lancement.config.sauvegardes,
+    )
+    bus().brancher(points_auto)
+    tache_points = asyncio.create_task(points_auto.executer(arret), name="estran-points")
     serveur = _serveur_api(lancement, superviseur, controle.planificateur)
     tache_api = None
     if serveur is not None:
@@ -229,9 +243,12 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(tache_api, timeout=5)
         arret.set()
+        bus().debrancher(points_auto)
         for tache in taches:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await tache
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await asyncio.wait_for(tache_points, timeout=60)
         if controle.webhooks is not None:
             await controle.webhooks.fermer()
         await controle.fermer()
@@ -262,6 +279,11 @@ def _serveur_api(
         lancement.fichiers.fichier_interface,
         etat_superviseur=superviseur.etat.vers_dict,
         commander=commander,
+        points=lambda: PointsSauvegarde(
+            lancement.dossier,
+            lancement.dossier.depot_etat(lancement.config),
+            dossier_config=lancement.fichiers.estran.parent,
+        ),
         planification=planificateur,
     )
     return ServeurApi(

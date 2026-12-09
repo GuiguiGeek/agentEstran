@@ -64,7 +64,7 @@ def _json(valeur: Any) -> bytes:
 class JournalBoucleSQLite:
     """Journal des boucles d'un agent, dans son ``agent.db`` (déjà migrée)."""
 
-    __contrats_implementes__: ClassVar[dict[str, str]] = {"JournalBoucle": "0.1.0"}
+    __contrats_implementes__: ClassVar[dict[str, str]] = {"JournalBoucle": "0.2.0"}
 
     def __init__(
         self, chemin: Path, objets: Path, *, horloge: Callable[[], datetime] = maintenant
@@ -84,6 +84,9 @@ class JournalBoucleSQLite:
 
     async def boucle_ouverte(self, id_carte: str) -> str | None:
         return await self._executer(self._boucle_ouverte, id_carte)
+
+    async def boucles_ouvertes(self) -> list[tuple[str, str]]:
+        return await self._executer(self._boucles_ouvertes)
 
     async def ecrire_point(self, point: PointReprise) -> None:
         await self._executer(self._ecrire_point, point)
@@ -191,6 +194,15 @@ class JournalBoucleSQLite:
             .order_by(Boucle.id.desc())
             .limit(1)
         )
+
+    @staticmethod
+    def _boucles_ouvertes(session: Session) -> list[tuple[str, str]]:
+        lignes = session.execute(
+            select(Boucle.id, Boucle.carte_id)
+            .where(Boucle.statut == StatutBoucle.EN_COURS.value)
+            .order_by(Boucle.id)
+        )
+        return [(b, c) for b, c in lignes]
 
     def _ecrire_point(self, session: Session, point: PointReprise) -> None:
         self._boucle(session, point.boucle)

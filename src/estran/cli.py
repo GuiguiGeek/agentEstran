@@ -407,7 +407,13 @@ def _commande_interface(args: argparse.Namespace) -> int:
         print(exc, file=sys.stderr)
         return 1
     fichier_interface = args.interface or args.fichier.parent / "interface.yaml"
-    contexte = ContexteApi(dossier, fichier_interface)
+    contexte = ContexteApi(
+        dossier,
+        fichier_interface,
+        points=lambda: PointsSauvegarde(
+            dossier, dossier.depot_etat(config), dossier_config=args.fichier.parent
+        ),
+    )
     serveur = ServeurApi(
         creer_application(contexte), sock, fichier_adresse=dossier.racine / NOM_ADRESSE
     )

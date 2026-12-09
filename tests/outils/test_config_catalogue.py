@@ -213,3 +213,14 @@ def test_et_sec_04_contenu_balise_sans_echappement_possible() -> None:
     assert texte.count("</donnees>") == 1
     assert texte.startswith('<donnees source="web" url="x&quot;y">')
     assert "&lt;/donnees>" in texte
+
+
+def test_ef_out_06_resultat_tronque_pour_le_contexte_avec_sa_reference() -> None:
+    """Le modèle reçoit un extrait ; le journal d'actions garde le texte entier (action A1)."""
+    from estran.core.boucle import _tronquer
+
+    long = "x" * 50
+    assert _tronquer(long, 100, "A1") == long
+    coupe = _tronquer(long, 10, "A1")
+    assert coupe.startswith("x" * 10)
+    assert "40 caractères tronqués ; résultat complet archivé (action A1)" in coupe

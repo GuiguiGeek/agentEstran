@@ -274,6 +274,7 @@ def test_boucle_complete_jusqu_au_recu(banc: Banc) -> None:
     assert delta["actions"][0]["outil"] == "lire"
 
 
+# EF-KAN-01 : le kanban de l'agent est la seule source de son travail : sans carte, rien.
 def test_rien_a_faire(banc: Banc) -> None:
     assert run(banc.boucle(FauxModele([])).executer_une_carte()) is None
 
@@ -284,6 +285,15 @@ def test_routage_sans_niveau_prend_le_niveau_standard_et_le_note(banc: Banc) -> 
     run(banc.boucle(modele).executer_une_carte())
     assert modele.niveaux == [Niveau.STANDARD]
     assert banc.lire(id_carte).niveau == "standard"
+
+
+def test_ef_rout_08_sans_routeur_le_niveau_de_la_carte_est_suivi(banc: Banc) -> None:
+    """Sans routeur, le niveau posé sur la carte par le propriétaire est suivi tel quel. Avec
+    le routeur (4.4), c'est lui qui applique les forçages : voir tests/controle/test_routage."""
+    banc.carte(niveau="expert")
+    modele = FauxModele([finale()])
+    run(banc.boucle(modele).executer_une_carte())
+    assert modele.niveaux == [Niveau.EXPERT]
 
 
 # --- Reprise sans action en double (EF-QUA-01, ET-BCL-01) -----------------------------------

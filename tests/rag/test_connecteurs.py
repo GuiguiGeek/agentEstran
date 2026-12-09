@@ -30,27 +30,27 @@ def tout[T](iterateur: AsyncIterator[T]) -> list[T]:
 
 def preparer(racine: Path) -> None:
     (racine / "docs").mkdir(parents=True)
-    (racine / "docs" / "a.md").write_text("# A\n\nTexte.", encoding="utf-8")
-    (racine / "b.py").write_text("def b():\n    return 1\n", encoding="utf-8")
+    (racine / "docs" / "a.md").write_text("# A\n\nTexte.", encoding="utf-8", newline="\n")
+    (racine / "b.py").write_text("def b():\n    return 1\n", encoding="utf-8", newline="\n")
     (racine / "image.png").write_bytes(b"\x89PNG")
     (racine / "node_modules").mkdir()
-    (racine / "node_modules" / "x.js").write_text("x", encoding="utf-8")
+    (racine / "node_modules" / "x.js").write_text("x", encoding="utf-8", newline="\n")
 
 
 def test_dossier_liste_lit_et_detecte(tmp_path: Path) -> None:
     preparer(tmp_path)
     c = ConnecteurDossier(tmp_path, exclure=("secret*",))
-    (tmp_path / "secret.txt").write_text("non", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("non", encoding="utf-8", newline="\n")
     assert isinstance(c, Connecteur)
     assert tout(c.lister()) == ["b.py", "docs/a.md"]
     assert asyncio.run(c.lire("docs/a.md")) == b"# A\n\nTexte."
     assert sorted(tout(c.detecter_changements())) == [("b.py", CREE), ("docs/a.md", CREE)]
     assert tout(c.detecter_changements()) == []
 
-    (tmp_path / "b.py").write_text("def b():\n    return 2\n", encoding="utf-8")
+    (tmp_path / "b.py").write_text("def b():\n    return 2\n", encoding="utf-8", newline="\n")
     os.utime(tmp_path / "b.py", ns=(1, 1))
     (tmp_path / "docs" / "a.md").unlink()
-    (tmp_path / "c.txt").write_text("nouveau", encoding="utf-8")
+    (tmp_path / "c.txt").write_text("nouveau", encoding="utf-8", newline="\n")
     assert sorted(tout(c.detecter_changements())) == [
         ("b.py", MODIFIE), ("c.txt", CREE), ("docs/a.md", SUPPRIME)
     ]  # fmt: skip
@@ -85,7 +85,7 @@ def test_depot_git(tmp_path: Path) -> None:
     origine.mkdir()
     git(origine, "init", "-q", "-b", "main")
     preparer(origine)
-    (origine / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
+    (origine / ".gitignore").write_text("node_modules/\n", encoding="utf-8", newline="\n")
     git(origine, "add", ".")
     git(origine, "commit", "-q", "-m", "un")
 
@@ -95,9 +95,9 @@ def test_depot_git(tmp_path: Path) -> None:
     assert tout(c.lister()) == ["b.py", "docs/a.md"]
     assert tout(c.detecter_changements()) == []
 
-    (origine / "b.py").write_text("def b():\n    return 3\n", encoding="utf-8")
+    (origine / "b.py").write_text("def b():\n    return 3\n", encoding="utf-8", newline="\n")
     git(origine, "rm", "-q", "docs/a.md")
-    (origine / "d.md").write_text("# D", encoding="utf-8")
+    (origine / "d.md").write_text("# D", encoding="utf-8", newline="\n")
     git(origine, "add", ".")
     git(origine, "commit", "-q", "-m", "deux")
     assert sorted(tout(c.detecter_changements())) == [

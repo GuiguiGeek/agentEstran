@@ -11,6 +11,10 @@ permissions:
 
 env:
   PYTHONUTF8: "1"
+  # Le Python préinstallé sur les machines macOS de GitHub ne sait pas charger d'extension
+  # SQLite (sqlite-vec, RAG) : on impose un Python géré par uv, comme l'installateur
+  # (recette 1.10, premier passage de la matrice le 9 déc. 2026).
+  UV_PYTHON_PREFERENCE: only-managed
 
 jobs:
   tests:
