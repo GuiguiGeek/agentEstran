@@ -70,11 +70,16 @@ synthétiques). Machine de la recette : conteneur Linux x86-64, 4 cœurs, Python
 | Démarrage jusqu'au tableau de bord (superviseur, 2 agents, API et page) | 1,3 s | < 5 s, atteint | < 15 s, à mesurer |
 | RAM du cœur hors modèles, 2 agents | 328 Mo (superviseur 113, agents 107 chacun) | < 600 Mo, atteint | < 1 Go, à mesurer |
 | Surcoût du harnais par tour, hors modèle | 21 ms | < 100 ms, atteint | < 300 ms, à mesurer |
-| Recherche RAG hors reranking | 65 ms sur 10 000 portions ; 100 000 : voir plus bas | < 500 ms | < 2 s |
+| Recherche RAG hors reranking, 100 000 portions | 794 ms (vectoriel 75 ms, plein texte flou 718 ms) ; 65 ms sur 10 000 | < 500 ms, **manqué** | < 2 s, à mesurer |
 | Embedding | non mesuré : modèle non téléchargeable depuis le conteneur | > 100 portions/s | > 10 portions/s |
 | Pause d'un point de sauvegarde | 0,02 s (incrémental), 0,02 s (complet, 2 000 cartes) | < 5 s, atteint | < 15 s, à mesurer |
 
-Les cibles PC sont confirmées avec une large marge. La RAM est dominée par l'import des
+Les cibles PC sont confirmées avec une large marge, sauf la recherche RAG sur 100 000
+portions : le niveau plein texte flou (FTS5 trigram puis RapidFuzz) prend 718 ms. Le corpus
+synthétique, fait d'un vocabulaire de 33 mots, est un pire cas (chaque terme touche presque
+toutes les portions) ; à remesurer sur un vrai corpus, et à confier au fil du RAG (lot 3) si
+l'écart se confirme : borner les candidats du plein texte avant le flou, ou paralléliser les
+trois niveaux. Le remplissage de l'index (100 000 portions, sans embedding) a pris 23 min. La RAM est dominée par l'import des
 bibliothèques dans chacun des trois processus (environ 110 Mo chacun) : c'est le premier
 levier si le Pi dépasse son budget.
 
