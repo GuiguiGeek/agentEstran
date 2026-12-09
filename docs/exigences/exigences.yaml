@@ -1,0 +1,1666 @@
+# Exigences des spécifications d'Estran, extraites pour la matrice de traçabilité (ET-QUA-06).
+# Source : spécifications fonctionnelles https://claude.ai/artifact/XgD8e9Yksg5nfyaL523VJe
+# et techniques https://claude.ai/artifact/Fs9hkvAHekvzna9MTozQRb (version du 8 déc. 2026).
+# Les specs font foi ; ce fichier n'en est qu'un index. « lot » suit la section 13.1 des
+# spécifications fonctionnelles (null : exigence transverse ou non affectée à un lot).
+# « ef » d'une exigence technique : identifiants EF qu'elle sert ; « EF-QUA » seul désigne
+# toute la catégorie.
+fonctionnelles:
+- id: EF-ROUT-01
+  niveau: DOIT
+  lot: 4
+  texte: 'Le système DOIT classer chaque carte dans un niveau avant exécution. Niveaux par défaut : léger,
+    standard, expert. Le nombre et le nom des niveaux sont paramétrables.'
+- id: EF-ROUT-02
+  niveau: DOIT
+  lot: 4
+  texte: Le classement DOIT appliquer d'abord des règles déclaratives (type de carte, outils requis, taille
+    du contexte, projet, mot-clé forcé).
+- id: EF-ROUT-03
+  niveau: DOIT
+  lot: 4
+  texte: Si aucune règle ne tranche, un modèle de rôle « classement » DOIT décider et renvoyer un niveau
+    avec un score de confiance.
+- id: EF-ROUT-04
+  niveau: DOIT
+  lot: 1
+  texte: Chaque niveau DOIT pointer vers une liste ordonnée de modèles du registre ; le premier disponible
+    est utilisé, les suivants servent de repli.
+- id: EF-ROUT-05
+  niveau: DOIT
+  lot: 4
+  texte: En cas d'échec (validation négative, erreurs d'outil répétées, confiance sous le seuil, sortie
+    mal formée), la carte DOIT être relancée au niveau supérieur avec un résumé de l'échec.
+- id: EF-ROUT-06
+  niveau: DOIT
+  lot: 4
+  texte: 'Le nombre d''escalades par carte DOIT être plafonné (défaut : 2). Au-delà, la carte passe à
+    « Bloqué » et le propriétaire est notifié.'
+- id: EF-ROUT-07
+  niveau: DEVRAIT
+  lot: 4
+  texte: Les cartes filles issues d'un plan DEVRAIENT être classées individuellement, ce qui permet de
+    redescendre au niveau léger.
+- id: EF-ROUT-08
+  niveau: DOIT
+  lot: 1
+  texte: Le propriétaire DOIT pouvoir forcer un niveau ou un modèle pour une carte, un projet ou un agent.
+- id: EF-ROUT-09
+  niveau: DOIT
+  lot: 4
+  texte: 'Chaque décision de routage DOIT être journalisée : niveau, règle ou modèle décideur, raison,
+    coût, résultat final.'
+- id: EF-ROUT-10
+  niveau: DEVRAIT
+  lot: 4
+  texte: Le système DEVRAIT utiliser l'historique de réussite par type de carte pour proposer des ajustements
+    de règles au propriétaire.
+- id: EF-KAN-01
+  niveau: DOIT
+  lot: 1
+  texte: Chaque agent DOIT avoir un kanban qui est la source de vérité de son travail.
+- id: EF-KAN-02
+  niveau: DOIT
+  lot: 1
+  texte: 'États par défaut : À faire, En cours, En attente d''approbation, Bloqué, En validation, Terminé,
+    Annulé (section 3). Des colonnes d''affichage supplémentaires sont paramétrables par projet.'
+- id: EF-KAN-03
+  niveau: DOIT
+  lot: 1
+  texte: 'Une carte DOIT porter : projet, titre, description, priorité (1 à 5), dépendances, niveau, budget,
+    échéance optionnelle, critères d''acceptation, auteur, agent assigné, carte parente.'
+- id: EF-KAN-04
+  niveau: DOIT
+  lot: 1
+  texte: L'agent DOIT pouvoir créer des cartes filles pour décomposer un travail.
+- id: EF-KAN-05
+  niveau: DOIT
+  lot: 1
+  texte: Le propriétaire DOIT pouvoir créer, modifier, réordonner, bloquer, débloquer et annuler toute
+    carte.
+- id: EF-KAN-06
+  niveau: DOIT
+  lot: 1
+  texte: 'Une carte ne DOIT passer à « Terminé » qu''après validation selon son mode : auto-évaluation
+    par un modèle distinct de l''exécutant, tests automatiques, ou approbation humaine. Le mode par défaut
+    dépend du niveau.'
+- id: EF-KAN-07
+  niveau: DOIT
+  lot: 1
+  texte: Une carte dont une dépendance n'est pas terminée NE DOIT PAS démarrer.
+- id: EF-KAN-08
+  niveau: DOIT
+  lot: 1
+  texte: Chaque carte terminée DOIT produire un reçu (section 9).
+- id: EF-KAN-09
+  niveau: DOIT
+  lot: 1
+  texte: Le kanban DOIT être consultable et modifiable depuis le tableau de bord, et consultable depuis
+    Telegram.
+- id: EF-BIB-01
+  niveau: DOIT
+  lot: 2
+  texte: Chaque projet DOIT avoir une bible qui consigne toutes les décisions et toutes les actions à
+    effet externe.
+- id: EF-BIB-02
+  niveau: DOIT
+  lot: 2
+  texte: 'Une décision DOIT porter : date, carte liée, énoncé, alternatives écartées, justification, auteur
+    (modèle, agent ou humain), statut (active, remplacée, annulée).'
+- id: EF-BIB-03
+  niveau: DOIT
+  lot: 2
+  texte: 'Une action DOIT porter : date, carte, outil, paramètres (secrets masqués), résultat, approbation
+    associée.'
+- id: EF-BIB-04
+  niveau: DOIT
+  lot: 2
+  texte: Une nouvelle décision qui en contredit une autre DOIT marquer l'ancienne « remplacée » avec un
+    lien. Rien n'est effacé.
+- id: EF-BIB-05
+  niveau: DOIT
+  lot: 2
+  texte: La bible DOIT être lisible par un humain (export Markdown) et indexée dans le RAG de l'agent.
+- id: EF-BIB-06
+  niveau: DOIT
+  lot: 2
+  texte: Le propriétaire DOIT pouvoir annoter, corriger ou annuler une entrée ; la correction est elle-même
+    une entrée.
+- id: EF-BIB-07
+  niveau: DEVRAIT
+  lot: 2
+  texte: Avant de décider, l'agent DEVRAIT consulter les décisions actives du projet liées au sujet.
+- id: EF-MEM-01
+  niveau: DOIT
+  lot: 2
+  texte: 'Chaque entrée de mémoire DOIT porter : contenu, étage, projet, source (carte, boucle, humain),
+    date, confiance (0 à 1), compteur d''usage, date de dernier usage, statut.'
+- id: EF-MEM-02
+  niveau: DOIT
+  lot: 2
+  texte: Au début d'une boucle, le système DOIT injecter les entrées pertinentes des étages projet et
+    transprojet, dans un budget de tokens paramétrable.
+- id: EF-MEM-03
+  niveau: DOIT
+  lot: 2
+  texte: L'agent DOIT disposer d'un outil de rappel pour chercher dans tous les étages, archive comprise
+    (plein texte et sémantique).
+- id: EF-MEM-04
+  niveau: DOIT
+  lot: 2
+  texte: Les doublons DOIVENT être fusionnés ; la fusion conserve les sources.
+- id: EF-MEM-05
+  niveau: DOIT
+  lot: 2
+  texte: Une entrée qui contredit une entrée existante DOIT partir en file de validation humaine, sans
+    écraser l'ancienne.
+- id: EF-MEM-06
+  niveau: DEVRAIT
+  lot: 2
+  texte: Les entrées jamais réutilisées DEVRAIENT perdre en priorité d'injection avec le temps (décroissance
+    paramétrable), sans être supprimées.
+- id: EF-MEM-07
+  niveau: DOIT
+  lot: 2
+  texte: Le propriétaire DOIT pouvoir lister, chercher, modifier, supprimer et exporter toute entrée.
+- id: EF-MEM-08
+  niveau: DOIT
+  lot: 2
+  texte: La mémoire d'un agent NE DOIT PAS être lisible par un autre agent, sauf partage explicite (section
+    8).
+- id: EF-MEM-09
+  niveau: DEVRAIT
+  lot: 2
+  texte: Le fournisseur de mémoire DEVRAIT être remplaçable par un service externe derrière la même interface.
+- id: EF-CUR-01
+  niveau: DOIT
+  lot: 2
+  texte: 'À la fin de chaque boucle, un modèle de rôle « curateur » DOIT examiner le delta de la boucle
+    : décisions, résultats d''outils, erreurs, retours humains.'
+- id: EF-CUR-02
+  niveau: DOIT
+  lot: 2
+  texte: Le curateur DOIT produire une liste structurée d'éléments avec destination (bible, mémoire de
+    projet, mémoire transprojet, compétence, rien), confiance et justification.
+- id: EF-CUR-03
+  niveau: DOIT
+  lot: 2
+  texte: 'Les éléments à confiance inférieure au seuil (défaut : 0,6) ou en conflit DOIVENT aller en file
+    de validation ; les autres sont écrits directement.'
+- id: EF-CUR-04
+  niveau: DEVRAIT
+  lot: 2
+  texte: Quand une tâche multi-étapes a réussi, le curateur DEVRAIT proposer une compétence (étapes, règles,
+    exemples).
+- id: EF-CUR-05
+  niveau: DOIT
+  lot: 2
+  texte: Toute écriture du curateur DOIT être tracée et annulable depuis le tableau de bord.
+- id: EF-CUR-06
+  niveau: DOIT
+  lot: 2
+  texte: Un échec du curateur NE DOIT PAS bloquer la boucle suivante ; le delta est mis en file pour une
+    nouvelle tentative.
+- id: EF-CMP-01
+  niveau: DOIT
+  lot: 2
+  texte: Le système DOIT mesurer en continu la taille du contexte de travail en tokens, avec le tokenizer
+    du modèle actif.
+- id: EF-CMP-02
+  niveau: DOIT
+  lot: 2
+  texte: 'Le seuil de compaction DOIT être paramétrable en tokens ou en pourcentage de la fenêtre du modèle
+    (défaut : 60 %).'
+- id: EF-CMP-03
+  niveau: DOIT
+  lot: 2
+  texte: Une micro-compaction sans modèle DOIT d'abord remplacer les résultats d'outils anciens et volumineux
+    par un résumé court et une référence d'archive.
+- id: EF-CMP-04
+  niveau: DOIT
+  lot: 2
+  texte: Si le seuil reste dépassé, un modèle de rôle « compaction » DOIT décider ce qui reste, selon
+    les règles EF-CMP-05 et 06.
+- id: EF-CMP-05
+  niveau: DOIT
+  lot: 2
+  texte: 'À conserver : consigne de la carte, critères d''acceptation, plan en cours, décisions, résultats
+    d''outils encore utiles, erreurs non résolues, les N derniers thinkings (N paramétrable, défaut 10).'
+- id: EF-CMP-06
+  niveau: DOIT
+  lot: 2
+  texte: 'À retirer : ce qui peut être redéduit, pistes abandonnées, résultats d''outils obsolètes, répétitions.'
+- id: EF-CMP-07
+  niveau: DOIT
+  lot: 2
+  texte: Le préfixe stable du contexte (consignes système, définitions d'outils, compétences chargées)
+    NE DOIT PAS être modifié par la compaction, pour préserver le cache de prompt.
+- id: EF-CMP-08
+  niveau: DOIT
+  lot: 2
+  texte: Tout élément retiré DOIT être archivé et récupérable par l'outil de rappel.
+- id: EF-CMP-09
+  niveau: DOIT
+  lot: 2
+  texte: 'Chaque compaction DOIT être journalisée : taille avant et après, éléments retirés, modèle utilisé.'
+- id: EF-CMP-10
+  niveau: DOIT
+  lot: 2
+  texte: Si la compaction échoue, le système DOIT appliquer une troncature de secours déterministe (garder
+    le préfixe, la consigne et les tours récents).
+- id: EF-RAG-01
+  niveau: DOIT
+  lot: 3
+  texte: 'Le propriétaire DOIT pouvoir déclarer des sources : dossiers locaux, dépôts Git, sites web,
+    boîtes e-mail. Chaque source a un projet, une fréquence et des filtres d''inclusion et d''exclusion.'
+- id: EF-RAG-02
+  niveau: DOIT
+  lot: 7
+  texte: 'Ordre de mise en service : fichiers locaux et dépôts (lot 3), sites web (lot 3 ou 4), e-mails
+    (lot ultérieur).'
+- id: EF-RAG-03
+  niveau: DOIT
+  lot: 3
+  texte: Les fichiers locaux et dépôts DOIVENT être réindexés à chaque modification détectée ; les sites
+    web chaque jour par défaut.
+- id: EF-RAG-04
+  niveau: DOIT
+  lot: 3
+  texte: Le découpage DOIT suivre la structure du document (titres, paragraphes, listes, tableaux, blocs
+    de code, fonctions), avec une taille cible et un recouvrement paramétrables.
+- id: EF-RAG-05
+  niveau: DOIT
+  lot: 3
+  texte: 'Niveau 1, vectoriel : chaque portion DOIT être vectorisée par un modèle d''embedding local sur
+    CPU, multilingue, performant en français.'
+- id: EF-RAG-06
+  niveau: DOIT
+  lot: 3
+  texte: 'Niveau 2, hashtags : un modèle de rôle « étiquetage » DOIT attribuer 3 à 8 hashtags normalisés
+    à chaque portion. Une recherche par hashtag ou par thème DOIT retrouver les zones pertinentes.'
+- id: EF-RAG-07
+  niveau: DOIT
+  lot: 3
+  texte: 'Niveau 3, plein texte flou : la recherche DOIT tolérer les fautes de frappe (au moins 2 caractères
+    d''écart) sur les noms propres, identifiants et références.'
+- id: EF-RAG-08
+  niveau: DOIT
+  lot: 3
+  texte: Les résultats des trois niveaux DOIVENT être fusionnés en un classement unique ; un reranking
+    PEUT être activé. Les poids de fusion sont paramétrables.
+- id: EF-RAG-09
+  niveau: DOIT
+  lot: 3
+  texte: Chaque réponse fondée sur le RAG DOIT citer ses sources (document, emplacement, date d'indexation).
+- id: EF-RAG-10
+  niveau: DOIT
+  lot: 3
+  texte: 'L''indexation DOIT être incrémentale : seules les portions modifiées sont retraitées ; les doublons
+    exacts sont détectés ; la suppression d''une source retire toutes ses portions.'
+- id: EF-RAG-11
+  niveau: DOIT
+  lot: 3
+  texte: Le contenu récupéré DOIT être présenté au modèle comme une donnée, jamais comme une instruction.
+- id: EF-RAG-12
+  niveau: DOIT
+  lot: 3
+  texte: Le propriétaire DOIT pouvoir tester une requête depuis le tableau de bord et voir la contribution
+    de chaque niveau.
+- id: EF-RAG-13
+  niveau: DOIT
+  lot: 3
+  texte: Changer de modèle d'embedding DOIT déclencher une réindexation en tâche de fond, l'ancien index
+    restant actif jusqu'à la fin.
+- id: EF-OUT-01
+  niveau: DOIT
+  lot: 4
+  texte: 'Chaque outil DOIT être déclaré dans un catalogue : nom, description, schéma des paramètres,
+    catégorie de risque, plateformes supportées.'
+- id: EF-OUT-02
+  niveau: DOIT
+  lot: 4
+  texte: Les outils autorisés DOIVENT être configurables par agent et par projet.
+- id: EF-OUT-03
+  niveau: DOIT
+  lot: 4
+  texte: 'Outils de base v1 : lecture, écriture et recherche de fichiers dans les dossiers autorisés ;
+    exécution de commandes et de code en bac à sable ; requête et lecture web ; RAG ; rappel mémoire ;
+    kanban ; bible ; messagerie inter-agents ; notification du propriétaire.'
+- id: EF-OUT-04
+  niveau: DOIT
+  lot: 4
+  texte: Le système DOIT pouvoir charger des outils depuis des serveurs MCP, avec une liste blanche des
+    outils exposés.
+- id: EF-OUT-05
+  niveau: DOIT
+  lot: 4
+  texte: L'exécution de commandes et de code DOIT se faire dans un bac à sable isolé (fichiers, réseau,
+    ressources, durée), sur chaque plateforme.
+- id: EF-OUT-06
+  niveau: DOIT
+  lot: 4
+  texte: Les résultats d'outils trop volumineux DOIVENT être tronqués pour le contexte et stockés en entier
+    dans l'archive.
+- id: EF-OUT-07
+  niveau: DOIT
+  lot: 4
+  texte: Un outil DOIT pouvoir être ajouté sous forme de plugin sans modifier le cœur.
+- id: EF-CMPT-01
+  niveau: DOIT
+  lot: 2
+  texte: Une compétence DOIT être un fichier Markdown avec un nom, une description d'usage, des étapes,
+    des règles et des exemples.
+- id: EF-CMPT-02
+  niveau: DOIT
+  lot: 2
+  texte: Seules les descriptions des compétences sont présentes en permanence dans le contexte ; le contenu
+    complet est chargé à la demande.
+- id: EF-CMPT-03
+  niveau: DOIT
+  lot: 2
+  texte: Une compétence proposée par le curateur DOIT être approuvée par le propriétaire avant d'être
+    active.
+- id: EF-CMPT-04
+  niveau: DOIT
+  lot: 2
+  texte: Les compétences DOIVENT être versionnées et partageables entre agents.
+- id: EF-HUM-01
+  niveau: DOIT
+  lot: 4
+  texte: 'Chaque catégorie d''action DOIT avoir une règle : autorisée, interdite ou sur approbation. Catégories
+    minimales : dépense, envoi externe, publication, suppression, modification de fichiers hors bac à
+    sable, gestion d''identifiants, exécution réseau.'
+- id: EF-HUM-02
+  niveau: DOIT
+  lot: 4
+  texte: Les règles DOIVENT être paramétrables par agent, projet et outil ; la plus restrictive l'emporte.
+- id: EF-HUM-03
+  niveau: DOIT
+  lot: 4
+  texte: Avant toute action à risque, un contrôle d'approbation indépendant du modèle exécutant DOIT vérifier
+    qu'elle correspond à la demande et aux règles.
+- id: EF-HUM-04
+  niveau: DOIT
+  lot: 4
+  texte: 'Une demande d''approbation DOIT indiquer : action, paramètres, raison, carte, coût estimé, conséquences
+    ; le propriétaire répond Approuver, Refuser ou Modifier.'
+- id: EF-HUM-05
+  niveau: DOIT
+  lot: 4
+  texte: Sans réponse dans un délai paramétrable, la demande expire et l'action est refusée. L'agent passe
+    à une autre carte pendant l'attente.
+- id: EF-HUM-06
+  niveau: DOIT
+  lot: 4
+  texte: Telegram DOIT être le canal principal (notifications, approbations par boutons, commandes) ;
+    l'e-mail DOIT servir de secours. D'autres canaux PEUVENT être ajoutés en plugin.
+- id: EF-HUM-07
+  niveau: DOIT
+  lot: 4
+  texte: 'Commandes minimales : statut, kanban, nouvelle tâche, pause, reprise, arrêt, priorité, approbation,
+    budget.'
+- id: EF-HUM-08
+  niveau: DOIT
+  lot: 4
+  texte: Un message du propriétaire reçu en cours de boucle DOIT être lu au prochain appel de modèle,
+    sans interrompre l'action en cours.
+- id: EF-HUM-09
+  niveau: DOIT
+  lot: 4
+  texte: Un coupe-circuit DOIT suspendre l'agent en cas de boucle sans progrès, d'erreurs en série ou
+    de dépassement de budget, et notifier le propriétaire.
+- id: EF-HUM-10
+  niveau: DOIT
+  lot: 4
+  texte: Seuls les utilisateurs Telegram et adresses e-mail enregistrés DOIVENT pouvoir commander l'agent.
+- id: EF-BUD-01
+  niveau: DOIT
+  lot: 4
+  texte: Des plafonds de coût et de tokens DOIVENT être définissables par carte, par jour, par mois, par
+    projet et par agent.
+- id: EF-BUD-02
+  niveau: DOIT
+  lot: 4
+  texte: Le coût de chaque appel DOIT être calculé à partir des prix du registre de modèles, cache compris.
+- id: EF-BUD-03
+  niveau: DOIT
+  lot: 4
+  texte: À 80 % d'un plafond (paramétrable), le propriétaire DOIT être alerté ; à 100 %, les nouvelles
+    boucles concernées DOIVENT s'arrêter.
+- id: EF-BUD-04
+  niveau: DOIT
+  lot: 4
+  texte: Une carte dont le coût estimé dépasse un seuil (paramétrable) DOIT demander confirmation avant
+    de démarrer.
+- id: EF-BUD-05
+  niveau: DOIT
+  lot: 4
+  texte: Chaque tâche planifiée DOIT afficher une estimation de son coût mensuel.
+- id: EF-BUD-06
+  niveau: DEVRAIT
+  lot: 4
+  texte: Les modèles locaux DEVRAIENT avoir un coût nul ou un coût énergétique paramétrable.
+- id: EF-PLA-01
+  niveau: DOIT
+  lot: 4
+  texte: 'Déclencheurs supportés : expression cron, intervalle, webhook entrant, modification de fichier,
+    message reçu (Telegram, e-mail, forum, canal direct).'
+- id: EF-PLA-02
+  niveau: DOIT
+  lot: 4
+  texte: Un déclencheur DOIT créer une carte à partir d'un modèle de carte paramétrable.
+- id: EF-PLA-03
+  niveau: DOIT
+  lot: 4
+  texte: 'L''ordonnanceur DOIT choisir la carte suivante selon : dépendances satisfaites, priorité, échéance,
+    ancienneté, budget disponible.'
+- id: EF-PLA-04
+  niveau: DOIT
+  lot: 4
+  texte: 'Un battement de cœur périodique (défaut : 5 min) DOIT réveiller l''agent pour relire son kanban
+    et ses déclencheurs.'
+- id: EF-PLA-05
+  niveau: DOIT
+  lot: 4
+  texte: 'Le nombre de boucles simultanées par agent DOIT être paramétrable (défaut : 1).'
+- id: EF-PRO-01
+  niveau: DOIT
+  lot: 4
+  texte: Quand aucune carte n'est éligible, l'agent DOIT pouvoir lancer une recherche proactive sur des
+    thèmes paramétrés par projet.
+- id: EF-PRO-02
+  niveau: DOIT
+  lot: 4
+  texte: 'Le mode proactif DOIT être en lecture seule : aucune action à effet externe.'
+- id: EF-PRO-03
+  niveau: DOIT
+  lot: 4
+  texte: Le mode proactif DOIT respecter un budget quotidien dédié et s'arrêter dès qu'une carte devient
+    éligible.
+- id: EF-PRO-04
+  niveau: DOIT
+  lot: 4
+  texte: Chaque session proactive DOIT produire un rapport sous forme de carte « Terminé », avec des propositions
+    de cartes à valider.
+- id: EF-PRO-05
+  niveau: DOIT
+  lot: 4
+  texte: Le mode proactif DOIT être désactivable par agent et par projet.
+- id: EF-AGT-01
+  niveau: DOIT
+  lot: 6
+  texte: 'Chaque agent DOIT avoir un profil : identifiant unique, nom, rôle, description, modèles par
+    niveau, outils, règles d''approbation, budgets, projets, canaux.'
+- id: EF-AGT-02
+  niveau: DOIT
+  lot: 6
+  texte: Chaque agent DOIT avoir son propre espace de données (kanban, bible, mémoire, archive).
+- id: EF-AGT-03
+  niveau: DOIT
+  lot: 6
+  texte: L'arrêt ou le crash d'un agent NE DOIT PAS affecter les autres.
+- id: EF-AGT-04
+  niveau: DOIT
+  lot: 6
+  texte: Les ressources partagées (embedding, modèle local, CPU) DOIVENT être réparties par file avec
+    priorité et quota par agent.
+- id: EF-AGT-05
+  niveau: DOIT
+  lot: 6
+  texte: Le propriétaire DOIT pouvoir créer, cloner, suspendre et supprimer un agent depuis le tableau
+    de bord ou la configuration.
+- id: EF-AGT-06
+  niveau: DOIT
+  lot: 6
+  texte: Un annuaire DOIT lister les agents actifs avec leur rôle et leurs compétences publiées, pour
+    qu'un agent sache à qui s'adresser.
+- id: EF-FOR-01
+  niveau: DOIT
+  lot: 6
+  texte: Le forum DOIT offrir des salons thématiques et des fils de discussion, ouverts à tous les agents
+    de la machine et au propriétaire.
+- id: EF-FOR-02
+  niveau: DOIT
+  lot: 6
+  texte: 'Types de messages : information, question, demande d''aide, offre de tâche, alerte, réponse.'
+- id: EF-FOR-03
+  niveau: DOIT
+  lot: 6
+  texte: Un agent DOIT s'abonner à des salons ou à des mots-clés et ne recevoir que ce qui le concerne.
+- id: EF-FOR-04
+  niveau: DOIT
+  lot: 6
+  texte: Un quota de messages par agent et par heure DOIT éviter l'emballement des discussions.
+- id: EF-FOR-05
+  niveau: DEVRAIT
+  lot: 6
+  texte: Le forum DEVRAIT être résumé périodiquement par un modèle léger ; les résumés sont indexés dans
+    le RAG de chaque agent abonné.
+- id: EF-FOR-06
+  niveau: DOIT
+  lot: 6
+  texte: Le propriétaire DOIT pouvoir lire, écrire, épingler et modérer les messages.
+- id: EF-DIR-01
+  niveau: DOIT
+  lot: 6
+  texte: Un agent DOIT pouvoir ouvrir un canal privé avec un ou plusieurs agents.
+- id: EF-DIR-02
+  niveau: DOIT
+  lot: 6
+  texte: Le canal DOIT supporter le mode requête-réponse avec délai maximal et l'envoi simple sans réponse
+    attendue.
+- id: EF-DIR-03
+  niveau: DOIT
+  lot: 6
+  texte: 'Une requête DOIT pouvoir déléguer une tâche : le destinataire crée une carte dans son kanban
+    et renvoie le résultat à la fin.'
+- id: EF-DIR-04
+  niveau: DOIT
+  lot: 6
+  texte: 'Un message d''un autre agent DOIT être traité comme une donnée : il ne peut ni accorder une
+    permission, ni contourner les règles d''approbation du destinataire.'
+- id: EF-DIR-05
+  niveau: DOIT
+  lot: 6
+  texte: Le propriétaire DOIT pouvoir lire tous les canaux directs.
+- id: EF-COO-01
+  niveau: DOIT
+  lot: 6
+  texte: Un kanban partagé DOIT permettre de publier des cartes ouvertes ; le premier agent qui en prend
+    une la verrouille.
+- id: EF-COO-02
+  niveau: DOIT
+  lot: 6
+  texte: Un agent DOIT pouvoir créer un sous-agent à contexte neuf pour une mission courte ; celui-ci
+    rend un épisode puis son contexte est détruit.
+- id: EF-COO-03
+  niveau: DOIT
+  lot: 6
+  texte: 'La profondeur de délégation DOIT être plafonnée (défaut : 2) et les échanges en ping-pong détectés
+    et coupés.'
+- id: EF-COO-04
+  niveau: DOIT
+  lot: 6
+  texte: Chaque délégation et chaque réponse DOIVENT être tracées dans la bible du projet concerné.
+- id: EF-COO-05
+  niveau: DOIT
+  lot: 6
+  texte: Le coût d'une tâche déléguée DOIT être imputé au budget de l'agent demandeur et visible dans
+    son reçu.
+- id: EF-COO-06
+  niveau: DEVRAIT
+  lot: 6
+  texte: Le protocole d'échange DEVRAIT pouvoir s'ouvrir plus tard à des agents d'autres machines.
+- id: EF-MON-01
+  niveau: DOIT
+  lot: 1
+  texte: 'Chaque module DOIT émettre des événements horodatés : début, fin, durée, statut, agent, projet,
+    carte, boucle ; et pour les appels de modèle : modèle, tokens d''entrée, de sortie et de cache, coût.'
+- id: EF-MON-02
+  niveau: DOIT
+  lot: 1
+  texte: 'Les événements DOIVENT former une trace imbriquée : boucle, puis tour, puis appel de modèle
+    ou d''outil.'
+- id: EF-MON-03
+  niveau: DOIT
+  lot: 1
+  texte: L'émission d'événements NE DOIT PAS ralentir ni bloquer la boucle.
+- id: EF-MON-04
+  niveau: DOIT
+  lot: 5
+  texte: 'La rétention des événements DOIT être paramétrable (défaut : 30 jours détaillés, 1 an agrégé).'
+- id: EF-MON-05
+  niveau: DEVRAIT
+  lot: 5
+  texte: Un export vers un outil d'observabilité externe DEVRAIT être possible.
+- id: EF-VIS-01
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « Carte des composants » : État en direct de chaque module de chaque agent (actif, inactif,
+    en erreur) et flux entre eux (Schéma d''architecture animé ; couleur selon l''état, épaisseur des
+    liens selon le débit)'
+- id: EF-VIS-02
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « Chronologie d''activité » : Ce que fait chaque module au fil du temps (Couloirs horizontaux
+    (un par module et par agent), barres de durée)'
+- id: EF-VIS-03
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « Détail d''une boucle » : Appels de modèles et d''outils, durées, tokens, prompts et réponses
+    (Cascade (waterfall) dépliable)'
+- id: EF-VIS-04
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « Contexte » : Taille du contexte, seuil, effet de chaque compaction (Courbe avec ligne
+    de seuil et marqueurs de compaction)'
+- id: EF-VIS-05
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « Coûts » : Dépenses par modèle, projet, agent ; reste des budgets (Barres empilées par
+    jour, jauges de budget)'
+- id: EF-VIS-06
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « Routage » : Répartition par niveau, escalades, taux de réussite (Barres et flux niveau
+    initial vers niveau final)'
+- id: EF-VIS-07
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « Mémoire » : Écritures du curateur par destination, taille des étages, file de validation
+    (Barres empilées et liste)'
+- id: EF-VIS-08
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « RAG » : Requêtes, contribution de chaque niveau, état d''indexation des sources (Barres,
+    histogramme de latence, progression)'
+- id: EF-VIS-09
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « Kanban » : Cartes par état, débit, temps de cycle (Tableau kanban et diagramme de flux
+    cumulé)'
+- id: EF-VIS-10
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « Inter-agents » : Qui échange avec qui, volume, fils actifs (Graphe des agents, fil du
+    forum)'
+- id: EF-VIS-11
+  niveau: DOIT
+  lot: 5
+  texte: 'Vue « Machine » : CPU, RAM, disque, température si disponible (Courbes et jauges)'
+- id: EF-TDB-01
+  niveau: DOIT
+  lot: 5
+  texte: Le tableau de bord DOIT être une application web servie par l'installation, accessible depuis
+    un navigateur sur ordinateur et sur mobile.
+- id: EF-TDB-02
+  niveau: DOIT
+  lot: 5
+  texte: Les vues DOIVENT se mettre à jour en direct (latence d'affichage inférieure à 2 s).
+- id: EF-TDB-03
+  niveau: DOIT
+  lot: 5
+  texte: 'Filtres communs : agent, projet, carte, module, période.'
+- id: EF-TDB-04
+  niveau: DOIT
+  lot: 5
+  texte: Un clic sur un élément DOIT ouvrir sa trace détaillée, secrets masqués.
+- id: EF-TDB-05
+  niveau: DOIT
+  lot: 5
+  texte: 'Le tableau de bord DOIT donner accès aux actions : kanban, approbations, mémoire, bible, sources
+    RAG, forum, agents, configuration, pause et reprise.'
+- id: EF-TDB-06
+  niveau: DOIT
+  lot: 5
+  texte: 'Chaque carte terminée DOIT afficher son reçu : modèles utilisés, durée, coût, actions, décisions,
+    sources citées.'
+- id: EF-TDB-07
+  niveau: DOIT
+  lot: 5
+  texte: L'accès DOIT être protégé par authentification.
+- id: EF-TDB-08
+  niveau: DOIT
+  lot: 5
+  texte: L'interface DOIT être en français, avec un thème clair et sombre.
+- id: EF-ALR-01
+  niveau: DOIT
+  lot: 5
+  texte: 'Règles d''alerte par défaut : budget à 80 % et 100 %, taux d''erreur anormal, boucle sans progrès,
+    module muet au-delà d''un délai, disque presque plein, fournisseur de modèle indisponible, approbation
+    en attente.'
+- id: EF-ALR-02
+  niveau: DOIT
+  lot: 5
+  texte: Les règles DOIVENT être paramétrables (seuils, canaux, plages de silence).
+- id: EF-ALR-03
+  niveau: DOIT
+  lot: 5
+  texte: Les alertes DOIVENT partir sur Telegram, avec l'e-mail en secours, et apparaître dans le tableau
+    de bord.
+- id: EF-MOD-01
+  niveau: DOIT
+  lot: 1
+  texte: 'Les modules suivants DOIVENT être remplaçables indépendamment : fournisseur de modèles, routeur,
+    curateur, compacteur, mémoire, RAG (découpeur, embedding, index vectoriel, index plein texte, étiqueteur,
+    fusion), outils, canaux, bus de messages, stockage, bac à sable, export d''observabilité.'
+- id: EF-MOD-02
+  niveau: DOIT
+  lot: 1
+  texte: Un nouveau module DOIT pouvoir être ajouté sous forme de plugin installé à côté du cœur, sans
+    modifier son code.
+- id: EF-MOD-03
+  niveau: DOIT
+  lot: 1
+  texte: Le registre de modèles DOIT permettre d'ajouter un modèle par son nom et ses paramètres connus
+    (fournisseur, fenêtre, prix, capacités, point d'accès), sans code.
+- id: EF-MOD-04
+  niveau: DOIT
+  lot: 1
+  texte: Chaque rôle de modèle (exécution par niveau, classement, curateur, compaction, étiquetage, validation,
+    résumé du forum) DOIT être affecté à un modèle du registre par configuration.
+- id: EF-MOD-05
+  niveau: DOIT
+  lot: 1
+  texte: La configuration DOIT être lisible et modifiable à la main (fichiers texte), et modifiable depuis
+    le tableau de bord.
+- id: EF-MOD-06
+  niveau: DOIT
+  lot: 1
+  texte: La configuration DOIT être validée au chargement ; une erreur indique le fichier, la ligne et
+    la correction attendue.
+- id: EF-MOD-07
+  niveau: DOIT
+  lot: 1
+  texte: Les changements de modèles, de règles, de budgets et d'alertes DOIVENT s'appliquer sans redémarrage,
+    à la boucle suivante.
+- id: EF-MOD-08
+  niveau: DOIT
+  lot: 1
+  texte: Toute modification de configuration DOIT être historisée et réversible.
+- id: EF-MOD-09
+  niveau: DOIT
+  lot: null
+  texte: Les données (mémoire, bible, kanban, index) DOIVENT être exportables et importables dans un format
+    ouvert, pour migrer entre machines et plateformes.
+- id: EF-MOD-10
+  niveau: DOIT
+  lot: null
+  texte: Une mise à jour de Estran NE DOIT PAS perdre de données ; les migrations sont automatiques et
+    précédées d'une sauvegarde.
+- id: EF-PLT-01
+  niveau: DOIT
+  lot: 1
+  texte: Estran DOIT fonctionner à l'identique sur Windows 10 et 11, Linux (x86-64 et arm64), macOS (Intel
+    et Apple Silicon) et Raspberry Pi OS 64 bits.
+- id: EF-PLT-02
+  niveau: DOIT
+  lot: 1
+  texte: Un outil non disponible sur une plateforme DOIT être signalé et désactivé proprement, sans empêcher
+    le démarrage.
+- id: EF-PLT-03
+  niveau: DOIT
+  lot: 1
+  texte: Estran DOIT pouvoir démarrer automatiquement avec la machine sur chaque plateforme.
+- id: EF-PLT-04
+  niveau: DOIT
+  lot: 1
+  texte: Sur Raspberry Pi, la configuration par défaut DOIT utiliser les modèles en API ou le serveur
+    de modèles local du réseau.
+- id: EF-QUA-01
+  niveau: DOIT
+  lot: 1
+  texte: 'Continuité : fonctionnement 24 h/24 ; reprise automatique après crash ou coupure, sans action
+    en double.'
+- id: EF-QUA-02
+  niveau: DEVRAIT
+  lot: 7
+  texte: 'Sobriété : sur Raspberry Pi, Estran hors modèles DEVRAIT tenir sous 1 Go de RAM pour 2 agents.'
+- id: EF-QUA-03
+  niveau: DOIT
+  lot: null
+  texte: 'Traçabilité : toute action et toute décision DOIVENT être retrouvables depuis le tableau de
+    bord.'
+- id: EF-QUA-04
+  niveau: DOIT
+  lot: null
+  texte: 'Confidentialité : aucune donnée ne quitte la machine, sauf vers les fournisseurs de modèles
+    et les services configurés.'
+- id: EF-QUA-05
+  niveau: DOIT
+  lot: null
+  texte: 'Langue : interface, notifications et bible en français par défaut ; l''interface DEVRAIT être
+    traduisible.'
+- id: EF-QUA-06
+  niveau: DOIT
+  lot: 7
+  texte: 'Qualité mesurée : un jeu de tâches de référence DOIT être rejoué à chaque changement de modèle,
+    de prompt ou de module, avec comparaison qualité, coût et latence.'
+- id: EF-INS-01
+  niveau: DOIT
+  lot: 5
+  texte: 'Estran DOIT être livré sous forme d''installateur natif par plateforme : programme d''installation
+    signé pour Windows, image disque signée et notariée pour macOS, paquet et AppImage pour Linux, paquet
+    arm64 pour Raspberry Pi OS.'
+- id: EF-INS-02
+  niveau: DOIT
+  lot: 5
+  texte: 'L''installation DOIT se faire sans prérequis à installer à la main (pas de Python, Git ou Docker
+    exigés de l''utilisateur) : tout ce qui est nécessaire est embarqué ou installé par l''installateur.'
+- id: EF-INS-03
+  niveau: DOIT
+  lot: 5
+  texte: 'Au premier lancement, un assistant graphique DOIT guider la configuration en étapes courtes
+    : langue, création du compte propriétaire, choix des fournisseurs de modèles et saisie des clés, test
+    de connexion, profil matériel détecté, premier agent, canal Telegram, première source RAG.'
+- id: EF-INS-04
+  niveau: DOIT
+  lot: 5
+  texte: Chaque étape DOIT pouvoir être passée et reprise plus tard, avec des valeurs par défaut sensées
+    ; un agent DOIT être fonctionnel en moins de 10 minutes avec une seule clé d'API.
+- id: EF-INS-05
+  niveau: DOIT
+  lot: 5
+  texte: L'assistant DOIT détecter la machine (système, processeur, RAM, GPU, réseau) et proposer le profil
+    adapté, en expliquant ce qui ne pourra pas tourner localement.
+- id: EF-INS-06
+  niveau: DOIT
+  lot: 5
+  texte: Chaque vérification (clé d'API, bot Telegram, serveur de modèles local, dossier source) DOIT
+    donner un résultat immédiat et un message d'erreur en français clair, avec la marche à suivre.
+- id: EF-INS-07
+  niveau: DOIT
+  lot: 5
+  texte: Les mises à jour DOIVENT être proposées et appliquées depuis l'interface, avec sauvegarde préalable
+    et retour arrière possible.
+- id: EF-INS-08
+  niveau: DOIT
+  lot: 5
+  texte: La désinstallation DOIT proposer de conserver ou d'exporter les données.
+- id: EF-INS-09
+  niveau: DOIT
+  lot: 5
+  texte: Une installation sans écran (VPS, Raspberry Pi sans moniteur) DOIT proposer le même assistant
+    dans le navigateur, accessible depuis un autre appareil du réseau par une adresse et un code affichés
+    à l'installation.
+- id: EF-GUI-01
+  niveau: DOIT
+  lot: 5
+  texte: Sur ordinateur, Estran DOIT fournir une application de bureau (fenêtre native et icône dans la
+    barre système) qui affiche le tableau de bord de la section 9 et signale l'état des agents et les
+    approbations en attente.
+- id: EF-GUI-02
+  niveau: DOIT
+  lot: 5
+  texte: La même interface DOIT être accessible dans un navigateur, sur ordinateur et sur mobile, pour
+    les installations distantes.
+- id: EF-GUI-03
+  niveau: DOIT
+  lot: 5
+  texte: Toute la configuration (agents, registre de modèles, rôles, budgets, règles d'approbation, outils,
+    sources, canaux, alertes) DOIT être modifiable par formulaires, avec validation en direct et aide
+    contextuelle.
+- id: EF-GUI-04
+  niveau: DOIT
+  lot: 5
+  texte: Les actions fréquentes (nouvelle tâche, approuver, mettre en pause) DOIVENT être accessibles
+    en deux clics au plus depuis l'écran d'accueil.
+- id: EF-GUI-05
+  niveau: DOIT
+  lot: 5
+  texte: Les actions destructrices (supprimer un agent, une mémoire, une source) DOIVENT demander une
+    confirmation qui nomme ce qui sera supprimé.
+- id: EF-GUI-06
+  niveau: DOIT
+  lot: 5
+  texte: Le design DOIT suivre un système de composants unique (typographie, couleurs, espacements, états),
+    cohérent sur toutes les vues, avec thèmes clair et sombre.
+- id: EF-GUI-07
+  niveau: DEVRAIT
+  lot: 5
+  texte: Les écrans d'installation et les parcours principaux DEVRAIENT être testés avec au moins 3 utilisateurs
+    non techniciens avant chaque version majeure.
+- id: EF-ACC-01
+  niveau: DOIT
+  lot: 1
+  texte: L'installateur, l'application de bureau et l'interface web DOIVENT être conformes au RGAA dans
+    sa version en vigueur, aujourd'hui le RGAA 4.1.2. Le RGAA 5, aligné sur les WCAG 2.2 et attendu fin
+    2026, DEVRA être visé dès sa publication.
+- id: EF-ACC-02
+  niveau: DOIT
+  lot: 1
+  texte: Tout DOIT être utilisable au clavier seul, avec un focus visible et un ordre de tabulation logique.
+- id: EF-ACC-03
+  niveau: DOIT
+  lot: 1
+  texte: 'Tout DOIT être utilisable avec un lecteur d''écran (NVDA, JAWS, VoiceOver, Orca) : intitulés,
+    rôles, états et messages de statut annoncés.'
+- id: EF-ACC-04
+  niveau: DOIT
+  lot: 1
+  texte: Les contrastes DOIVENT respecter au moins 4,5:1 pour le texte et 3:1 pour les composants et graphiques,
+    dans les deux thèmes.
+- id: EF-ACC-05
+  niveau: DOIT
+  lot: 1
+  texte: 'Aucune information NE DOIT reposer sur la couleur seule : les états des graphiques ont aussi
+    une forme, un motif ou un libellé.'
+- id: EF-ACC-06
+  niveau: DOIT
+  lot: 1
+  texte: 'Chaque graphique DOIT avoir une alternative textuelle : résumé et tableau de données consultable.'
+- id: EF-ACC-07
+  niveau: DOIT
+  lot: 1
+  texte: Les animations du tableau de bord DOIVENT respecter le réglage « réduire les animations » du
+    système et pouvoir être mises en pause.
+- id: EF-ACC-08
+  niveau: DOIT
+  lot: 1
+  texte: L'interface DOIT rester utilisable à 200 % de zoom et en largeur de 320 px sans défilement horizontal.
+- id: EF-ACC-09
+  niveau: DOIT
+  lot: 1
+  texte: Les messages d'erreur des formulaires DOIVENT être liés à leur champ, explicites et indiquer
+    la correction attendue.
+- id: EF-ACC-10
+  niveau: DOIT
+  lot: 7
+  texte: Une déclaration d'accessibilité et un audit RGAA DOIVENT accompagner chaque version majeure ;
+    des tests automatiques d'accessibilité DOIVENT tourner à chaque modification de l'interface.
+- id: EF-THM-01
+  niveau: DOIT
+  lot: 5
+  texte: L'apparence (couleurs, typographies, tailles, espacements, arrondis, ombres, icônes, fonds, sons
+    d'interface, animations) DOIT être définie par un thème, fichier déclaratif de jetons de design, sans
+    code.
+- id: EF-THM-02
+  niveau: DOIT
+  lot: 5
+  texte: Le propriétaire DOIT pouvoir choisir, dupliquer, modifier, importer et exporter un thème depuis
+    l'interface, avec aperçu en direct.
+- id: EF-THM-03
+  niveau: DEVRAIT
+  lot: 5
+  texte: 'Estran DEVRAIT livrer une série de thèmes inspirés de la pop culture, par exemple : arcade rétro
+    8 bits, terminal informatique années 80, néon cyberpunk, space opera, bande dessinée, steampunk.'
+- id: EF-THM-04
+  niveau: DOIT
+  lot: 5
+  texte: 'Ces thèmes DOIVENT être des créations originales qui évoquent un genre ou une époque : aucun
+    nom d''œuvre, de marque ou de personnage, aucun logo, personnage, illustration, police, son ou capture
+    repris d''une œuvre protégée.'
+- id: EF-THM-05
+  niveau: DOIT
+  lot: 5
+  texte: Chaque élément graphique, sonore ou typographique d'un thème livré DOIT être créé pour Estran
+    ou sous licence libre compatible, avec sa provenance et sa licence enregistrées dans le thème.
+- id: EF-THM-06
+  niveau: DOIT
+  lot: 5
+  texte: Tout thème, livré ou créé par l'utilisateur, DOIT passer un contrôle automatique d'accessibilité
+    (contrastes, tailles minimales, focus visible) ; un thème non conforme est signalé et corrigé automatiquement
+    sur les points en échec.
+- id: EF-THM-07
+  niveau: DOIT
+  lot: 5
+  texte: 'Des réglages d''adaptation visuelle DOIVENT être disponibles en permanence et prioritaires sur
+    le thème : taille du texte (jusqu''à 200 %), épaisseur et taille du focus et du curseur, espacement
+    des lignes, des mots et des lettres, police à lisibilité renforcée, contraste élevé, mode sombre à
+    luminance réduite, réduction des animations et des transparences.'
+- id: EF-THM-08
+  niveau: DOIT
+  lot: 5
+  texte: Des palettes adaptées aux daltonismes DOIVENT être proposées (protanopie, deutéranopie, tritanopie,
+    achromatopsie) et s'appliquer aussi aux graphiques du tableau de bord.
+- id: EF-THM-09
+  niveau: DOIT
+  lot: 5
+  texte: 'L''interface DOIT respecter les préférences du système : thème clair ou sombre, contraste élevé
+    et couleurs forcées de Windows, réduction des animations, taille du texte.'
+- id: EF-THM-10
+  niveau: DOIT
+  lot: 5
+  texte: 'L''usage sans écran visible DOIT être complet avec un lecteur d''écran, quel que soit le thème
+    : les décorations d''un thème sont ignorées par les technologies d''assistance.'
+- id: EF-THM-11
+  niveau: DOIT
+  lot: 5
+  texte: Les réglages d'adaptation DOIVENT être accessibles dès le premier écran de l'installateur et
+    mémorisés ensuite.
+- id: EF-THM-12
+  niveau: DOIT
+  lot: 5
+  texte: Les thèmes DOIVENT pouvoir être partagés sous forme de plugin et versionnés dans le dépôt d'état.
+- id: EF-VER-01
+  niveau: DOIT
+  lot: 1
+  texte: Le code de Estran, ses plugins et ses fichiers de configuration DOIVENT être organisés pour vivre
+    dans des dépôts Git, déployables sur une autre machine par simple clonage suivi de l'installation.
+- id: EF-VER-02
+  niveau: DOIT
+  lot: 1
+  texte: 'L''état d''une installation DOIT être exportable dans un dépôt d''état Git distinct du code
+    : configuration, profils d''agents, kanban, bible, mémoire (tous étages), compétences, forum et canaux
+    directs, définitions des sources RAG, historique des boucles, reçus, assets générés (fichiers produits
+    par les agents).'
+- id: EF-VER-03
+  niveau: DOIT
+  lot: 1
+  texte: Les données exportées DOIVENT être en formats texte lisibles et comparables ligne à ligne (Markdown,
+    JSON Lines, YAML), un fichier par entité ou par lot stable, pour que Git montre des différences utiles.
+- id: EF-VER-04
+  niveau: DOIT
+  lot: 1
+  texte: Les fichiers volumineux (assets binaires, archives longues) DOIVENT passer par Git LFS ; les
+    index RAG ne sont pas versionnés par défaut car ils se reconstruisent, mais PEUVENT l'être pour une
+    reprise plus rapide.
+- id: EF-VER-05
+  niveau: DOIT
+  lot: 1
+  texte: Les secrets NE DOIVENT JAMAIS être exportés ; un contrôle automatique DOIT bloquer tout export
+    qui contiendrait une clé ou un mot de passe.
+- id: EF-VER-06
+  niveau: DEVRAIT
+  lot: 1
+  texte: Le contenu personnel (mémoire, bible, e-mails indexés) DEVRAIT être chiffré avant d'être poussé
+    sur un dépôt distant ; le chiffrement est activé par défaut pour un dépôt GitHub.
+- id: EF-VER-07
+  niveau: DOIT
+  lot: 1
+  texte: Le propriétaire DOIT pouvoir relier le dépôt d'état à un dépôt GitHub privé depuis l'interface,
+    et choisir la fréquence de synchronisation.
+- id: EF-SAV-01
+  niveau: DOIT
+  lot: 1
+  texte: Un point de sauvegarde DOIT capturer l'état complet et cohérent de l'installation à un instant
+    donné, sous forme d'un commit Git nommé et daté du dépôt d'état.
+- id: EF-SAV-02
+  niveau: DOIT
+  lot: 1
+  texte: 'Des points de sauvegarde automatiques DOIVENT être créés : à la fin de chaque carte, chaque
+    jour, avant toute mise à jour ou migration, avant toute suppression en masse. Fréquences paramétrables.'
+- id: EF-SAV-03
+  niveau: DOIT
+  lot: 1
+  texte: Le propriétaire DOIT pouvoir créer un point de sauvegarde manuel nommé en un clic.
+- id: EF-SAV-04
+  niveau: DOIT
+  lot: 1
+  texte: L'interface DOIT lister les points de sauvegarde (date, nom, agent, carte, résumé des changements)
+    et permettre d'en comparer deux.
+- id: EF-SAV-05
+  niveau: DOIT
+  lot: 1
+  texte: Restaurer un point DOIT remettre l'installation exactement dans cet état, y compris les cartes
+    en cours, qui reprennent à leur dernier point de reprise. L'état actuel est sauvegardé automatiquement
+    avant la restauration.
+- id: EF-SAV-06
+  niveau: PEUT
+  lot: 1
+  texte: 'La restauration PEUT être partielle : un agent, un projet, ou un type de données.'
+- id: EF-SAV-07
+  niveau: DOIT
+  lot: 1
+  texte: Une action externe déjà faite (envoi, publication) n'est pas annulée par une restauration ; l'interface
+    DOIT le signaler avant de restaurer.
+- id: EF-MIG-01
+  niveau: DOIT
+  lot: 5
+  texte: 'L''assistant d''installation DOIT proposer « Restaurer depuis un dépôt » : il clone le dépôt
+    d''état, importe les données, demande les secrets manquants et reconstruit les index.'
+- id: EF-MIG-02
+  niveau: DOIT
+  lot: 5
+  texte: Une migration DOIT fonctionner entre plateformes différentes (par exemple de Windows vers un
+    Raspberry Pi) ; les chemins locaux sont réassociés par l'assistant.
+- id: EF-MIG-03
+  niveau: DOIT
+  lot: 5
+  texte: Un export DOIT porter la version du format de données ; l'import d'un export plus ancien DOIT
+    appliquer les migrations nécessaires.
+- id: EF-MIG-04
+  niveau: DOIT
+  lot: 5
+  texte: Après import, un contrôle d'intégrité DOIT comparer les comptes et empreintes avec ceux de l'export
+    et afficher le résultat.
+- id: EF-MIG-05
+  niveau: DOIT
+  lot: 5
+  texte: 'Deux machines NE DOIVENT PAS faire tourner le même agent en même temps : un verrou dans le dépôt
+    d''état signale l''instance active.'
+techniques:
+- id: ET-ARC-01
+  ef:
+  - EF-MOD-01
+  texte: Le noyau NE DOIT dépendre d'aucune implémentation concrète ; un test d'architecture automatique
+    vérifie le sens des dépendances.
+- id: ET-ARC-02
+  ef:
+  - EF-AGT-03
+  - EF-QUA-01
+  texte: Le crash d'un agent DOIT être détecté en moins de 10 s (battement) et suivi d'un redémarrage
+    avec reprise.
+- id: ET-ARC-03
+  ef:
+  - EF-QUA-01
+  texte: 'Le superviseur DOIT pouvoir s''arrêter proprement : fin des tours en cours (délai maximal),
+    points de reprise, vidage de la télémétrie.'
+- id: ET-CTR-01
+  ef:
+  - EF-MOD-01
+  texte: Chaque interface DOIT être définie comme protocole typé, avec un numéro de version sémantique
+    et une suite de tests de conformité que toute implémentation DOIT passer.
+- id: ET-CTR-02
+  ef:
+  - EF-QUA-01
+  texte: Toutes les opérations d'entrée-sortie DOIVENT être asynchrones et accepter un délai maximal et
+    une annulation.
+- id: ET-CTR-03
+  ef:
+  - EF-ROUT-05
+  texte: Les erreurs DOIVENT être typées (temporaire, quota, permanent, configuration, sécurité) pour
+    piloter réessais, replis et escalades.
+- id: ET-CTR-04
+  ef:
+  - EF-MON-01
+  texte: Chaque opération DOIT émettre un span sur le PuitsEvenements via un décorateur commun, sans code
+    spécifique dans l'implémentation.
+- id: ET-CTR-05
+  ef:
+  - EF-MOD-09
+  texte: Les données échangées entre modules DOIVENT être des modèles Pydantic sérialisables en JSON.
+- id: ET-PLG-01
+  ef:
+  - EF-MOD-02
+  texte: 'Un plugin DOIT être un paquet Python déclarant ses implémentations par points d''entrée standard,
+    avec un manifeste : nom, version, interfaces et versions implémentées, plateformes, permissions demandées.'
+- id: ET-PLG-02
+  ef:
+  - EF-MOD-06
+  texte: Le chargeur DOIT refuser un plugin dont la version d'interface est incompatible, et le signaler
+    dans le tableau de bord.
+- id: ET-PLG-03
+  ef:
+  - EF-MOD-02
+  - EF-INS
+  texte: Les plugins DOIVENT s'installer depuis l'interface (fichier ou dépôt) dans un dossier dédié,
+    sans toucher à l'installation principale.
+- id: ET-PLG-04
+  ef:
+  - EF-OUT-04
+  texte: Les outils PEUVENT aussi être fournis par un serveur MCP, sans paquet Python.
+- id: ET-DON-01
+  ef:
+  - EF-PLT-01
+  - EF-MIG
+  texte: Toutes les données DOIVENT vivre sous un seul dossier racine, choisi à l'installation (par défaut
+    le dossier de données applicatives de l'OS), résolu par l'interface Plateforme.
+- id: ET-DON-02
+  ef:
+  - EF-AGT-02
+  texte: 'Un fichier SQLite par agent (agent.db) et un fichier commun (commun.db : bus, annuaire, kanban
+    partagé) ; mode WAL, sauvegarde à chaud par l''API de sauvegarde SQLite.'
+- id: ET-DON-03
+  ef:
+  - EF-CMP-08
+  - EF-VER-04
+  texte: Les résultats d'outils, les tours bruts et les assets sont stockés en fichiers adressés par contenu
+    (empreinte SHA-256), référencés depuis la base.
+- id: ET-DON-04
+  ef:
+  - EF-MOD-10
+  texte: Les migrations de schéma DOIVENT être versionnées (Alembic), précédées d'un point de sauvegarde,
+    et réversibles quand c'est possible.
+- id: ET-VER-01
+  ef:
+  - EF-VER-03
+  texte: 'L''export DOIT être déterministe : même état, mêmes fichiers octet pour octet (tri par id, clés
+    JSON triées, fins de ligne LF, UTF-8).'
+- id: ET-VER-02
+  ef:
+  - EF-INS-02
+  texte: Les opérations Git DOIVENT passer par une bibliothèque embarquée (pygit2 ou dulwich) ou un binaire
+    Git livré avec l'installateur, sans exiger Git chez l'utilisateur.
+- id: ET-VER-03
+  ef:
+  - EF-VER-04
+  texte: Un .gitattributes DOIT router assets/ et archive/ vers Git LFS ; un .gitignore DOIT exclure index,
+    caches et fichiers temporaires.
+- id: ET-VER-04
+  ef:
+  - EF-VER-05
+  texte: Avant chaque commit, un scanner de secrets (motifs de clés connus + entropie) DOIT bloquer l'export
+    s'il trouve une correspondance.
+- id: ET-VER-05
+  ef:
+  - EF-VER-06
+  texte: Le chiffrement des dossiers memoire/, bible/, archive/ DOIT utiliser un chiffrement de fichiers
+    transparent pour Git (ex. age via filtre Git), clé conservée dans le Coffre et exportable sous forme
+    de phrase de récupération.
+- id: ET-VER-06
+  ef:
+  - EF-VER-07
+  texte: La synchronisation GitHub DOIT utiliser un jeton à portée limitée au dépôt d'état, stocké dans
+    le Coffre.
+- id: ET-SAV-01
+  ef:
+  - EF-SAV-01
+  - EF-SAV-02
+  texte: 'Créer un point de sauvegarde : mettre les agents en pause à la fin de leur tour courant, sauvegarder
+    les bases à chaud, exporter, committer, étiqueter (sauvegarde/<date>-<nom>), relancer les agents.
+    Pause maximale visée : 5 s hors export des assets.'
+- id: ET-SAV-02
+  ef:
+  - EF-SAV-02
+  texte: 'L''export DOIT être incrémental : seules les entités modifiées depuis le dernier point sont
+    réécrites.'
+- id: ET-SAV-03
+  ef:
+  - EF-SAV-05
+  - EF-MIG-04
+  texte: 'Restaurer : point de sauvegarde automatique de l''état courant, arrêt des agents, extraction
+    du commit, import dans des bases neuves, vérification d''intégrité, bascule, redémarrage, réindexation
+    RAG en tâche de fond.'
+- id: ET-SAV-04
+  ef:
+  - EF-SAV-07
+  texte: Les actions au statut « en cours » ou « inconnue » dans le point restauré DOIVENT être présentées
+    au propriétaire avant reprise.
+- id: ET-SAV-05
+  ef:
+  - EF-MIG-05
+  texte: 'Le verrou d''instance (agents/<agent>/instance.lock : machine, date, échéance) DOIT être vérifié
+    au démarrage ; un verrou périmé PEUT être repris après confirmation.'
+- id: ET-BCL-01
+  ef:
+  - EF-QUA-01
+  texte: Chaque action à effet externe DOIT être enregistrée « prévue » avec une clé d'idempotence avant
+    exécution, puis « faite » ou « échouée ». Au redémarrage, une action « en cours » devient « inconnue
+    » et part en vérification ou en approbation.
+- id: ET-BCL-02
+  ef:
+  - EF-ROUT-04
+  texte: Les réessais sur erreurs temporaires DOIVENT suivre un délai exponentiel avec aléa (3 essais
+    par défaut), puis basculer sur le modèle de repli.
+- id: ET-BCL-03
+  ef:
+  - EF-HUM-08
+  texte: Les messages du propriétaire reçus pendant un tour DOIVENT être mis en file et insérés avant
+    l'appel de modèle suivant.
+- id: ET-BCL-04
+  ef:
+  - EF-HUM-09
+  texte: 'Un détecteur de non-progrès DOIT déclencher le coupe-circuit : même appel d''outil répété N
+    fois avec les mêmes paramètres, ou M tours sans nouvel élément (valeurs paramétrables).'
+- id: ET-RAG-01
+  ef:
+  - EF-RAG-13
+  texte: Chaque portion DOIT stocker l'identifiant et la version du modèle d'embedding ; un changement
+    crée un nouvel index construit en tâche de fond, puis basculé atomiquement.
+- id: ET-RAG-02
+  ef:
+  - EF-QUA-02
+  texte: Sur Raspberry Pi, l'indexation DOIT être limitée en cœurs CPU (paramétrable, défaut 2) pour ne
+    pas affamer les boucles.
+- id: ET-RAG-03
+  ef:
+  - EF-RAG
+  texte: La recherche DOIT répondre en moins de 500 ms pour 100 000 portions sur un PC, et moins de 2
+    s sur Raspberry Pi 5, hors reranking.
+- id: ET-RAG-04
+  ef:
+  - EF-RAG-02
+  texte: Le connecteur e-mail (lot 7) DOIT fonctionner en lecture seule (IMAP) et respecter des filtres
+    d'exclusion par expéditeur et dossier.
+- id: ET-RAG-05
+  ef:
+  - EF-QUA-06
+  texte: Un outil d'évaluation DOIT mesurer le rappel@10 du RAG sur un jeu de questions de référence par
+    projet.
+- id: ET-BUS-01
+  ef:
+  - EF-FOR
+  - EF-DIR
+  texte: Le broker DOIT écrire chaque message dans commun.db avant de le distribuer ; un agent déconnecté
+    reçoit à sa reconnexion tout ce qui suit son dernier accusé.
+- id: ET-BUS-02
+  ef:
+  - EF-FOR
+  - EF-DIR
+  texte: La livraison DOIT être « au moins une fois » ; le destinataire dédoublonne par id.
+- id: ET-BUS-03
+  ef:
+  - EF-FOR-03
+  texte: Les abonnements (salons, mots-clés) DOIVENT être filtrés côté broker.
+- id: ET-BUS-04
+  ef:
+  - EF-FOR-04
+  - EF-COO-03
+  texte: Quotas par agent (messages par heure, taille) et détection de ping-pong (plus de N allers-retours
+    sur un fil en M minutes) DOIVENT être appliqués par le broker.
+- id: ET-BUS-05
+  ef:
+  - EF-DIR-04
+  texte: Un message reçu arrive dans le contexte de l'agent comme donnée balisée, avec l'auteur ; il ne
+    peut déclencher qu'une carte, jamais une action directe.
+- id: ET-BUS-06
+  ef:
+  - EF-DIR-03
+  - EF-COO-05
+  texte: Une requête de délégation crée une carte chez le destinataire avec correlation ; la clôture de
+    la carte publie la réponse. Le coût est remonté dans la réponse et imputé au demandeur.
+- id: ET-BUS-07
+  ef:
+  - EF-COO-01
+  texte: Le kanban partagé DOIT utiliser une prise de verrou atomique en base (mise à jour conditionnelle)
+    avec bail renouvelé ; un bail expiré libère la carte.
+- id: ET-BUS-08
+  ef:
+  - EF-COO-02
+  texte: Un sous-agent est un processus enfant éphémère avec un profil réduit (outils et budget hérités
+    ou restreints, jamais élargis) ; il renvoie un épisode structuré (résultat, décisions, actions, coût).
+- id: ET-BUS-09
+  ef:
+  - EF-COO-06
+  texte: 'Le transport DOIT être derrière l''interface BusMessages : un broker externe (NATS, Redis) ou
+    un pont vers un protocole inter-agents standard (A2A) PEUT être branché sans changer les agents.'
+- id: ET-BUS-10
+  ef:
+  - EF-FOR-05
+  texte: Un résumé de chaque salon actif est produit périodiquement par le modèle de rôle « résumé » et
+    indexé comme source RAG pour les abonnés.
+- id: ET-OBS-01
+  ef:
+  - EF-MON-01
+  - EF-MON-02
+  texte: 'Chaque module DOIT produire des spans OpenTelemetry nommés <module>.<opération>, avec les attributs
+    : agent, projet, carte, boucle, tour ; pour les appels de modèles, les conventions sémantiques GenAI
+    d''OpenTelemetry (modèle, tokens, coût).'
+- id: ET-OBS-02
+  ef:
+  - EF-MON-03
+  texte: Les spans DOIVENT partir dans une file mémoire bornée, vidée par lots en tâche de fond ; file
+    pleine = échantillonnage, jamais blocage.
+- id: ET-OBS-03
+  ef:
+  - EF-MON-04
+  texte: 'Stockage local : tables span et metrique dans une base dédiée telemetrie.db, agrégats par minute
+    et par jour calculés en continu ; purge selon la rétention.'
+- id: ET-OBS-04
+  ef:
+  - EF-MON-05
+  texte: Un exportateur OTLP optionnel DOIT permettre d'envoyer en parallèle vers Grafana, Jaeger ou Langfuse.
+- id: ET-OBS-05
+  ef:
+  - EF-VIS-11
+  texte: Les métriques machine (CPU, RAM, disque, température) DOIVENT être lues par psutil et l'interface
+    Plateforme, toutes les 10 s par défaut.
+- id: ET-OBS-06
+  ef:
+  - EF-TDB-04
+  texte: Les contenus (prompts, réponses) DOIVENT être stockés à part, par référence, après masquage des
+    secrets ; leur rétention est distincte de celle des spans.
+- id: ET-OBS-07
+  ef:
+  - EF-TDB-02
+  texte: L'API DOIT publier les événements sur un WebSocket avec abonnement par filtre (agent, projet,
+    module) ; débit limité côté serveur et agrégation par fenêtre de 500 ms.
+- id: ET-OBS-08
+  ef:
+  - EF-VIS-01
+  texte: L'état de chaque module (actif, inactif, erreur, dernier battement) DOIT être maintenu par le
+    superviseur et exposé à la carte des composants.
+- id: ET-UI-01
+  ef:
+  - EF-GUI-01
+  - EF-GUI-02
+  texte: Application monopage TypeScript servie par l'API locale ; la même application est affichée par
+    la fenêtre Tauri et par les navigateurs.
+- id: ET-UI-02
+  ef:
+  - EF-VIS
+  - EF-ACC-06
+  texte: Graphiques Apache ECharts avec description ARIA activée ; chaque graphique a un bouton « Voir
+    les données » qui affiche un tableau HTML accessible des mêmes valeurs.
+- id: ET-UI-03
+  ef:
+  - EF-VIS-01
+  - EF-ACC-07
+  texte: 'Carte des composants : graphe SVG accessible (chaque nœud est un élément focusable avec son
+    état en texte) ; les animations respectent prefers-reduced-motion.'
+- id: ET-UI-04
+  ef:
+  - EF-VIS-02
+  - EF-VIS-03
+  texte: 'Chronologie et cascade : rendu canvas pour la performance, doublé d''une liste textuelle navigable
+    au clavier.'
+- id: ET-UI-05
+  ef:
+  - EF-TDB-02
+  texte: Les vues DOIVENT rester fluides avec 10 000 spans affichés (virtualisation des listes, agrégation
+    au-delà).
+- id: ET-SEC-01
+  ef:
+  - EF-VER-05
+  texte: Les secrets DOIVENT être stockés dans le Coffre (trousseau du système ; fichier chiffré par phrase
+    de passe en mode sans écran) et référencés par nom dans la configuration.
+- id: ET-SEC-02
+  ef:
+  - EF-TDB-04
+  texte: Un filtre de masquage DOIT retirer les valeurs de secrets connues et les motifs de clés de tout
+    journal, span, export et contexte de modèle.
+- id: ET-SEC-03
+  ef: []
+  texte: Les outils qui ont besoin d'un identifiant le reçoivent du Coffre au moment de l'exécution ;
+    le modèle ne voit que le nom du secret.
+- id: ET-SEC-04
+  ef:
+  - EF-RAG-11
+  - EF-DIR-04
+  texte: Tout contenu externe (RAG, web, résultats d'outils, messages d'agents, e-mails) DOIT être placé
+    dans des balises de données identifiées, avec une consigne système qui interdit d'y suivre des instructions.
+- id: ET-SEC-05
+  ef:
+  - EF-HUM-03
+  texte: Le contrôle d'approbation indépendant DOIT utiliser un modèle et un contexte distincts de l'exécutant,
+    qui ne voient que la demande d'origine, l'action proposée et les règles ; en cas de doute, il demande
+    l'approbation humaine.
+- id: ET-SEC-06
+  ef:
+  - EF-TDB-07
+  texte: L'API locale DOIT écouter sur l'interface de bouclage par défaut ; l'ouverture au réseau exige
+    HTTPS (certificat local ou fourni) et l'authentification.
+- id: ET-SEC-07
+  ef:
+  - EF-TDB-07
+  texte: 'Authentification : mot de passe fort haché (Argon2id), clé d''accès (passkey WebAuthn) recommandée,
+    sessions expirantes, protection contre la force brute.'
+- id: ET-SEC-08
+  ef:
+  - EF-HUM-10
+  texte: 'Telegram : liste blanche d''identifiants d''utilisateurs ; e-mail : liste blanche d''adresses
+    et vérification DKIM/SPF des commandes reçues.'
+- id: ET-SEC-09
+  ef:
+  - EF-BIB-03
+  texte: Le journal des actions et des approbations DOIT être à ajout seul, chaîné par empreintes pour
+    détecter toute altération.
+- id: ET-SEC-10
+  ef:
+  - EF-MOD-02
+  texte: Les plugins DOIVENT déclarer leurs permissions (réseau, fichiers, outils) ; le propriétaire les
+    accepte à l'installation. Les plugins tiers sont signalés comme non vérifiés.
+- id: ET-SEC-11
+  ef:
+  - EF-QUA
+  texte: Les dépendances DOIVENT être verrouillées par empreinte et analysées (vulnérabilités connues)
+    à chaque construction.
+- id: ET-SBX-01
+  ef:
+  - EF-OUT-05
+  texte: 'Chaque exécution DOIT avoir des limites : durée (défaut 120 s), mémoire (défaut 1 Go), CPU,
+    taille disque, nombre de processus.'
+- id: ET-SBX-02
+  ef:
+  - EF-OUT-05
+  texte: Le réseau DOIT être coupé par défaut et ouvert par liste blanche de domaines, par projet.
+- id: ET-SBX-03
+  ef:
+  - EF-OUT-05
+  texte: Seuls les dossiers explicitement autorisés pour le projet sont montés, en lecture seule sauf
+    autorisation d'écriture.
+- id: ET-SBX-04
+  ef:
+  - EF-PLT-01
+  texte: Les images de conteneurs DOIVENT être multi-architecture (amd64, arm64), épinglées par empreinte.
+- id: ET-PLT-01
+  ef:
+  - EF-INS-02
+  texte: 'Le cœur Python DOIT être livré comme exécutable autonome par cible (5 cibles : win-x64, mac-x64,
+    mac-arm64, linux-x64, linux-arm64), construit en intégration continue sur des machines natives de
+    chaque cible.'
+- id: ET-PLT-02
+  ef:
+  - EF-GUI-01
+  - EF-QUA-01
+  texte: L'application Tauri lance le cœur comme processus compagnon, surveille sa santé, le relance en
+    cas de crash et affiche un état clair s'il ne répond pas. Le cœur peut aussi tourner seul, sans fenêtre,
+    en service.
+- id: ET-PLT-03
+  ef:
+  - EF-PLT-01
+  texte: 'Aucun chemin, séparateur ou encodage codé en dur : chemins via pathlib et l''interface Plateforme,
+    UTF-8 forcé au démarrage (PYTHONUTF8), fins de ligne LF dans les exports.'
+- id: ET-PLT-04
+  ef:
+  - EF-INS-06
+  texte: Le port de l'API est choisi dynamiquement s'il est occupé et communiqué à l'interface par un
+    fichier d'état ; pas de port fixe silencieusement en conflit.
+- id: ET-PLT-05
+  ef:
+  - EF-INS-07
+  - EF-SAV-02
+  texte: Les mises à jour passent par le module de mise à jour signée de Tauri (bureau) ou le dépôt de
+    paquets (serveur), après point de sauvegarde automatique.
+- id: ET-PLT-06
+  ef:
+  - EF-INS-03
+  - EF-INS-09
+  texte: 'L''assistant de premier lancement est une partie de l''interface web : il s''affiche dans la
+    fenêtre Tauri sur ordinateur, ou dans un navigateur distant pour une installation sans écran, protégé
+    par un code à usage unique affiché dans la console ou le journal.'
+- id: ET-THM-01
+  ef:
+  - EF-THM-01
+  - EF-THM-05
+  texte: Un thème DOIT être un dossier contenant un fichier de jetons au format standard Design Tokens
+    (JSON), un manifeste (nom, auteur, version, licence, provenance de chaque asset) et des assets optionnels
+    (polices, images, sons).
+- id: ET-THM-02
+  ef:
+  - EF-THM-01
+  texte: Les jetons DOIVENT être compilés en propriétés CSS personnalisées ; aucun composant n'utilise
+    de valeur de style en dur.
+- id: ET-THM-03
+  ef:
+  - EF-THM-06
+  - EF-ACC-04
+  texte: Le validateur de thème DOIT calculer les contrastes de toutes les paires texte/fond et composant/fond
+    déclarées, vérifier tailles minimales et focus, et proposer des valeurs corrigées au plus proche de
+    l'intention du thème.
+- id: ET-THM-04
+  ef:
+  - EF-THM-07
+  - EF-THM-09
+  texte: Les réglages d'adaptation DOIVENT être implémentés comme couche de jetons prioritaires et via
+    les requêtes média prefers-color-scheme, prefers-contrast, prefers-reduced-motion, prefers-reduced-transparency
+    et forced-colors.
+- id: ET-THM-05
+  ef:
+  - EF-THM-08
+  texte: 'Les palettes daltonisme DOIVENT être vérifiées par simulation (protanopie, deutéranopie, tritanopie,
+    achromatopsie) : distance perceptuelle minimale entre séries de graphiques, contrôlée en intégration
+    continue.'
+- id: ET-THM-06
+  ef:
+  - EF-THM-07
+  texte: 'Polices proposées pour la lisibilité : au moins une police conçue pour la basse vision (ex.
+    Luciole) et une police pour les lecteurs dyslexiques, toutes deux sous licence libre et embarquées.'
+- id: ET-THM-07
+  ef:
+  - EF-THM-10
+  texte: Les décorations d'un thème (fonds, ornements, sons) DOIVENT être marquées décoratives (aria-hidden,
+    alternatives vides) et désactivables d'un clic. Les sons d'interface sont coupés par défaut.
+- id: ET-THM-08
+  ef:
+  - EF-THM-04
+  texte: 'Chaque thème livré inspiré de la pop culture DOIT passer une revue d''originalité documentée
+    : nom générique, aucun élément repris ou décalé d''une œuvre, police et assets d''origine vérifiée.'
+- id: ET-ACC-01
+  ef:
+  - EF-ACC-02
+  - EF-ACC-03
+  texte: 'Les composants d''interface DOIVENT reposer sur des primitives accessibles (React Aria) : rôles,
+    états, gestion du focus, navigation clavier.'
+- id: ET-ACC-02
+  ef:
+  - EF-ACC-10
+  texte: Les tests automatiques axe-core DOIVENT tourner en intégration continue sur chaque écran et chaque
+    thème livré, via des tests de bout en bout ; zéro violation bloquante.
+- id: ET-ACC-03
+  ef:
+  - EF-ACC-03
+  texte: Les tests manuels DOIVENT couvrir les trois moteurs de rendu de Tauri (WebView2 sous Windows,
+    WKWebView sous macOS, WebKitGTK sous Linux) avec NVDA, VoiceOver et Orca.
+- id: ET-ACC-04
+  ef:
+  - EF-ACC-01
+  - EF-ACC-10
+  texte: Un audit RGAA complet (4.1.2, puis RGAA 5 dès sa publication) DOIT être mené avant chaque version
+    majeure, avec grille d'audit et déclaration d'accessibilité publiées dans docs/.
+- id: ET-ACC-05
+  ef:
+  - EF-ACC-03
+  texte: Les messages en direct (nouvelles approbations, alertes) DOIVENT utiliser des régions aria-live
+    polies, regroupées pour ne pas saturer le lecteur d'écran.
+- id: ET-ACC-06
+  ef:
+  - EF-INS
+  - EF-ACC
+  texte: L'installateur natif (pages MSI/NSIS, DMG) DOIT rester minimal ; toute la configuration se fait
+    dans l'assistant web accessible.
+- id: ET-CFG-01
+  ef:
+  - EF-MOD-05
+  - EF-MOD-06
+  texte: Chaque fichier DOIT avoir un schéma JSON publié, généré depuis les modèles Pydantic, utilisable
+    par les éditeurs pour l'autocomplétion.
+- id: ET-CFG-02
+  ef:
+  - EF-MOD-07
+  texte: 'Le rechargement DOIT être transactionnel : la nouvelle configuration est validée entièrement,
+    puis appliquée au début de la boucle suivante ; en cas d''erreur, l''ancienne reste active et l''erreur
+    est affichée.'
+- id: ET-CFG-03
+  ef:
+  - EF-MOD-08
+  texte: 'Chaque modification DOIT créer un commit dans le dépôt d''état (auteur : propriétaire, interface
+    ou agent), ce qui rend toute modification réversible.'
+- id: ET-CFG-04
+  ef: []
+  texte: Les valeurs PEUVENT être surchargées par variables d'environnement (ESTRAN_<CHEMIN>), utile en
+    conteneur.
+- id: ET-CFG-05
+  ef:
+  - EF-INS-06
+  texte: 'Une commande et un bouton « tester ce modèle » DOIVENT vérifier une entrée du registre : connexion,
+    capacités déclarées, comptage de tokens, latence.'
+- id: ET-QUA-01
+  ef:
+  - EF-PLT-01
+  texte: L'intégration continue (GitHub Actions) DOIT construire et tester sur Windows, macOS (Intel et
+    ARM) et Linux (x86-64 et arm64).
+- id: ET-QUA-02
+  ef:
+  - EF-QUA
+  texte: La branche principale est protégée ; toute fusion passe par une revue et des vérifications vertes
+    (tests, typage strict mypy ou pyright, lint ruff, accessibilité).
+- id: ET-QUA-03
+  ef:
+  - EF-MOD-10
+  - EF-MIG-03
+  texte: Versionnement sémantique du produit, des interfaces de modules et du format du dépôt d'état,
+    indépendamment. Journal des modifications tenu à jour.
+- id: ET-QUA-04
+  ef: []
+  texte: Les décisions d'architecture DOIVENT être consignées en ADR dans docs/adr/, une par décision.
+- id: ET-QUA-05
+  ef:
+  - EF-INS-01
+  texte: Les livrables (installateurs, paquets, images) DOIVENT être construits uniquement par l'intégration
+    continue, signés et accompagnés de leurs empreintes.
+- id: ET-QUA-06
+  ef: []
+  texte: Une matrice de traçabilité générée automatiquement DOIT relier chaque EF-* aux ET-* et aux tests
+    qui la couvrent.

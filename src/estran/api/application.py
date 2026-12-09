@@ -6,6 +6,8 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 - ``GET /api/agents/{agent}/kanban``, ``POST …/cartes``, ``POST …/cartes/{id}/transition`` ;
 - ``POST /api/agents/{agent}/commandes`` : suspendre, reprendre, message (superviseur requis) ;
 - ``GET /api/journal`` : derniers spans de télémétrie ;
+- ``GET|POST /api/sauvegardes``, ``GET /api/sauvegardes/comparer`` : lister, créer un point
+  nommé, comparer deux points (EF-SAV-03, EF-SAV-04 ; ajouté par la recette 1.10) ;
 - ``GET /api/flux`` : flux SSE (état, journal, kanban) pour l'actualisation en direct ;
 - ``GET|PUT /api/interface``, ``GET /api/theme.css`` : apparence (thèmes et réglages) ;
 - ``/polices/…`` : polices de lisibilité embarquées (ET-THM-06) ;
@@ -74,6 +76,10 @@ class NouvelleCarte(BaseModel):
 class DemandeTransition(BaseModel):
     vers: EtatCarte
     motif: str | None = Field(default=None, max_length=2000)
+
+
+class NouveauPoint(BaseModel):
+    nom: str = Field(min_length=1, max_length=80)
 
 
 class Commande(BaseModel):
@@ -227,6 +233,50 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     ) -> dict[str, Any]:
         spans = await asyncio.to_thread(contexte.journal, limite=limite, agent=agent, statut=statut)
         return {"spans": spans}
+
+    # --- Points de sauvegarde (EF-SAV-03, EF-SAV-04) -------------------------------------
+
+    def service_points() -> Any:
+        if contexte.points is None:
+            raise HTTPException(503, "Points de sauvegarde indisponibles ici.")
+        return contexte.points()
+
+    def info_point(p: Any) -> dict[str, Any]:
+        return {
+            "id": p.id, "nom": p.nom, "type": p.type, "declencheur": p.declencheur,
+            "cree_le": p.cree_le.isoformat(), "etiquette": p.etiquette, "commit": p.commit,
+            "resume": p.resume, "agent": p.agent, "carte": p.carte,
+        }  # fmt: skip
+
+    @app.get("/api/sauvegardes")
+    async def sauvegardes() -> dict[str, Any]:
+        if contexte.points is None:
+            return {"disponible": False, "points": []}
+        points = await asyncio.to_thread(lambda: service_points().lister())
+        return {"disponible": True, "points": [info_point(p) for p in points]}
+
+    @app.post("/api/sauvegardes", status_code=201)
+    async def creer_point(nouveau: NouveauPoint) -> dict[str, Any]:
+        service = service_points()
+        try:
+            r = await asyncio.to_thread(
+                lambda: service.creer(nouveau.nom.strip(), type="manuel", declencheur="interface")
+            )
+        except Exception as exc:  # secret détecté, disque plein, dépôt verrouillé…
+            raise HTTPException(409, f"Point non créé : {exc}") from exc
+        return {
+            "id": r.id, "nom": r.nom, "etiquette": r.etiquette, "commit": r.commit,
+            "resume": r.resume, "pause_ms": round(r.duree_pause_ms, 1),
+        }  # fmt: skip
+
+    @app.get("/api/sauvegardes/comparer")
+    async def comparer_points(avant: str, apres: str) -> dict[str, Any]:
+        service = service_points()
+        try:
+            changements = await asyncio.to_thread(lambda: service.comparer(avant, apres))
+        except Exception as exc:
+            raise HTTPException(404, f"Comparaison impossible : {exc}") from exc
+        return {"changements": [{"type": c.type, "chemin": c.chemin} for c in changements]}
 
     # --- Flux en direct ------------------------------------------------------------------
 

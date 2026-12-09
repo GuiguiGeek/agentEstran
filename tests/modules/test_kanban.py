@@ -350,6 +350,7 @@ def test_cu_12_reprise_prioritaire_apres_bail_expire(
     assert reprise.id == premiere
 
 
+# EF-KAN-01 : chaque agent a son propre kanban (dans son agent.db).
 def test_carte_assignee_a_un_autre_agent_ignoree(kanban: KanbanSQLite) -> None:
     creer(kanban, "pour b", agent="b")
     assert run(kanban.prendre_prochaine("a", 60)) is None

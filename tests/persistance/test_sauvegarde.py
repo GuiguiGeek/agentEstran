@@ -115,6 +115,8 @@ def fichiers_donnees(depot: Path) -> dict[str, bytes]:
 # --- export ------------------------------------------------------------------------------------
 
 
+# EF-VER-02 : l'état (configuration, kanban, boucles ; mémoire et bible plus bas) part dans
+# un dépôt d'état Git distinct du code.
 def test_et_sav_01_point_complet_arborescence_et_etiquette(
     points: PointsSauvegarde, donnees: DossierDonnees
 ) -> None:

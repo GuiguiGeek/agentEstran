@@ -41,7 +41,7 @@ VER, SAV, ACC.
 | 1.7 Dépôt d'état et sauvegardes ✓ | Export déterministe, dulwich, scanner de secrets, points de sauvegarde et restauration, verrou d'instance | VER, SAV, ET-VER-01 à 04, ET-SAV-01 à 05 |
 | 1.8 Interface minimale ✓ | API FastAPI locale, SPA React Aria : kanban, état des agents, journal ; tests axe-core ([ADR 0015](adr/0015-interface-minimale.md)) | ACC, ET-UI-01, ET-ACC-01, 02 |
 | 1.9 Démarrage automatique | systemd utilisateur (ou système sur Pi et VPS), LaunchAgent, tâche planifiée Windows, commande `estran demarrage` | PLT-03 |
-| 1.10 Recette du lot | Test de reprise par injection de pannes, prototype de mesures de performance (section 13.3) | QUA-01 |
+| 1.10 Recette du lot ✓ | Test de reprise par injection de pannes, prototype de mesures de performance (section 13.3), matrice de traçabilité ; [rapport](recette/lot-1.md), [ADR 0032](adr/0032-recette-du-lot-1.md) | QUA-01, ET-QUA-06 |
 
 ## Lot 2 : contexte et mémoire
 

@@ -432,6 +432,7 @@ def test_bud_01_plafond_de_carte_par_defaut(banc: Banc) -> None:
 # --- Commandes (EF-HUM-07, 08) ---------------------------------------------------------------
 
 
+# EF-KAN-09 : le kanban est aussi consultable depuis Telegram (« /kanban »).
 def test_hum_07_commandes_minimales(banc: Banc) -> None:
     centre = banc.centre()
     assert "/statut" in run(centre.traiter(commande("/aide")))

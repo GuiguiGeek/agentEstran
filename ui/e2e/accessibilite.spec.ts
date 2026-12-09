@@ -1,4 +1,5 @@
-// ET-ACC-02 : axe-core sur chaque écran et chaque thème livré, zéro violation.
+// ET-ACC-02 : axe-core sur chaque écran et chaque thème livré, zéro violation. Couvre la part
+// automatisable d'EF-ACC-01 (RGAA), EF-ACC-03 (intitulés, rôles, états) et EF-ACC-04 (contrastes).
 // Les thèmes sont lus dans le dossier des thèmes livrés : un nouveau thème est testé
 // automatiquement.
 
@@ -18,6 +19,7 @@ const PAGES = [
   { chemin: "/", titre: "Agents" },
   { chemin: "/kanban", titre: "Kanban" },
   { chemin: "/journal", titre: "Journal" },
+  { chemin: "/sauvegardes", titre: "Sauvegardes" },
   { chemin: "/apparence", titre: "Apparence" },
 ];
 

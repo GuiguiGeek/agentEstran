@@ -79,6 +79,19 @@ export type ConfigInterface = {
   reglages: Reglages;
 };
 
+export type PointSauvegarde = {
+  id: string;
+  nom: string;
+  type: string;
+  declencheur: string;
+  cree_le: string;
+  etiquette: string | null;
+  commit: string | null;
+  resume: string;
+  agent: string | null;
+  carte: string | null;
+};
+
 export type Theme = { id: string; nom: string; description: string; mode: string };
 
 export class ErreurApi extends Error {
@@ -142,6 +155,16 @@ export const api = {
     params.set("limite", String(filtres.limite ?? 200));
     return requete<{ spans: Span[] }>(`/api/journal?${params}`);
   },
+  sauvegardes: () => requete<{ disponible: boolean; points: PointSauvegarde[] }>("/api/sauvegardes"),
+  creerPoint: (nom: string) =>
+    requete<{ etiquette: string; resume: string }>("/api/sauvegardes", {
+      method: "POST",
+      body: JSON.stringify({ nom }),
+    }),
+  comparerPoints: (avant: string, apres: string) =>
+    requete<{ changements: { type: string; chemin: string }[] }>(
+      `/api/sauvegardes/comparer?${new URLSearchParams({ avant, apres })}`,
+    ),
   interface: () => requete<{ config: ConfigInterface; themes: Theme[] }>("/api/interface"),
   enregistrerInterface: (config: ConfigInterface) =>
     requete<{ config: ConfigInterface }>("/api/interface", {
