@@ -7,6 +7,18 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Monitoring, première partie du lot 5 (ADR 0034, 0035) : relevés de la machine toutes les
+  10 s par psutil (contrat `Plateforme` 0.3.0, `mesurer_machine`, table `mesure_machine` de
+  `telemetrie.db`, migration télémétrie `0002`) ; moteur d'alertes du superviseur
+  (`config/alertes.yaml` relu à chaud, schéma publié, sept règles par défaut, seuils, canaux,
+  rappels et plages de silence, envoi Telegram puis e-mail en secours, contrat
+  `RegistreAlertes` 0.1.0, table `alerte`, migration commune `0007`, commande
+  `estran alertes`) ; API `machine`, `couts`, `alertes`, `propositions` et événement SSE
+  `alertes` ; interface : tableau de bord, pages Propositions, Tâches planifiées, Alertes,
+  Coûts et Machine, graphiques ECharts accessibles avec tableau des données et jauges
+  `<meter>` (EF-ALR-01 à 03, EF-VIS-05, EF-VIS-11, EF-TDB-01, 02, 05, EF-ACC-06, ET-UI-02,
+  ET-OBS-05).
+
 - Recherche proactive en lecture seule (lot 4, étape 4.7, ADR 0033) : quand aucune carte
   n'est éligible, l'agent explore un thème de ses projets (`config/proactif.yaml`, relu à
   chaud, schéma publié) avec les seuls outils de lecture (`lecture`, `reseau`) que la

@@ -37,3 +37,5 @@ celle qui la remplace.
 | [0031](0031-mesure-de-perte-apres-compaction.md) | Mesure de la perte après compaction | proposée |
 | [0032](0032-recette-du-lot-1.md) | Corrections de la recette du lot 1 : points automatiques, boucles orphelines | proposée |
 | [0033](0033-recherche-proactive.md) | Recherche proactive en lecture seule | proposée |
+| [0034](0034-monitoring-releves-et-vues.md) | Monitoring : relevés de la machine et vues graphiques | proposée |
+| [0035](0035-alertes.md) | Alertes du superviseur | proposée |

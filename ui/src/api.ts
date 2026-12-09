@@ -92,6 +92,88 @@ export type PointSauvegarde = {
   carte: string | null;
 };
 
+export type Alerte = {
+  id: string;
+  regle: string;
+  cle: string;
+  gravite: "info" | "avertissement" | "critique";
+  titre: string;
+  detail: string;
+  agent: string | null;
+  occurrences: number;
+  ouverte_le: string | null;
+  vue_le: string | null;
+  notifiee_le: string | null;
+  acquittee_le: string | null;
+  resolue_le: string | null;
+  active: boolean;
+};
+
+export type Alertes = { acquittement_disponible: boolean; actives: Alerte[]; historique: Alerte[] };
+
+export type PointMachine = {
+  instant: string;
+  cpu: number;
+  ram: number;
+  disque: number;
+  temperature: number | null;
+};
+
+export type Machine = {
+  tranche_s: number;
+  points: PointMachine[];
+  dernier: {
+    instant: string;
+    cpu: number;
+    ram: number;
+    ram_utilisee_mo: number;
+    ram_totale_mo: number;
+    disque: number;
+    disque_libre_go: number;
+    temperature: number | null;
+  } | null;
+};
+
+export type TotalCout = { nom: string; cout: number; tokens: number };
+
+export type EtatBudget = {
+  portee: string;
+  cible: string | null;
+  periode: string;
+  mesure: string;
+  consomme: number;
+  limite: number;
+  fraction: number;
+  libelle: string;
+};
+
+export type Couts = {
+  jours: string[];
+  series: { nom: string; valeurs: number[] }[];
+  par_modele: TotalCout[];
+  par_agent: TotalCout[];
+  par_projet: TotalCout[];
+  total: number;
+  tokens: number;
+  budgets: EtatBudget[] | null;
+};
+
+export type Declencheur = {
+  nom: string;
+  type: string;
+  agent: string;
+  projet: string;
+  actif: boolean;
+  description: string;
+  prochaine: string | null;
+  derniere: string | null;
+  declenchements: number;
+  ignores: number;
+  resume_cout: string;
+};
+
+export type Proposition = Carte & { agent: string; rapport: string | null; cree_le?: string };
+
 export type Theme = { id: string; nom: string; description: string; mode: string };
 
 export class ErreurApi extends Error {
@@ -165,6 +247,19 @@ export const api = {
     requete<{ changements: { type: string; chemin: string }[] }>(
       `/api/sauvegardes/comparer?${new URLSearchParams({ avant, apres })}`,
     ),
+  alertes: () => requete<Alertes>("/api/alertes"),
+  acquitter: (id: string) =>
+    requete<Alerte>(`/api/alertes/${encodeURIComponent(id)}/acquitter`, { method: "POST" }),
+  machine: (minutes: number) => requete<Machine>(`/api/machine?minutes=${minutes}`),
+  couts: (jours: number) => requete<Couts>(`/api/couts?jours=${jours}`),
+  planification: () =>
+    requete<{ disponible: boolean; declencheurs: Declencheur[] }>("/api/planification"),
+  declencher: (nom: string) =>
+    requete<{ entree: string }>(`/api/planification/${encodeURIComponent(nom)}/declencher`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  propositions: () => requete<{ propositions: Proposition[] }>("/api/propositions"),
   interface: () => requete<{ config: ConfigInterface; themes: Theme[] }>("/api/interface"),
   enregistrerInterface: (config: ConfigInterface) =>
     requete<{ config: ConfigInterface }>("/api/interface", {
@@ -200,4 +295,34 @@ export function dateLisible(iso: string | null | undefined): string {
   if (!iso) return "—";
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : formatDate.format(date);
+}
+
+export const LIBELLES_GRAVITE: Record<string, string> = {
+  critique: "Critique",
+  avertissement: "Avertissement",
+  info: "Information",
+};
+
+export const CLASSES_GRAVITE: Record<string, string> = {
+  critique: "erreur",
+  avertissement: "alerte",
+  info: "info",
+};
+
+const formatJour = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit" });
+const formatHeure = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+/** « 09/12 » pour une date AAAA-MM-JJ (sans décalage de fuseau). */
+export function jourCourt(jour: string): string {
+  const [a = 1970, m = 1, j = 1] = jour.split("-").map(Number);
+  return formatJour.format(new Date(a, m - 1, j));
+}
+
+export function heureCourte(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : formatHeure.format(date);
+}
+
+export function montant(v: number): string {
+  return v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 4 : 2 });
 }

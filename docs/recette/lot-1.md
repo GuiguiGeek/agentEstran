@@ -103,7 +103,7 @@ Scénarios de recette documentés :
 | --- | --- | --- |
 | EF-VER-07 | Relier le dépôt d'état à un dépôt GitHub privé depuis l'interface et choisir la fréquence de synchronisation : non fait (la configuration `depot_etat.distant` existe, ni la synchronisation ni l'envoi LFS). | Étape à planifier avec le lot 5 (assistant) ou avant, à décider. |
 | EF-PLT-02 | Signaler et désactiver proprement un outil indisponible sur la plateforme : aucun outil dépendant de la plateforme n'existe encore. | Étape 4.5 (outils, MCP, bac à sable). |
-| EF-ACC-06 | Alternative textuelle des graphiques : l'interface du lot 1 n'a pas de graphique. | Avec ECharts (ET-UI-02, lot 5). |
+| EF-ACC-06 | Alternative textuelle des graphiques : l'interface du lot 1 n'a pas de graphique. | **Fermé** au lot 5 (ADR 0034) : description et tableau des données de chaque graphique ECharts. |
 
 Couverture partielle à garder en tête : EF-SAV-05 (restauration complète testée, mais
 seulement en ligne de commande). EF-ROUT-08 (forcer un niveau ou un modèle par carte, projet

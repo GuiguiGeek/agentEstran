@@ -5,12 +5,18 @@ import type { ReactNode } from "react";
 import { api } from "./api";
 import type { Etat, Span } from "./api";
 
-type Ecouteur = { journal?: (spans: Span[]) => void; kanban?: (agent: string) => void };
+type Ecouteur = {
+  journal?: (spans: Span[]) => void;
+  kanban?: (agent: string) => void;
+  alertes?: () => void;
+};
 
 type Direct = {
   etat: Etat | null;
   erreurEtat: string | null;
   connecte: boolean;
+  /** Alertes ouvertes (EF-ALR-03), pour l'en-tête et le tableau de bord. */
+  alertesOuvertes: number;
   ecouter: (ecouteur: Ecouteur) => () => void;
   annoncer: (message: string) => void;
 };
@@ -27,6 +33,7 @@ export function FournisseurDirect({ children }: { children: ReactNode }) {
   const [etat, setEtat] = useState<Etat | null>(null);
   const [erreurEtat, setErreurEtat] = useState<string | null>(null);
   const [connecte, setConnecte] = useState(false);
+  const [alertesOuvertes, setAlertesOuvertes] = useState(0);
   const [annonce, setAnnonce] = useState("");
   const ecouteurs = useRef(new Set<Ecouteur>());
   const enAttente = useRef<string[]>([]);
@@ -55,6 +62,10 @@ export function FournisseurDirect({ children }: { children: ReactNode }) {
       .etat()
       .then(setEtat)
       .catch((e: Error) => setErreurEtat(e.message));
+    api
+      .alertes()
+      .then((r) => setAlertesOuvertes(r.actives.length))
+      .catch(() => undefined);
     const source = new EventSource("/api/flux");
     source.onopen = () => setConnecte(true);
     source.onerror = () => setConnecte(false);
@@ -70,11 +81,16 @@ export function FournisseurDirect({ children }: { children: ReactNode }) {
       const { agent } = JSON.parse((e as MessageEvent<string>).data) as { agent: string };
       ecouteurs.current.forEach((x) => x.kanban?.(agent));
     });
+    source.addEventListener("alertes", (e) => {
+      const { actives } = JSON.parse((e as MessageEvent<string>).data) as { actives: number };
+      setAlertesOuvertes(actives);
+      ecouteurs.current.forEach((x) => x.alertes?.());
+    });
     return () => source.close();
   }, []);
 
   return (
-    <ContexteDirect.Provider value={{ etat, erreurEtat, connecte, ecouter, annoncer }}>
+    <ContexteDirect.Provider value={{ etat, erreurEtat, connecte, alertesOuvertes, ecouter, annoncer }}>
       {children}
       <div className="visuellement-cache" role="status" aria-live="polite" aria-atomic="true">
         {annonce}

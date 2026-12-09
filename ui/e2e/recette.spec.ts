@@ -5,8 +5,14 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 const PAGES = [
+  { chemin: "/tableau-de-bord", titre: "Tableau de bord" },
   { chemin: "/", titre: "Agents" },
   { chemin: "/kanban", titre: "Kanban" },
+  { chemin: "/propositions", titre: "Propositions" },
+  { chemin: "/planification", titre: "Tâches planifiées" },
+  { chemin: "/alertes", titre: "Alertes" },
+  { chemin: "/couts", titre: "Coûts" },
+  { chemin: "/machine", titre: "Machine" },
   { chemin: "/journal", titre: "Journal" },
   { chemin: "/sauvegardes", titre: "Sauvegardes" },
   { chemin: "/apparence", titre: "Apparence" },
