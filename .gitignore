@@ -43,3 +43,9 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 *.swp
+
+# Interface web : dépendances et application construite (pnpm build).
+ui/node_modules/
+ui/test-results/
+ui/playwright-report/
+src/estran/api/statique/

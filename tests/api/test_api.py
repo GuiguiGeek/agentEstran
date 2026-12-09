@@ -1,0 +1,314 @@
+"""Étape 1.8 : API locale de l'interface minimale (ET-UI-01, ET-SEC-06, ET-THM-06)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import socket
+from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from estran.api import ContexteApi, creer_application, ouvrir_socket, verifier_hote
+from estran.api.application import suivre
+from estran.api.donnees import transitions_proprietaire
+from estran.core.liaison import TypeMessage
+from estran.interfaces.erreurs import ErreurConfiguration
+from estran.interfaces.types import Carte, EtatCarte, Evenement, StatutEvenement
+from estran.modules.telemetrie import PuitsSQLite
+from estran.persistance import DossierDonnees, initialiser
+from estran.themes.polices import POLICES, regles_font_face
+
+BASE = "http://127.0.0.1:8765"
+ECRITURE = {"X-Estran": "1"}
+
+
+@pytest.fixture
+def dossier(tmp_path: Path) -> DossierDonnees:
+    d = DossierDonnees(tmp_path / "donnees")
+    initialiser(d, ["principal"])
+    return d
+
+
+@pytest.fixture
+def contexte(dossier: DossierDonnees, tmp_path: Path) -> Iterator[ContexteApi]:
+    c = ContexteApi(dossier, tmp_path / "interface.yaml")
+    yield c
+    c.fermer()
+
+
+@pytest.fixture
+def client(contexte: ContexteApi) -> TestClient:
+    return TestClient(creer_application(contexte), base_url=BASE)
+
+
+def _spans(dossier: DossierDonnees, n: int = 3) -> None:
+    puits = PuitsSQLite(dossier.telemetrie_db, demarrer=False)
+    debut = datetime(2026, 12, 8, 20, 0, tzinfo=UTC)
+    for i in range(n):
+        puits.recevoir(
+            Evenement(
+                module="boucle",
+                nom="boucle.tour",
+                debut=debut + timedelta(seconds=i),
+                fin=debut + timedelta(seconds=i, milliseconds=30),
+                statut=StatutEvenement.ERREUR if i == 0 else StatutEvenement.OK,
+                attributs={"agent": "principal", "tour": f"t{i}"},
+            )
+        )
+    puits.vider_maintenant()
+    puits.fermer()
+
+
+# --- Sécurité --------------------------------------------------------------------------
+
+
+def test_hote_etranger_refuse(client: TestClient) -> None:
+    reponse = client.get("/api/etat", headers={"Host": "attaquant.example:8765"})
+    assert reponse.status_code == 421
+
+
+def test_ecriture_sans_en_tete_refusee(client: TestClient) -> None:
+    reponse = client.post("/api/agents/principal/cartes", json={"projet": "p", "titre": "t"})
+    assert reponse.status_code == 403
+
+
+def test_ecriture_depuis_origine_etrangere_refusee(client: TestClient) -> None:
+    reponse = client.post(
+        "/api/agents/principal/cartes",
+        json={"projet": "p", "titre": "t"},
+        headers={**ECRITURE, "Origin": "https://attaquant.example"},
+    )
+    assert reponse.status_code == 403
+
+
+def test_en_tetes_de_securite(client: TestClient) -> None:
+    reponse = client.get("/api/etat")
+    assert "frame-ancestors 'none'" in reponse.headers["content-security-policy"]
+    assert reponse.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize("hote", ["127.0.0.1", "::1", "localhost"])
+def test_hotes_de_bouclage_acceptes(hote: str) -> None:
+    verifier_hote(hote)
+
+
+@pytest.mark.parametrize("hote", ["0.0.0.0", "192.168.1.10", "estran.local"])
+def test_hotes_reseau_refuses(hote: str) -> None:
+    with pytest.raises(ErreurConfiguration, match="ET-SEC-06"):
+        verifier_hote(hote)
+
+
+def test_port_occupe_remplace_par_un_port_libre() -> None:
+    occupant = socket.socket()
+    occupant.bind(("127.0.0.1", 0))
+    occupant.listen(1)
+    port = occupant.getsockname()[1]
+    try:
+        sock = ouvrir_socket("127.0.0.1", port)
+        try:
+            assert sock.getsockname()[1] not in (port, 0)
+        finally:
+            sock.close()
+    finally:
+        occupant.close()
+
+
+# --- État ------------------------------------------------------------------------------
+
+
+def test_etat_sans_superviseur(client: TestClient) -> None:
+    donnees = client.get("/api/etat").json()
+    assert donnees["superviseur"]["en_marche"] is False
+    assert donnees["commandes_disponibles"] is False
+    assert [a["nom"] for a in donnees["agents"]] == ["principal"]
+
+
+def test_etat_fourni_par_le_superviseur(dossier: DossierDonnees, tmp_path: Path) -> None:
+    etat = {
+        "pid": 42,
+        "agents": {"principal": {"nom": "principal", "etat": "actif", "redemarrages": 1}},
+    }
+    contexte = ContexteApi(dossier, tmp_path / "i.yaml", etat_superviseur=lambda: etat)
+    donnees = TestClient(creer_application(contexte), base_url=BASE).get("/api/etat").json()
+    assert donnees["superviseur"] | {"en_marche": True, "pid": 42} == donnees["superviseur"]
+    assert donnees["agents"][0]["etat"] == "actif"
+
+
+# --- Kanban ----------------------------------------------------------------------------
+
+
+def test_creer_puis_lister_une_carte(client: TestClient) -> None:
+    creee = client.post(
+        "/api/agents/principal/cartes",
+        json={"projet": "Estran", "titre": "Écrire l'ADR", "priorite": 2, "criteres": ["", "ok"]},
+        headers=ECRITURE,
+    )
+    assert creee.status_code == 201, creee.text
+    carte = creee.json()
+    assert carte["etat"] == "a_faire"
+    assert carte["criteres"] == ["ok"]
+    assert carte["transitions"] == ["bloque", "annule"]
+    tableau = client.get("/api/agents/principal/kanban").json()
+    assert tableau["projets"] == ["Estran"]
+    assert [c["titre"] for c in tableau["cartes"]] == ["Écrire l'ADR"]
+    assert tableau["etats"][0] == {"id": "a_faire", "libelle": "À faire"}
+
+
+def test_transition_du_proprietaire(client: TestClient) -> None:
+    carte = client.post(
+        "/api/agents/principal/cartes", json={"projet": "p", "titre": "t"}, headers=ECRITURE
+    ).json()
+    url = f"/api/agents/principal/cartes/{carte['id']}/transition"
+    bloquee = client.post(url, json={"vers": "bloque", "motif": "attente"}, headers=ECRITURE)
+    assert bloquee.json()["etat"] == "bloque"
+    # Démarrer une carte est réservé à l'agent : refus lisible.
+    refus = client.post(url, json={"vers": "en_cours"}, headers=ECRITURE)
+    assert refus.status_code == 409
+    assert "Bloqué" in refus.json()["detail"]
+
+
+def test_agent_inconnu(client: TestClient) -> None:
+    assert client.get("/api/agents/inconnu/kanban").status_code == 404
+    assert client.get("/api/agents/..%2Fx/kanban").status_code == 404
+
+
+def test_transitions_proprietaire() -> None:
+    assert transitions_proprietaire(EtatCarte.TERMINE) == []
+    assert EtatCarte.EN_COURS not in transitions_proprietaire(EtatCarte.A_FAIRE)
+    assert transitions_proprietaire(EtatCarte.BLOQUE) == [EtatCarte.A_FAIRE, EtatCarte.ANNULE]
+
+
+# --- Commandes -------------------------------------------------------------------------
+
+
+def test_commandes_sans_superviseur(client: TestClient) -> None:
+    reponse = client.post(
+        "/api/agents/principal/commandes", json={"action": "suspendre"}, headers=ECRITURE
+    )
+    assert reponse.status_code == 503
+
+
+def test_commandes_transmises(dossier: DossierDonnees, tmp_path: Path) -> None:
+    recues: list[tuple[str, TypeMessage, Mapping[str, Any]]] = []
+
+    async def commander(agent: str, type_: TypeMessage, champs: Mapping[str, Any]) -> bool:
+        recues.append((agent, type_, champs))
+        return True
+
+    contexte = ContexteApi(dossier, tmp_path / "i.yaml", commander=commander)
+    client = TestClient(creer_application(contexte), base_url=BASE)
+    url = "/api/agents/principal/commandes"
+    assert client.post(url, json={"action": "message"}, headers=ECRITURE).status_code == 422
+    ok = client.post(url, json={"action": "message", "texte": " Bonjour "}, headers=ECRITURE)
+    assert ok.status_code == 202
+    assert recues == [("principal", TypeMessage.MESSAGE, {"texte": "Bonjour"})]
+
+
+# --- Journal ---------------------------------------------------------------------------
+
+
+def test_journal_du_plus_recent_au_plus_ancien(client: TestClient, dossier: DossierDonnees) -> None:
+    _spans(dossier)
+    spans = client.get("/api/journal").json()["spans"]
+    assert [s["attributs"]["tour"] for s in spans] == ["t2", "t1", "t0"]
+    assert spans[0]["agent"] == "principal"
+    assert spans[0]["debut"].endswith("+00:00")
+    erreurs = client.get("/api/journal", params={"statut": "erreur"}).json()["spans"]
+    assert [s["attributs"]["tour"] for s in erreurs] == ["t0"]
+
+
+def test_flux_signale_etat_kanban_et_journal(contexte: ContexteApi) -> None:
+    async def scenario() -> list[str]:
+        noms: list[str] = []
+        flux = suivre(contexte, intervalle=0.01)
+        noms.append((await anext(flux))[0])
+        _spans(contexte.dossier, 1)
+        await contexte.kanban("principal").creer(Carte(projet="p", titre="t"))
+        for _ in range(2):
+            noms.append((await anext(flux))[0])
+        await flux.aclose()
+        return noms
+
+    assert asyncio.run(scenario()) == ["etat", "journal", "kanban"]
+
+
+# --- Apparence et polices --------------------------------------------------------------
+
+
+def test_interface_lecture_et_enregistrement(client: TestClient, contexte: ContexteApi) -> None:
+    lu = client.get("/api/interface").json()
+    assert lu["config"]["theme"] == "systeme"
+    assert "neon-nocturne" in [t["id"] for t in lu["themes"]]
+    config = lu["config"] | {"theme": "neon-nocturne"}
+    config["reglages"] = config["reglages"] | {"police": "dyslexie", "taille_texte": 150}
+    assert client.put("/api/interface", json=config, headers=ECRITURE).status_code == 200
+    relu = contexte.config_interface()
+    assert relu.theme == "neon-nocturne"
+    assert relu.reglages.police == "dyslexie"
+    inconnu = config | {"theme": "absent"}
+    assert client.put("/api/interface", json=inconnu, headers=ECRITURE).status_code == 422
+
+
+def test_theme_css_avec_polices(client: TestClient) -> None:
+    css = client.get("/api/theme.css", params={"theme": "borne-arcade", "police": "dyslexie"})
+    assert css.status_code == 200
+    assert css.headers["content-type"].startswith("text/css")
+    assert '@font-face {\n  font-family: "OpenDyslexic"' in css.text
+    ligne = next(x for x in css.text.splitlines() if "--estran-typographie-police-texte" in x)
+    assert "OpenDyslexic" in ligne
+    assert client.get("/api/theme.css", params={"theme": "absent"}).status_code == 422
+
+
+def test_polices_embarquees_servies(client: TestClient) -> None:
+    for police in POLICES:
+        for _, nom in police.presents():
+            reponse = client.get(f"/polices/{police.dossier}/{nom}")
+            assert reponse.status_code == 200
+            assert len(reponse.content) > 10_000
+
+
+def test_polices_obligatoires_presentes() -> None:
+    """ET-THM-06 : une police basse vision et une police dyslexie, avec leur licence."""
+    presentes = {p.famille: p for p in POLICES if len(p.presents()) == 4}
+    assert "OpenDyslexic" in presentes
+    assert {"Luciole", "Atkinson Hyperlegible"} & set(presentes)
+    css = regles_font_face("/polices")
+    for famille in presentes:
+        assert f'font-family: "{famille}"' in css
+
+
+def test_luciole_utilisee_des_que_ses_fichiers_sont_la() -> None:
+    luciole = next(p for p in POLICES if p.famille == "Luciole")
+    css = regles_font_face()
+    assert ('"Luciole"' in css) == bool(luciole.presents())
+
+
+def test_page_d_accueil(client: TestClient) -> None:
+    reponse = client.get("/")
+    assert reponse.status_code in (200, 503)
+    assert '<html lang="fr"' in reponse.text
+
+
+def test_route_api_inconnue(client: TestClient) -> None:
+    assert client.get("/api/nimporte").status_code == 404
+
+
+def test_openapi_publie(client: TestClient) -> None:
+    schema = client.get("/api/openapi.json").json()
+    assert "/api/agents/{agent}/kanban" in schema["paths"]
+    json.dumps(schema)
+
+
+def test_cli_interface_refuse_une_adresse_reseau(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from estran.cli import main
+
+    code = main(["interface", "--racine", str(tmp_path / "d"), "--hote", "0.0.0.0"])
+    assert code == 1
+    assert "ET-SEC-06" in capsys.readouterr().err
