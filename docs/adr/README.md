@@ -26,3 +26,5 @@ celle qui la remplace.
 | [0019](0019-budgets-et-registres-du-controle.md) | Budgets et registres partagés du contrôle | proposée |
 | [0020](0020-politique-et-circuit-d-approbation.md) | Politique d'approbation, permissions d'outils et circuit d'approbation | proposée |
 | [0021](0021-canaux-et-centre-de-controle.md) | Canaux Telegram et e-mail, centre de contrôle du propriétaire | proposée |
+| [0030](0030-competences.md) | Compétences | proposée |
+| [0031](0031-mesure-de-perte-apres-compaction.md) | Mesure de la perte après compaction | proposée |
