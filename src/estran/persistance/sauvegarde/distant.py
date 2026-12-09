@@ -1039,7 +1039,10 @@ def _cloner(
         for ref, sha in locales.items():
             repo.refs[Ref(ref)] = ObjectID(sha)
         repo.refs.set_symbolic_ref(Ref(b"HEAD"), BRANCHE)
-        repo.get_worktree().reset_index()
+        # Seule la config du dépôt compte : un filtre LFS déclaré dans la config
+        # Git globale de la machine (git-lfs installé) lancerait un processus
+        # externe, alors qu'Estran gère lui-même ses pointeurs.
+        repo.get_worktree().reset_index(config=repo.get_config())
         etat = EtatSynchro(
             distant=distant.affichable(),
             derniere=datetime.now(UTC).isoformat(timespec="seconds"),
