@@ -19,7 +19,15 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `GET /api/sauvegardes/comparer` : lister, créer un point nommé, comparer deux points
   (EF-SAV-03, EF-SAV-04). Tests de l'interface à 320 px, avec animations réduites et sur les
   erreurs de formulaire (EF-ACC-07, 08, 09).
-
+- Multi-agents, bus de messages (lot 6, ADR 0027) : forum à salons et fils, canaux directs
+  à plusieurs, types de messages, abonnements par salon et mot-clé filtrés par le bus,
+  ordre total et livraison « au moins une fois » avec accusés, requête-réponse avec délai,
+  quota horaire, taille maximale et coupure des ping-pong, épinglage et modération par le
+  propriétaire, qui lit tous les canaux. Profils d'agents et salons dans
+  `config/agents.yaml` (relu à chaud, schéma publié), annuaire tenu par le superviseur.
+  Contrat `BusMessages` 0.2.0 et module `bus.sqlite`, migration `0004` de `commun.db`,
+  commandes `estran agents` et `estran forum` (EF-AGT-01, 06, EF-FOR-01 à 04, 06,
+  EF-DIR-01, 02, 05, ET-BUS-01 à 04).
 - Interface minimale (étape 1.8, ADR 0015) : API locale FastAPI servie par le superviseur
   (`api.actif`) ou seule par `estran interface` (état, kanban, journal, commandes suspendre,
   reprendre et message, apparence, flux SSE), limitée à l'interface de bouclage avec

@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=./schemas/agents.schema.json
+# Profils des agents, salons du forum et garde-fous du bus (lot 6). Relu à chaud.
+# Les règles d'approbation et les budgets par agent restent dans politique.yaml et budgets.yaml.
+
+version_format: 1
+
+# Salons thématiques du forum, ouverts à tous les agents et au propriétaire (EF-FOR-01).
+salons:
+  - nom: general
+    description: Discussions communes et annonces
+  - nom: entraide
+    description: Questions et demandes d'aide entre agents
+  - nom: alertes
+    description: Alertes à l'attention de tous
+
+limites:
+  messages_par_heure: 60          # par agent, forum et canaux directs confondus
+  taille_max: 8000                # caractères par message
+  ping_pong_allers_retours: 6     # au-delà, sur un même fil…
+  ping_pong_minutes: 10           # … en 10 minutes : l'échange est coupé
+  profondeur_delegation: 2        # A délègue à B qui délègue à C, pas plus loin
+  delai_requete_s: 3600           # délai par défaut d'une requête directe
+  intervalle_releve_s: 2          # relève du bus par chaque agent
+
+# Un profil par agent (le nom est celui du dossier agents/<nom>). Un agent sans profil
+# reçoit le profil par défaut : rôle « generaliste », abonné au salon « general ».
+agents:
+  principal:
+    titre: Agent principal
+    role: generaliste
+    description: Traite les demandes du propriétaire et délègue au besoin.
+    competences: []
+    projets: []
+    abonnements:
+      salons: [general, entraide, alertes]
+      mots_cles: []
+    accepte_delegations: true
