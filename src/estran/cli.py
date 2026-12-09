@@ -44,6 +44,7 @@ from estran import __version__
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
 from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
+from estran.cli_outils import ajouter_analyseur as ajouter_analyseur_outils
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
 from estran.core.registre_modeles import (
@@ -272,6 +273,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
     ajouter_commandes(sous)
     ajouter_analyseur_controle(sous)
+    ajouter_analyseur_outils(sous)
     return p
 
 
@@ -764,6 +766,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_controle import commande_controle
 
         return commande_controle(args)
+    if args.commande == "outils":
+        from estran.cli_outils import commande_outils
+
+        return commande_outils(args)
     if args.commande == "modules":
         for module in lister_modules():
             print(f"{module.nom}\t{module.cible}")

@@ -54,6 +54,9 @@ jobs:
           uv run estran donnees initialiser --racine "${{ runner.temp }}/estran" --agent principal
           uv run estran donnees etat --racine "${{ runner.temp }}/estran"
           uv run estran modeles verifier
+          uv run estran outils verifier
+          uv run estran outils lister
+          uv run estran outils bac
 
   interface:
     # Interface web (étape 1.8) : typage, construction, puis tests de bout en bout et

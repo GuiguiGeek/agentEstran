@@ -1,0 +1,349 @@
+{
+  "$defs": {
+    "CategorieAction": {
+      "description": "Catégories d'actions soumises aux règles d'approbation (EF-HUM-01).\n\nUn outil déclare les catégories de ses effets (``categories`` dans ``decrire``) ; la\nrègle la plus restrictive de ces catégories s'applique.",
+      "enum": [
+        "lecture",
+        "ecriture",
+        "modification_fichiers",
+        "suppression",
+        "execution",
+        "reseau",
+        "envoi_externe",
+        "publication",
+        "depense",
+        "identifiants"
+      ],
+      "title": "CategorieAction",
+      "type": "string"
+    },
+    "ConfigBac": {
+      "additionalProperties": false,
+      "properties": {
+        "mecanisme": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "podman",
+            "docker",
+            "bubblewrap",
+            "sandbox-exec",
+            "wsl",
+            "restreint"
+          ],
+          "title": "Mecanisme",
+          "type": "string"
+        },
+        "image": {
+          "default": "docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+          "title": "Image",
+          "type": "string"
+        },
+        "limites": {
+          "$ref": "#/$defs/LimitesBac"
+        }
+      },
+      "title": "ConfigBac",
+      "type": "object"
+    },
+    "ConfigWeb": {
+      "additionalProperties": false,
+      "properties": {
+        "moteur": {
+          "default": "duckduckgo",
+          "enum": [
+            "duckduckgo",
+            "searxng"
+          ],
+          "title": "Moteur",
+          "type": "string"
+        },
+        "searxng_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Searxng Url"
+        },
+        "resultats_max": {
+          "default": 8,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Resultats Max",
+          "type": "integer"
+        },
+        "taille_page_max_ko": {
+          "default": 2048,
+          "minimum": 16,
+          "title": "Taille Page Max Ko",
+          "type": "integer"
+        },
+        "delai_s": {
+          "default": 30,
+          "exclusiveMinimum": 0,
+          "title": "Delai S",
+          "type": "number"
+        },
+        "bloquer_adresses_privees": {
+          "default": true,
+          "title": "Bloquer Adresses Privees",
+          "type": "boolean"
+        }
+      },
+      "title": "ConfigWeb",
+      "type": "object"
+    },
+    "DossierAutorise": {
+      "additionalProperties": false,
+      "description": "Dossier que les outils de fichiers et le bac à sable peuvent voir (ET-SBX-03).",
+      "properties": {
+        "chemin": {
+          "format": "path",
+          "title": "Chemin",
+          "type": "string"
+        },
+        "ecriture": {
+          "default": false,
+          "title": "Ecriture",
+          "type": "boolean"
+        },
+        "nom": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nom"
+        }
+      },
+      "required": [
+        "chemin"
+      ],
+      "title": "DossierAutorise",
+      "type": "object"
+    },
+    "LimitesBac": {
+      "additionalProperties": false,
+      "description": "Limites de chaque exécution (ET-SBX-01).",
+      "properties": {
+        "duree_s": {
+          "default": 120,
+          "exclusiveMinimum": 0,
+          "maximum": 86400,
+          "title": "Duree S",
+          "type": "number"
+        },
+        "memoire_mo": {
+          "default": 1024,
+          "minimum": 32,
+          "title": "Memoire Mo",
+          "type": "integer"
+        },
+        "cpu": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Cpu",
+          "type": "number"
+        },
+        "disque_mo": {
+          "default": 1024,
+          "minimum": 1,
+          "title": "Disque Mo",
+          "type": "integer"
+        },
+        "processus": {
+          "default": 128,
+          "minimum": 1,
+          "title": "Processus",
+          "type": "integer"
+        },
+        "sortie_ko": {
+          "default": 1024,
+          "minimum": 1,
+          "title": "Sortie Ko",
+          "type": "integer"
+        }
+      },
+      "title": "LimitesBac",
+      "type": "object"
+    },
+    "PorteeOutils": {
+      "additionalProperties": false,
+      "description": "Ce qu'un projet ajoute : dossiers et domaines autorisés.",
+      "properties": {
+        "dossiers": {
+          "items": {
+            "$ref": "#/$defs/DossierAutorise"
+          },
+          "title": "Dossiers",
+          "type": "array"
+        },
+        "reseau": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reseau",
+          "type": "array"
+        }
+      },
+      "title": "PorteeOutils",
+      "type": "object"
+    },
+    "ServeurMcp": {
+      "additionalProperties": false,
+      "description": "Serveur MCP dont on expose une liste blanche d'outils (EF-OUT-04).",
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "transport": {
+          "default": "stdio",
+          "enum": [
+            "stdio",
+            "http"
+          ],
+          "title": "Transport",
+          "type": "string"
+        },
+        "commande": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Commande",
+          "type": "array"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Env",
+          "type": "object"
+        },
+        "secrets_env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Secrets Env",
+          "type": "object"
+        },
+        "secrets_entetes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Secrets Entetes",
+          "type": "object"
+        },
+        "outils_exposes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Outils Exposes",
+          "type": "array"
+        },
+        "categories": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CategorieAction"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Categories"
+        },
+        "categories_outils": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/CategorieAction"
+            },
+            "type": "array"
+          },
+          "title": "Categories Outils",
+          "type": "object"
+        },
+        "delai_s": {
+          "default": 60,
+          "exclusiveMinimum": 0,
+          "title": "Delai S",
+          "type": "number"
+        }
+      },
+      "title": "ServeurMcp",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``config/outils.yaml``.",
+  "properties": {
+    "version_format": {
+      "const": 1,
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+    },
+    "dossiers": {
+      "items": {
+        "$ref": "#/$defs/DossierAutorise"
+      },
+      "title": "Dossiers",
+      "type": "array"
+    },
+    "reseau": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Reseau",
+      "type": "array"
+    },
+    "projets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/PorteeOutils"
+      },
+      "title": "Projets",
+      "type": "object"
+    },
+    "bac_a_sable": {
+      "$ref": "#/$defs/ConfigBac"
+    },
+    "web": {
+      "$ref": "#/$defs/ConfigWeb"
+    },
+    "mcp": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ServeurMcp"
+      },
+      "title": "Mcp",
+      "type": "object"
+    }
+  },
+  "title": "ConfigOutils",
+  "type": "object"
+}

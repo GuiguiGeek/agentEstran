@@ -7,6 +7,17 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Outils de base, MCP et bac à sable (lot 4, étape 4.5, ADR 0023 et 0024) : catalogue des
+  outils (fiche complète, catégories, plateformes) déclarés par points d'entrée `outil.<nom>`
+  comme les plugins ; outils de fichiers limités aux dossiers autorisés (`config/outils.yaml`),
+  exécution de commandes et de code en bac à sable, recherche web (DuckDuckGo ou SearXNG) et
+  lecture de pages, RAG, kanban, notification du propriétaire, messagerie inter-agents ;
+  serveurs MCP (SDK officiel 2.3.0) avec liste blanche et catégories configurées ; bac à sable
+  Podman ou Docker, bubblewrap, sandbox-exec, WSL2 ou mode restreint (approbation à chaque
+  exécution), limites par exécution, réseau coupé ou liste blanche de domaines par mandataire
+  filtrant ; contenus externes balisés ; commande `estran outils` (verifier, schema, lister,
+  bac, mcp). Contrat `BacASable` 0.2.0 (EF-OUT-03 à 07, ET-SBX-01 à 04, ET-PLG-04, ET-SEC-04).
+
 - Interface minimale (étape 1.8, ADR 0015) : API locale FastAPI servie par le superviseur
   (`api.actif`) ou seule par `estran interface` (état, kanban, journal, commandes suspendre,
   reprendre et message, apparence, flux SSE), limitée à l'interface de bouclage avec

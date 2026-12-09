@@ -200,6 +200,15 @@ class ConfigOutils(_Strict):
                     f"Nom de serveur MCP invalide : « {nom} » (lettres, chiffres, - et _)."
                 )
             serveur.verifier(nom)
+        for projet in [None, *self.projets]:
+            noms = [d.nom_montage() for d in self.dossiers_projet(projet)]
+            doublons = sorted({n for n in noms if noms.count(n) > 1 or n == "travail"})
+            if doublons:
+                raise ErreurConfiguration(
+                    f"Noms de dossiers en double ou réservés ({', '.join(doublons)})"
+                    + (f" pour le projet {projet}" if projet else "")
+                    + " : donner un « nom » distinct à chacun (« travail » est réservé)."
+                )
 
     def dossiers_projet(self, projet: str | None) -> list[DossierAutorise]:
         propres = self.projets[projet].dossiers if projet in self.projets else []
@@ -396,7 +405,7 @@ class EspaceFichiers:
             if racine is None or racine.nom == "travail":
                 raise ErreurPermanente(f"Dossier inconnu : « {parties[1]} ».")
             candidat = racine.chemin.joinpath(*parties[2:])
-        elif Path(chemin).is_absolute() or re.match(r"^[A-Za-z]:[\\/]", chemin):
+        elif brut.startswith("/") or Path(chemin).is_absolute() or re.match(r"^[A-Za-z]:/", brut):
             candidat = Path(chemin)
         elif parties and (r := self._racine_par_nom(parties[0])) is not None and r.nom != "travail":
             candidat = r.chemin.joinpath(*parties[1:])
