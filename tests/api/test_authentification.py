@@ -112,7 +112,8 @@ def test_ef_tdb_07_api_protegee(client: TestClient) -> None:
     for chemin in ("/api/etat", "/api/vues/chronologie", "/api/flux", "/api/alertes"):
         assert client.get(chemin).status_code == 401, chemin
     assert client.get("/api/theme.css").status_code == 200  # page de connexion stylée
-    assert client.get("/").status_code == 200  # l'application elle-même (sans données)
+    # L'application elle-même reste servie, sans données (503 si elle n'est pas construite).
+    assert client.get("/").status_code in (200, 503)
     # Création : protégée contre les requêtes intersites comme toute écriture.
     assert client.post("/api/session/configurer", json={"mot_de_passe": BON}).status_code == 403
     r = client.post("/api/session/configurer", json={"mot_de_passe": "court"}, headers=ECRITURE)
