@@ -12,7 +12,7 @@ from estran.persistance.identifiants import nouvel_ulid
 
 #: Version du schéma écrite dans chaque ligne ; incrémentée à chaque migration qui change le
 #: format d'une entité, pour que l'export et l'import sachent quel format ils lisent.
-VERSION_SCHEMA_AGENT = 4
+VERSION_SCHEMA_AGENT = 5
 VERSION_SCHEMA_COMMUN = 6
 
 FORMAT_HORODATAGE = "%Y-%m-%dT%H:%M:%S.%fZ"

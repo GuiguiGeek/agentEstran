@@ -782,3 +782,41 @@ class ResultatCompaction(BaseModel):
     retires: int = 0
     #: Modèle utilisé (``None`` pour la micro-compaction et la troncature).
     modele: str | None = None
+
+
+class StatutSessionProactive(StrEnum):
+    """Issue d'une session de recherche proactive (EF-PRO, ADR 0033)."""
+
+    EN_COURS = "en_cours"
+    #: Le modèle a rendu son rapport.
+    TERMINEE = "terminee"
+    #: Arrêtée avant le rapport : carte devenue éligible, budget, arrêt de l'agent…
+    INTERROMPUE = "interrompue"
+    #: Erreur imprévue (modèles indisponibles…) ; le rapport le dit.
+    ECHOUEE = "echouee"
+
+
+class SessionProactive(BaseModel):
+    """Une session de recherche proactive d'un agent (EF-PRO-01 à 04).
+
+    Le coût et les tokens sont mis à jour après chaque appel de modèle : le budget quotidien
+    dédié (EF-PRO-03) se lit dans ces lignes, session en cours comprise.
+    """
+
+    id: str = ""
+    projet: str
+    #: Sujet du thème exploré, tel que dans ``proactif.yaml``.
+    theme: str
+    debut: datetime | None = None
+    fin: datetime | None = None
+    statut: StatutSessionProactive = StatutSessionProactive.EN_COURS
+    motif: str = ""
+    tours: int = 0
+    cout: float = 0.0
+    tokens: int = 0
+    #: Carte « Terminé » du rapport (EF-PRO-04).
+    carte_rapport: str | None = None
+    #: Cartes proposées, « Bloqué » en attendant la décision du propriétaire.
+    propositions: list[str] = Field(default_factory=list)
+    #: Adresses consultées pendant la session.
+    sources: list[str] = Field(default_factory=list)

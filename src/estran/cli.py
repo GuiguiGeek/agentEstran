@@ -49,6 +49,7 @@ from estran.cli_memoire import executer as executer_memoire
 from estran.cli_multi_agents import ajouter_analyseurs as ajouter_analyseurs_multi_agents
 from estran.cli_outils import ajouter_analyseur as ajouter_analyseur_outils
 from estran.cli_planification import ajouter_analyseur as ajouter_analyseur_planification
+from estran.cli_proactif import ajouter_analyseur as ajouter_analyseur_proactif
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
 from estran.core.registre_modeles import (
@@ -244,6 +245,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--outils", type=Path, default=Path("config/outils.yaml"))
         commande.add_argument("--routage", type=Path, default=Path("config/routage.yaml"))
         commande.add_argument("--agents", type=Path, default=Path("config/agents.yaml"))
+        commande.add_argument("--proactif", type=Path, default=Path("config/proactif.yaml"))
         commande.add_argument("--env", type=Path, default=Path(".env"))
     superviseur.add_argument(
         "--planification", type=Path, default=Path("config/planification.yaml")
@@ -309,6 +311,7 @@ def _analyseur() -> argparse.ArgumentParser:
     ajouter_analyseur_controle(sous)
     ajouter_analyseur_outils(sous)
     ajouter_analyseur_planification(sous)
+    ajouter_analyseur_proactif(sous)
     ajouter_analyseurs_multi_agents(sous)
     return p
 
@@ -375,7 +378,7 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
             args.fichier, args.modeles, args.roles, args.politique, args.budgets,
             args.routage, args.agents,
             getattr(args, "planification", Path("config/planification.yaml")),
-            outils=args.outils,
+            outils=args.outils, proactif=args.proactif,
         )  # fmt: skip
         if args.commande == "agent":
             return executer_agent(args.nom, dossier, config, fichiers)
@@ -876,6 +879,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_planification import commande_planification
 
         return commande_planification(args)
+    if args.commande == "proactif":
+        from estran.cli_proactif import commande_proactif
+
+        return commande_proactif(args)
     if args.commande in ("agents", "forum"):
         from estran.cli_multi_agents import commande_agents, commande_forum
 

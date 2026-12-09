@@ -243,6 +243,8 @@ class OutilSousAgent:
             },
             "categories": [CategorieAction.LECTURE.value],
             "plateformes": ["*"],
+            # Ses outils écrivent peut-être : jamais dans la recherche proactive (ADR 0033).
+            "hors_proactif": True,
         }
 
     def _semaphore(self, simultanes: int) -> asyncio.Semaphore:

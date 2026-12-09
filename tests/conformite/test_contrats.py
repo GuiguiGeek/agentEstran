@@ -25,6 +25,8 @@ ATTENDUS = {
     "JournalCuration",
     # Ajouté à l'étape 2.6 (ADR 0030) : magasin des compétences.
     "Competences",
+    # Ajouté à l'étape 4.7 (ADR 0033) : sessions de recherche proactive.
+    "SessionsProactives",
 }  # fmt: skip
 
 

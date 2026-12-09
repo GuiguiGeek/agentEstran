@@ -125,7 +125,12 @@ outils de base, MCP et bac à sable par plateforme. Couvre ROUT, BUD, HUM, PLA, 
       simultanées, coût mensuel estimé (EF-PLA-01 à 05, EF-BUD-05 ;
       [ADR 0025](adr/0025-planification-et-declencheurs.md),
       [ADR 0026](adr/0026-cron-et-cout-mensuel.md)).
-- [ ] 4.7 Mode proactif en lecture seule (PRO).
+- [x] 4.7 Mode proactif en lecture seule : thèmes par projet, outils de lecture seuls, liens
+      connus seulement, budget quotidien dédié, arrêt dès qu'une carte est éligible, rapport
+      « Terminé » et propositions « Bloqué » à valider, désactivable par agent et par projet,
+      commande `estran proactif` (EF-PRO-01 à 05 ;
+      [ADR 0033](adr/0033-recherche-proactive.md)). Reste : vue des propositions dans
+      l'interface (lot 5).
 
 ## Lot 5 : interface et monitoring
 

@@ -179,5 +179,11 @@ def test_agent_assemble_avec_le_catalogue_et_les_outils_mcp(tmp_path: Any) -> No
             return set(assemble.boucle._definitions)
 
         assert "mcp_calc_jeton" in run(mcp())
+        # La recherche proactive (étape 4.7) relit les outils : celui du serveur MCP, déclaré
+        # en lecture, lui est ouvert ; l'exécution de commandes ne l'est jamais.
+        assert assemble.proactif is not None
+        permis = set(assemble.proactif.outils_permis("site"))
+        assert {"mcp_calc_jeton", "lire_fichier"} <= permis
+        assert "executer_commande" not in permis and "creer_carte" not in permis
     finally:
         assemble.fermer()

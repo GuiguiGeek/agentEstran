@@ -569,6 +569,10 @@ class BoucleAgentique:
         """Noms des outils inscrits (ceux qu'un sous-agent peut hériter, ADR 0029)."""
         return sorted(self._outils)
 
+    def outils_inscrits(self) -> list[Outil]:
+        """Outils inscrits, MCP compris (lus par la recherche proactive, ADR 0033)."""
+        return [self._outils[nom] for nom in sorted(self._outils)]
+
     async def attendre_curations(self) -> None:
         """Attend les curations en cours (arrêt propre, tests)."""
         if self._curations:

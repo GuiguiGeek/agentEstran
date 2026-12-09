@@ -369,6 +369,8 @@ def test_agent_assemble_avec_l_outil_sous_agent(dossier: DossierDonnees) -> None
     )  # fmt: skip
     try:
         assert "sous_agent" in assemble.boucle.noms_outils()
+        assert assemble.proactif is not None
+        assert "sous_agent" not in assemble.proactif.outils_permis(None)
         outil = assemble.boucle._outils["sous_agent"]
         resultat = run(outil.executer({"titre": "t", "consignes": "c"}, {}))
         assert resultat["statut"] == "reussi"
