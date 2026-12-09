@@ -26,4 +26,5 @@ celle qui la remplace.
 | [0019](0019-budgets-et-registres-du-controle.md) | Budgets et registres partagés du contrôle | proposée |
 | [0020](0020-politique-et-circuit-d-approbation.md) | Politique d'approbation, permissions d'outils et circuit d'approbation | proposée |
 | [0021](0021-canaux-et-centre-de-controle.md) | Canaux Telegram et e-mail, centre de contrôle du propriétaire | proposée |
+| [0022](0022-routeur.md) | Routeur de complexité : règles, classement par modèle, escalade | proposée |
 | [0032](0032-recette-du-lot-1.md) | Corrections de la recette du lot 1 : points automatiques, boucles orphelines | proposée |

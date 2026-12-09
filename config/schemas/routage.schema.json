@@ -1,0 +1,229 @@
+{
+  "$defs": {
+    "Conditions": {
+      "additionalProperties": false,
+      "description": "Conditions d'une règle : toutes celles renseignées doivent être vraies.",
+      "properties": {
+        "mots_cles": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Mots Cles",
+          "type": "array"
+        },
+        "etiquettes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Etiquettes",
+          "type": "array"
+        },
+        "projets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Projets",
+          "type": "array"
+        },
+        "agents": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "taille_min_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taille Min Tokens"
+        },
+        "taille_max_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taille Max Tokens"
+        },
+        "sous_carte": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sous Carte"
+        },
+        "outils": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Outils",
+          "type": "array"
+        },
+        "criteres_min": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Criteres Min"
+        }
+      },
+      "title": "Conditions",
+      "type": "object"
+    },
+    "Forcage": {
+      "additionalProperties": false,
+      "properties": {
+        "niveau": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Niveau"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "modele": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Modele"
+        }
+      },
+      "title": "Forcage",
+      "type": "object"
+    },
+    "ForcagesRoutage": {
+      "additionalProperties": false,
+      "properties": {
+        "projets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Forcage"
+          },
+          "title": "Projets",
+          "type": "object"
+        },
+        "agents": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Forcage"
+          },
+          "title": "Agents",
+          "type": "object"
+        }
+      },
+      "title": "ForcagesRoutage",
+      "type": "object"
+    },
+    "Niveau": {
+      "description": "Niveaux de modèles utilisés par le routeur.",
+      "enum": [
+        "leger",
+        "standard",
+        "expert"
+      ],
+      "title": "Niveau",
+      "type": "string"
+    },
+    "RegleRoutage": {
+      "additionalProperties": false,
+      "properties": {
+        "nom": {
+          "minLength": 1,
+          "title": "Nom",
+          "type": "string"
+        },
+        "niveau": {
+          "$ref": "#/$defs/Niveau"
+        },
+        "si": {
+          "$ref": "#/$defs/Conditions"
+        },
+        "motif": {
+          "default": "",
+          "title": "Motif",
+          "type": "string"
+        }
+      },
+      "required": [
+        "nom",
+        "niveau"
+      ],
+      "title": "RegleRoutage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``routage.yaml``.",
+  "properties": {
+    "version_format": {
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+    },
+    "regles": {
+      "items": {
+        "$ref": "#/$defs/RegleRoutage"
+      },
+      "title": "Regles",
+      "type": "array"
+    },
+    "forcer": {
+      "$ref": "#/$defs/ForcagesRoutage"
+    },
+    "seuil_confiance": {
+      "default": 0.6,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Seuil Confiance",
+      "type": "number"
+    },
+    "niveau_par_defaut": {
+      "$ref": "#/$defs/Niveau",
+      "default": "standard"
+    },
+    "classement_par_modele": {
+      "default": true,
+      "title": "Classement Par Modele",
+      "type": "boolean"
+    },
+    "plafond_escalades": {
+      "default": 2,
+      "minimum": 0,
+      "title": "Plafond Escalades",
+      "type": "integer"
+    }
+  },
+  "title": "ConfigRoutage",
+  "type": "object"
+}

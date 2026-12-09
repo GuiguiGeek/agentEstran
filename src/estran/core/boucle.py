@@ -129,6 +129,20 @@ class Generateur(Protocol):
     ) -> ResultatAppel: ...
 
 
+@runtime_checkable
+class GenerateurModele(Protocol):
+    """Appel d'un modèle désigné par son nom (modèle forcé, EF-ROUT-08)."""
+
+    async def generer_pour_modele(
+        self,
+        nom: str,
+        messages: Sequence[MessageModele],
+        outils: Sequence[dict[str, Any]] = (),
+        parametres: dict[str, Any] | None = None,
+        agent: str | None = None,
+    ) -> ResultatAppel: ...
+
+
 class GenerateurRole(Protocol):
     async def generer_pour_role(
         self,
@@ -350,6 +364,15 @@ class _Attente(Exception):
         self.details = details
 
 
+class _Escalade(Exception):
+    """Échec qui relance la carte au niveau supérieur (EF-ROUT-05), comme une validation
+    négative : erreurs d'outil répétées."""
+
+    def __init__(self, motif: str) -> None:
+        super().__init__(motif)
+        self.motif = motif
+
+
 class _BailPerdu(Exception):
     """Une autre boucle tient désormais la carte : on la laisse sans y toucher."""
 
@@ -377,6 +400,10 @@ class _Etat:
     modeles: list[str] = field(default_factory=list)
     messages_proprietaire: list[str] = field(default_factory=list)
     detecteur: dict[str, Any] = field(default_factory=dict)
+    #: Décision de routage (EF-ROUT-09) et modèle forcé éventuel (EF-ROUT-08).
+    routage: dict[str, Any] | None = None
+    #: Erreurs d'outil d'affilée (EF-ROUT-05).
+    erreurs_outils: int = 0
     approuvees: list[str] = field(default_factory=list)
     #: Clé refusée par le propriétaire (ou demande expirée) → son commentaire.
     refusees: dict[str, str] = field(default_factory=dict)
@@ -399,6 +426,8 @@ class _Etat:
             "modeles": list(self.modeles),
             "messages_proprietaire": list(self.messages_proprietaire),
             "detecteur": self.detecteur,
+            "routage": self.routage,
+            "erreurs_outils": self.erreurs_outils,
             "approuvees": list(self.approuvees),
             "refusees": dict(self.refusees),
             "attente": self.attente,
@@ -422,6 +451,8 @@ class _Etat:
             modeles=list(d.get("modeles", [])),
             messages_proprietaire=list(d.get("messages_proprietaire", [])),
             detecteur=dict(d.get("detecteur", {})),
+            routage=d.get("routage"),
+            erreurs_outils=int(d.get("erreurs_outils", 0)),
             approuvees=list(d.get("approuvees", [])),
             refusees=dict(d.get("refusees", {})),
             attente=d.get("attente"),
@@ -616,6 +647,8 @@ class BoucleAgentique:
             return await self._suspendre(carte, id_boucle, etat, attente)
         except _Arret as arret:
             return await self._interrompre(carte, id_boucle, etat, arret)
+        except _Escalade as escalade:
+            return await self._escalader(carte, id_boucle, etat, escalade.motif)
         except ErreurPermanente as exc:
             return await self._interrompre(carte, id_boucle, etat, _Arret(str(exc)))
 
@@ -626,7 +659,31 @@ class BoucleAgentique:
             await self._point(id_boucle, EtapeBoucle.CURATION, etat)
         motif = verdict.motif if verdict else ""
         recu = await self._cloturer(carte, id_boucle, etat, statut, motif, verdict)
+        if statut is StatutBoucle.ECHOUEE:
+            await self._notifier_si_bloquee(carte)
         return ResultatBoucle(statut, carte.id, id_boucle, motif, recu)
+
+    async def _escalader(
+        self, carte: Carte, id_boucle: str, etat: _Etat, motif: str
+    ) -> ResultatBoucle:
+        """Relance au niveau supérieur, par la même voie qu'une validation négative."""
+        actuelle = await self._kanban.lire(carte.id)
+        if actuelle.etat is EtatCarte.EN_COURS:
+            await self._kanban.transitionner(
+                carte.id, EtatCarte.EN_VALIDATION, acteur=Acteur.AGENT, agent=self.agent
+            )
+        if (await self._kanban.lire(carte.id)).etat is EtatCarte.EN_VALIDATION:
+            await self._kanban.conclure_validation(carte.id, self.agent, False, motif)
+        signaler("routage.escalade", niveau=etat.niveau, motif=motif)
+        recu = await self._cloturer(carte, id_boucle, etat, StatutBoucle.ECHOUEE, motif, None)
+        await self._notifier_si_bloquee(carte)
+        return ResultatBoucle(StatutBoucle.ECHOUEE, carte.id, id_boucle, motif, recu)
+
+    async def _notifier_si_bloquee(self, carte: Carte) -> None:
+        """Escalades épuisées : la carte est bloquée, le propriétaire est prévenu (EF-ROUT-06)."""
+        actuelle = await self._kanban.lire(carte.id)
+        if actuelle.etat is EtatCarte.BLOQUE:
+            await self._notifier(f"Carte « {carte.titre} » bloquée. {actuelle.motif or ''}")
 
     async def _reprendre(self, carte: Carte, id_boucle: str, etat: _Etat) -> None:
         """Reprise d'une boucle restée ouverte : crash, ou retour du propriétaire."""
@@ -760,11 +817,18 @@ class BoucleAgentique:
     async def _router(self, carte: Carte, etat: _Etat) -> Carte:
         niveau = carte.niveau
         motif = "niveau de la carte"
-        if niveau is None and self._routeur is not None:
+        if self._routeur is not None:
+            # Appelé même pour une carte déjà classée : le niveau de la carte prime, mais un
+            # modèle forcé par le propriétaire s'applique (EF-ROUT-08).
             decision = await self._routeur.classer(carte)
             niveau, motif = decision.niveau.value, decision.motif
+            etat.routage = decision.model_dump(mode="json")
         if niveau is None:
             niveau, motif = Niveau.STANDARD.value, "niveau par défaut"
+        if etat.routage is None:
+            decideur = "carte" if carte.niveau else "defaut"
+            etat.routage = {"niveau": niveau, "decideur": decideur, "motif": motif,
+                            "modele": "", "confiance": 1.0, "cout": 0.0}  # fmt: skip
         if carte.niveau != niveau:
             carte = await self._kanban.modifier(
                 carte.id, {"niveau": niveau}, acteur=Acteur.AGENT, agent=self.agent
@@ -812,6 +876,7 @@ class BoucleAgentique:
                     return
 
                 instantane = detecteur.etat()
+                erreurs_avant = etat.erreurs_outils
                 resultats: list[MessageModele] = []
                 try:
                     for index, appel in enumerate(appels):
@@ -826,6 +891,7 @@ class BoucleAgentique:
                     # les actions déjà faites rendront leur résultat sans être refaites.
                     detecteur.restaurer(instantane)
                     etat.detecteur = instantane
+                    etat.erreurs_outils = erreurs_avant
                     raise
 
                 await self._journal.enregistrer_tour(
@@ -844,6 +910,11 @@ class BoucleAgentique:
                 await self._point(id_boucle, EtapeBoucle.TOURS, etat)
                 if motif is not None:
                     raise _Arret(f"Coupe-circuit : {motif}.", coupe_circuit=True)
+                if etat.erreurs_outils >= self.config.erreurs_outils_avant_escalade:
+                    raise _Escalade(
+                        f"{etat.erreurs_outils} erreurs d'outil d'affilée au niveau "
+                        f"{etat.niveau} ; dernière : {str(resultats[-1].contenu)[:300]}"
+                    )
 
     async def _appeler_modele(
         self, carte: Carte, id_boucle: str, etat: _Etat, niveau: Niveau
@@ -856,10 +927,17 @@ class BoucleAgentique:
                     contenu=f"<message_proprietaire>\n{texte}\n</message_proprietaire>",
                 )
             )
+        modele_force = (etat.routage or {}).get("modele") or ""
+        definitions = self._definitions_pour(carte.projet)
         with span("boucle.tour", rang=etat.rang + 1) as s:
-            appel = await self._generateur.generer_pour_niveau(
-                niveau, etat.messages, self._definitions_pour(carte.projet), agent=self.agent
-            )
+            if modele_force and isinstance(self._generateur, GenerateurModele):
+                appel = await self._generateur.generer_pour_modele(
+                    modele_force, etat.messages, definitions, agent=self.agent
+                )
+            else:
+                appel = await self._generateur.generer_pour_niveau(
+                    niveau, etat.messages, definitions, agent=self.agent
+                )
             s.definir(modele=appel.modele, appels_outils=len(appel.reponse.appels_outils))
         r = appel.reponse
         etat.cout += r.cout
@@ -898,8 +976,10 @@ class BoucleAgentique:
         arguments = appel.get("arguments", {})
         outil = self._outils.get(nom)
         if outil is None:
+            etat.erreurs_outils += 1
             return f"Erreur : outil inconnu « {nom} »."
         if not isinstance(arguments, dict):
+            etat.erreurs_outils += 1
             return f"Erreur : paramètres illisibles pour « {nom} » (objet JSON attendu)."
         motif = detecteur.observer_appel(nom, arguments)
         if motif is not None:
@@ -986,7 +1066,9 @@ class BoucleAgentique:
                 texte = f"{type(exc).__name__} : {exc}"
                 await self._journal.marquer_action(action.id, StatutAction.ECHOUEE, texte)
                 s.definir(statut_action=StatutAction.ECHOUEE.value)
+                etat.erreurs_outils += 1
                 return "Erreur : " + _tronquer(texte, maximum)
+            etat.erreurs_outils = 0
             texte = _texte(brut)
             await self._journal.marquer_action(action.id, StatutAction.FAITE, texte)
             s.definir(statut_action=StatutAction.FAITE.value)
@@ -1112,6 +1194,7 @@ class BoucleAgentique:
                 for a in actions
             ],
             verdict=verdict,
+            routage=etat.routage,
         )
         await self._journal.cloturer_boucle(id_boucle, statut, recu)
         await self._point(id_boucle, EtapeBoucle.CLOTURE, etat)

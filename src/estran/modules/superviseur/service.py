@@ -105,6 +105,7 @@ def commande_agent(lancement: Lancement, agent: str) -> list[str]:
         "--roles", str(f.roles.resolve()),
         "--politique", str(f.politique.resolve()),
         "--budgets", str(f.budgets.resolve()),
+        "--routage", str(f.routage.resolve()),
     ]  # fmt: skip
     if lancement.fichier_env is not None:
         commande += ["--env", str(lancement.fichier_env.resolve())]
