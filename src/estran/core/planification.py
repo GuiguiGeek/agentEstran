@@ -495,7 +495,8 @@ class Planificateur:
         self.config = config
         self._registre = registre
         self._kanban = kanban
-        self._agents = list(agents) if agents is not None else None
+        #: Liste partagée : le superviseur la tient à jour (agents créés ou retirés).
+        self._agents = agents if isinstance(agents, list) or agents is None else list(agents)
         self._budgets = budgets
         self._reveiller = reveiller
         self._notifier = notifier

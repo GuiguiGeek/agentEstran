@@ -16,6 +16,10 @@ entièrement validée par le superviseur, puis chaque agent l'applique au début
 suivante ; invalide, elle est refusée, l'ancienne reste active et l'erreur est affichée dans
 l'état (ET-CFG-02).
 
+Avec ``agents_voulus``, il suit aussi la liste des agents à faire tourner (EF-AGT-05) : un
+agent créé est lancé, un agent suspendu ou supprimé est arrêté proprement, sans toucher aux
+autres (EF-AGT-03).
+
 L'arrêt propre (ET-ARC-03) demande à chaque agent de finir son tour en ``delai_arret_s``,
 puis termine de force ceux qui ne sont pas sortis ; l'appelant vide ensuite la télémétrie.
 """
@@ -165,10 +169,20 @@ class EtatSuperviseur:
         }
 
 
-def _signature(fichiers: Sequence[Path]) -> tuple[tuple[int, int] | None, ...]:
-    resultat: list[tuple[int, int] | None] = []
+def _signature(fichiers: Sequence[Path]) -> tuple[Any, ...]:
+    """Empreinte des fichiers surveillés ; un dossier compte pour tous ses fichiers."""
+    resultat: list[Any] = []
     for f in fichiers:
         try:
+            if f.is_dir():
+                resultat.append(
+                    tuple(
+                        (e.name, e.stat().st_mtime_ns, e.stat().st_size)
+                        for e in sorted(f.iterdir())
+                        if e.is_file()
+                    )
+                )
+                continue
             st = f.stat()
         except OSError:
             resultat.append(None)
@@ -193,6 +207,7 @@ class Superviseur:
         publier: Callable[[Mapping[str, Any]], None] | None = None,
         horloge: Callable[[], float] = time.monotonic,
         periode_verification_s: float = PERIODE_VERIFICATION_S,
+        agents_voulus: Callable[[], tuple[Sequence[str], Mapping[str, str]]] | None = None,
     ) -> None:
         self.config = config or ConfigSuperviseur()
         self.etat = EtatSuperviseur(pid=pid, agents={n: SuiviAgent(n) for n in agents})
@@ -205,6 +220,10 @@ class Superviseur:
         self._periode = periode_verification_s
         self._processus: dict[str, ProcessusAgent] = {}
         self._arret = asyncio.Event()
+        self._agents_voulus = agents_voulus
+        #: Arrêt d'un seul agent (suspendu ou supprimé) et sa tâche de pilotage.
+        self._arrets: dict[str, asyncio.Event] = {}
+        self._taches: dict[str, asyncio.Task[None]] = {}
 
     # --- Pilotage ------------------------------------------------------------------------
 
@@ -226,23 +245,83 @@ class Superviseur:
 
     async def executer(self) -> None:
         signaler("superviseur.demarrage", agents=sorted(self.etat.agents))
+        if self._agents_voulus is not None:
+            await self.reconcilier()
+        else:
+            for nom in self.etat.agents:
+                self._lancer_pilotage(nom)
         self.publier()
-        taches = [
-            asyncio.create_task(self._piloter(nom), name=f"estran-agent-{nom}")
-            for nom in self.etat.agents
-        ]
         surveillance = asyncio.create_task(self._surveiller_config(), name="estran-config")
         try:
             await self._arret.wait()
         finally:
             self.etat.arret = True
             self.publier()
-            await asyncio.gather(*taches, return_exceptions=True)
+            await asyncio.gather(*self._taches.values(), return_exceptions=True)
             surveillance.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await surveillance
             signaler("superviseur.arret")
             self.publier()
+
+    def _lancer_pilotage(self, nom: str) -> None:
+        self.etat.agents.setdefault(nom, SuiviAgent(nom))
+        self._arrets[nom] = asyncio.Event()
+        self._taches[nom] = asyncio.create_task(self._piloter(nom), name=f"estran-agent-{nom}")
+
+    async def reconcilier(self) -> None:
+        """Lance les agents voulus qui ne tournent pas, arrête les autres (EF-AGT-05)."""
+        if self._agents_voulus is None or self._arret.is_set():
+            return
+        try:
+            voulus, suspendus = self._agents_voulus()
+        except Exception as exc:  # disque illisible : on garde l'existant
+            signaler("superviseur.agents", statut=StatutEvenement.ERREUR, erreur=str(exc))
+            return
+        change = False
+        for nom in voulus:
+            tache = self._taches.get(nom)
+            if tache is None or tache.done():
+                journal.info("[%s] lancé.", nom)
+                self._lancer_pilotage(nom)
+                change = True
+        for nom in [n for n in self._taches if n not in voulus]:
+            self._arrets[nom].set()
+            tache = self._taches.pop(nom)
+            with contextlib.suppress(Exception):
+                await tache
+            self._arrets.pop(nom, None)
+            change = True
+            if nom in suspendus:
+                journal.info("[%s] suspendu : %s", nom, suspendus[nom])
+            else:
+                journal.info("[%s] retiré.", nom)
+        for nom, motif in suspendus.items():
+            suivi = self.etat.agents.setdefault(nom, SuiviAgent(nom))
+            if suivi.etat is not EtatAgent.SUSPENDU or suivi.motif_suspension != motif:
+                suivi.etat, suivi.pid, suivi.motif_suspension = EtatAgent.SUSPENDU, None, motif
+                change = True
+        for nom in [n for n in self.etat.agents if n not in voulus and n not in suspendus]:
+            del self.etat.agents[nom]
+            change = True
+        if change:
+            signaler("superviseur.agents", agents=sorted(voulus), suspendus=sorted(suspendus))
+            self.publier()
+
+    def _arret_agent(self, nom: str) -> bool:
+        return self._arret.is_set() or (nom in self._arrets and self._arrets[nom].is_set())
+
+    async def _attendre_arret(self, nom: str) -> None:
+        propre = self._arrets.get(nom)
+        if propre is None:
+            await self._arret.wait()
+            return
+        attentes = {asyncio.ensure_future(self._arret.wait()), asyncio.ensure_future(propre.wait())}
+        try:
+            await asyncio.wait(attentes, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for attente in attentes:
+                attente.cancel()
 
     async def _piloter(self, nom: str) -> None:
         suivi = self.etat.agents[nom]
@@ -251,10 +330,10 @@ class Superviseur:
             self.config.redemarrage_max_s,
             self.config.stabilite_s,
         )
-        while not self._arret.is_set():
+        while not self._arret_agent(nom):
             debut = self._horloge()
             motif = await self._une_vie(suivi)
-            if self._arret.is_set():
+            if self._arret_agent(nom):
                 break
             duree = self._horloge() - debut
             delai = politique.delai(duree)
@@ -273,7 +352,7 @@ class Superviseur:
             )
             self.publier()
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._arret.wait(), delai)
+                await asyncio.wait_for(self._attendre_arret(nom), delai)
             suivi.prochaine_relance_s = None
         suivi.etat = EtatAgent.ARRETE
         suivi.pid = None
@@ -294,7 +373,7 @@ class Superviseur:
         self.publier()
         lecture = asyncio.create_task(self._lire(suivi, processus))
         fin = asyncio.create_task(processus.attendre())
-        arret = asyncio.create_task(self._arret.wait())
+        arret = asyncio.create_task(self._attendre_arret(suivi.nom))
         motif = ""
         try:
             while True:
@@ -386,6 +465,8 @@ class Superviseur:
             if nouvelle != a_chaud:
                 a_chaud = nouvelle
                 await self.recharger()
+            # Agents créés, suspendus, repris ou supprimés (EF-AGT-05).
+            await self.reconcilier()
             nouvelle = _signature(self._fichiers_redemarrage)
             if nouvelle != froid:
                 froid = nouvelle

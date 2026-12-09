@@ -5,6 +5,9 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 - ``GET /api/etat`` : superviseur et agents ;
 - ``GET /api/agents/{agent}/kanban``, ``POST …/cartes``, ``POST …/cartes/{id}/transition`` ;
 - ``POST /api/agents/{agent}/commandes`` : suspendre, reprendre, message (superviseur requis) ;
+- ``POST /api/agents``, ``POST /api/agents/{agent}/cloner``, ``PUT …/suspension``,
+  ``DELETE /api/agents/{agent}`` : créer, cloner, suspendre ou reprendre durablement, et
+  mettre à la corbeille un agent (EF-AGT-05, ADR 0034 ; superviseur requis) ;
 - ``GET /api/journal`` : derniers spans de télémétrie ;
 - ``GET|POST /api/sauvegardes``, ``GET /api/sauvegardes/comparer`` : lister, créer un point
   nommé, comparer deux points (EF-SAV-03, EF-SAV-04 ; ajouté par la recette 1.10) ;
@@ -44,6 +47,7 @@ from estran.interfaces.erreurs import (
     CarteIntrouvable,
     ConflitConcurrent,
     ErreurConfiguration,
+    ErreurPermanente,
     TransitionInterdite,
 )
 from estran.interfaces.types import Carte, EtatCarte
@@ -80,6 +84,22 @@ class DemandeTransition(BaseModel):
 
 class NouveauPoint(BaseModel):
     nom: str = Field(min_length=1, max_length=80)
+
+
+class NouvelAgent(BaseModel):
+    nom: str = Field(min_length=1, max_length=63)
+    #: Champs du profil (voir agents.yaml) ; absent : profil par défaut.
+    profil: dict[str, Any] | None = None
+
+
+class Clonage(BaseModel):
+    nom: str = Field(min_length=1, max_length=63)
+    avec_rag: bool = False
+
+
+class Suspension(BaseModel):
+    suspendu: bool
+    motif: str = Field(default="", max_length=500)
 
 
 class Commande(BaseModel):
@@ -203,6 +223,57 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         if not await contexte.commander(agent, type_, champs):
             raise HTTPException(409, f"L'agent {agent} ne tourne pas en ce moment.")
         return {"agent": agent, "action": commande.action, "transmise": True}
+
+    # --- Gestion des agents (EF-AGT-05) -------------------------------------------------
+
+    def gestion() -> Any:
+        if contexte.gestion is None:
+            raise HTTPException(
+                503,
+                "Gestion des agents indisponible : l'interface ne tourne pas dans le "
+                "superviseur (lancer « estran superviseur »).",
+            )
+        return contexte.gestion
+
+    async def operation(action: Callable[[], Any]) -> Any:
+        try:
+            return await asyncio.to_thread(action)
+        except ErreurConfiguration as exc:
+            raise HTTPException(422, str(exc)) from None
+        except ErreurPermanente as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @app.post("/api/agents", status_code=201)
+    async def creer_agent(demande: NouvelAgent) -> dict[str, Any]:
+        from estran.core.multi_agents import ProfilAgent
+
+        try:
+            profil = ProfilAgent.model_validate(demande.profil) if demande.profil else None
+        except ValidationError as exc:
+            raise HTTPException(422, str(exc)) from None
+        cree = await operation(lambda: gestion().creer(demande.nom, profil))
+        return {"nom": demande.nom, "profil": cree.model_dump(mode="json")}
+
+    @app.post("/api/agents/{agent}/cloner", status_code=201)
+    async def cloner_agent(agent: str, demande: Clonage) -> dict[str, Any]:
+        cree = await operation(
+            lambda: gestion().cloner(agent, demande.nom, avec_rag=demande.avec_rag)
+        )
+        return {"nom": demande.nom, "source": agent, "profil": cree.model_dump(mode="json")}
+
+    @app.put("/api/agents/{agent}/suspension")
+    async def suspendre_agent(agent: str, demande: Suspension) -> dict[str, Any]:
+        g = gestion()
+        if demande.suspendu:
+            await operation(lambda: g.suspendre(agent, demande.motif))
+        else:
+            await operation(lambda: g.reprendre(agent))
+        return {"agent": agent, "suspendu": demande.suspendu}
+
+    @app.delete("/api/agents/{agent}")
+    async def supprimer_agent(agent: str) -> dict[str, Any]:
+        corbeille = await operation(lambda: gestion().supprimer(agent))
+        return {"agent": agent, "corbeille": str(corbeille)}
 
     # --- Journal -------------------------------------------------------------------------
 

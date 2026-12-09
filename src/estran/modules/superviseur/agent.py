@@ -35,7 +35,7 @@ from estran.core.curation import CurateurModele, Curation
 from estran.core.evenements import BusEvenements, bus, definir_bus, instrumenter
 from estran.core.liaison import TypeMessage, decoder, encoder
 from estran.core.memoire import InjecteurContexte, OutilRappel
-from estran.core.multi_agents import ConfigAgents, charger_agents
+from estran.core.multi_agents import ConfigAgents, charger_agents, dossier_profils
 from estran.core.outils import CatalogueOutils, ConfigOutils, charger_config_outils
 from estran.core.politique import (
     ConfigPolitique,
@@ -238,7 +238,7 @@ class FichiersConfig:
         """Fichiers relus à chaud (ET-CFG-02)."""
         return (
             self.modeles, self.roles, self.politique, self.budgets, self.routage, self.agents,
-            self.outils, self.proactif,
+            dossier_profils(self.agents), self.outils, self.proactif,
         )  # fmt: skip
 
     def valider(self) -> None:

@@ -86,6 +86,8 @@ class ContexteApi:
     points: Callable[[], PointsSauvegarde] | None = None
     #: Planificateur du superviseur (étape 4.6) ; absent quand l'API tourne seule.
     planification: Any | None = None
+    #: Création, clonage, suspension et suppression d'agents (EF-AGT-05, ADR 0034).
+    gestion: Any | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
 

@@ -140,7 +140,8 @@ class CentreControle:
     ) -> None:
         self._pilote = pilote
         self.planification = planification
-        self._agents = list(agents)
+        #: Liste partagée : le superviseur la tient à jour (agents créés ou retirés).
+        self._agents = agents if isinstance(agents, list) else list(agents)
         self._kanban = kanban
         self._approbations = approbations
         self._canaux = {c.nom: c for c in canaux}
