@@ -8,6 +8,7 @@
   profils dans ``commun.db`` ;
 - ``delegations`` : les délégations entre agents, leur état et leur coût (EF-COO-04, 05) ;
 - ``partager`` / ``partagees`` / ``retirer`` : le kanban partagé (EF-COO-01) ;
+- ``ressources`` : files des ressources partagées (EF-AGT-04, ADR 0040) ;
 - ``creer`` / ``cloner`` / ``suspendre`` / ``reprendre`` / ``supprimer`` : gérer les agents
   (EF-AGT-05, ADR 0036) ; le superviseur en marche applique le changement en quelques
   secondes.
@@ -91,6 +92,9 @@ def ajouter_analyseurs(sous: Any) -> None:
         "supprimer", help="Mettre un agent suspendu à la corbeille (données et profil)"
     )
     supprimer.add_argument("nom")
+    actions.add_parser(
+        "ressources", help="Files des ressources partagées : en cours, en attente, usage"
+    )
 
     forum = sous.add_parser("forum", help="Forum et canaux directs entre agents (lot 6)")
     _options_communes(forum)
@@ -153,6 +157,8 @@ def commande_agents(args: argparse.Namespace) -> int:
         dossier = _dossier(args)
         if args.action in ("creer", "cloner", "suspendre", "reprendre", "supprimer"):
             return _gerer(dossier, args)
+        if args.action == "ressources":
+            return asyncio.run(_ressources(dossier, config))
         if args.action != "annuaire":
             return asyncio.run(_coordination(dossier, args))
         fiches = synchroniser_annuaire(dossier.commun_db, config, dossier.agents_existants())
@@ -169,6 +175,22 @@ def commande_agents(args: argparse.Namespace) -> int:
     except ErreurEstran as exc:
         print(exc, file=sys.stderr)
         return 1
+
+
+async def _ressources(dossier: DossierDonnees, config: ConfigAgents) -> int:
+    from estran.modules.ressources import FileRessourcesSQLite
+
+    files = FileRessourcesSQLite(dossier.commun_db, lambda: config)
+    try:
+        for e in await files.etats():
+            usage = ", ".join(f"{a} {round(s)} s" for a, s in sorted(e.usage_s.items()))
+            print(f"{e.ressource} (capacité {e.capacite}) : "
+                  f"en cours {', '.join(e.accordes) or 'aucun'} ; "
+                  f"en attente {', '.join(e.en_attente) or 'aucun'} ; "
+                  f"usage sur une heure : {usage or 'aucun'}")  # fmt: skip
+    finally:
+        files.fermer()
+    return 0
 
 
 def _gerer(dossier: DossierDonnees, args: argparse.Namespace) -> int:

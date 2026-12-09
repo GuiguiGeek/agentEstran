@@ -346,3 +346,26 @@ class Competence(BaseCommun):
     remplacee_par: Mapped[str | None] = mapped_column(String(26))
     origine: Mapped[str] = mapped_column(String(32), default="proprietaire")
     sources: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class JetonRessource(BaseCommun):
+    """Demande d'une ressource partagée de la machine (EF-AGT-04, ADR 0040).
+
+    Un jeton attend (``attente``), est accordé (``accorde``) dans la limite de la capacité
+    de la ressource, puis fini (``fini``) : il reste une heure pour compter l'usage de
+    l'agent face à son quota. ``vu_le`` est renouvelé par le processus qui attend ou tient le
+    jeton ; un jeton qui n'est plus renouvelé (processus mort) est écarté.
+    """
+
+    __tablename__ = "jeton_ressource"
+    __table_args__ = (Index("ix_jeton_ressource_ressource_etat", "ressource", "etat"),)
+
+    ressource: Mapped[str] = mapped_column(String(63))
+    agent: Mapped[str] = mapped_column(String(63))
+    priorite: Mapped[int] = mapped_column(default=3)
+    #: attente, accorde ou fini.
+    etat: Mapped[str] = mapped_column(String(16), default="attente")
+    vu_le: Mapped[datetime]
+    accorde_le: Mapped[datetime | None]
+    fin_le: Mapped[datetime | None] = mapped_column(index=True)
+    duree_s: Mapped[float] = mapped_column(default=0.0)

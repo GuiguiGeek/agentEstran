@@ -174,7 +174,8 @@ délégation et sous-agents. Couvre AGT, FOR, DIR, COO.
       (EF-COO-02, EF-FOR-05 ; [ADR 0029](adr/0029-sous-agents-et-resumes-du-forum.md)).
 - [x] Créer, cloner, suspendre et supprimer un agent (EF-AGT-05 ;
       [ADR 0036](adr/0036-gestion-des-agents.md)). Écrans du tableau de bord avec le lot 5.
-- [ ] Files partagées avec priorité et quota par agent (EF-AGT-04).
+- [x] Files partagées avec priorité et quota par agent (EF-AGT-04 ;
+      [ADR 0040](adr/0040-files-des-ressources-partagees.md)).
 
 ## Lot 7 : consolidation
 
