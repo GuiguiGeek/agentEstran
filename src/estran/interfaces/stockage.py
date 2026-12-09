@@ -241,7 +241,7 @@ class Kanban(Protocol):
 
 
 @runtime_checkable
-@contrat("JournalBoucle", "0.1.0")
+@contrat("JournalBoucle", "0.2.0")
 class JournalBoucle(Protocol):
     """Boucles, tours, points de reprise et journal d'actions d'un agent (ET-BCL-01, QUA-01).
 
@@ -256,6 +256,12 @@ class JournalBoucle(Protocol):
 
     async def boucle_ouverte(self, id_carte: str) -> str | None:
         """La boucle encore « en cours » de cette carte (reprise après panne), s'il y en a."""
+        ...
+
+    async def boucles_ouvertes(self) -> list[tuple[str, str]]:
+        """Toutes les boucles « en cours », en paires (boucle, carte), des plus anciennes aux
+        plus récentes. Sert au démarrage à achever celles dont la carte est déjà conclue
+        (panne entre la conclusion et la clôture). Depuis 0.2.0."""
         ...
 
     async def ecrire_point(self, point: PointReprise) -> None:
