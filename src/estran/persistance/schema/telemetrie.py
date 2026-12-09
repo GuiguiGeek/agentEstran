@@ -15,7 +15,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from estran.persistance.schema.socle import CONVENTION_NOMS, HorodatageUTC
 
-VERSION_SCHEMA_TELEMETRIE = 1
+VERSION_SCHEMA_TELEMETRIE = 2
 
 
 class BaseTelemetrie(DeclarativeBase):
@@ -73,3 +73,23 @@ class Metrique(BaseTelemetrie):
     tokens_sortie: Mapped[int] = mapped_column(Integer, default=0)
     tokens_cache: Mapped[int] = mapped_column(Integer, default=0)
     cout: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class MesureMachine(BaseTelemetrie):
+    """Relevé de la machine (EF-VIS-11, ET-OBS-05), toutes les 10 s par défaut.
+
+    Purgé avec les spans détaillés (``retention_spans_jours``). Les pourcentages vont de 0
+    à 100 ; la température est absente quand le système ne la donne pas.
+    """
+
+    __tablename__ = "mesure_machine"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    instant: Mapped[datetime] = mapped_column(index=True)
+    cpu_pourcent: Mapped[float] = mapped_column(Float)
+    ram_pourcent: Mapped[float] = mapped_column(Float)
+    ram_utilisee_mo: Mapped[float] = mapped_column(Float)
+    ram_totale_mo: Mapped[float] = mapped_column(Float)
+    disque_pourcent: Mapped[float] = mapped_column(Float)
+    disque_libre_go: Mapped[float] = mapped_column(Float)
+    temperature_c: Mapped[float | None] = mapped_column(Float)

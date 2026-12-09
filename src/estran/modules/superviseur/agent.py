@@ -24,6 +24,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import IO, Any, ClassVar
 
+from estran.core.alertes import EVENEMENTS_ALERTES
 from estran.core.appel_modeles import AppelModeles
 from estran.core.boucle import BoucleAgentique, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete, charger_budgets
@@ -84,7 +85,7 @@ from estran.persistance import DossierDonnees
 TAILLE_FILE_SORTIE = 10_000
 
 #: Événements transmis au superviseur même quand la télémétrie est coupée.
-EVENEMENTS_ESSENTIELS = frozenset({"boucle.recu"})
+EVENEMENTS_ESSENTIELS = frozenset({"boucle.recu"}) | EVENEMENTS_ALERTES
 
 
 class SortieLiaison:
@@ -205,6 +206,8 @@ class FichiersConfig:
     outils: Path = Path("config/outils.yaml")
     #: Recherche proactive (étape 4.7), relue à chaud ; absente, aucun thème.
     proactif: Path = Path("config/proactif.yaml")
+    #: Règles d'alerte (lot 5, ADR 0035) : lues par le seul superviseur, qui les relit.
+    alertes: Path = Path("config/alertes.yaml")
 
     @property
     def fichier_interface(self) -> Path:

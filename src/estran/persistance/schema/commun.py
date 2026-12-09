@@ -137,6 +137,29 @@ class AlerteBudget(BaseCommun):
     cle: Mapped[str] = mapped_column(String(255), unique=True)
 
 
+class Alerte(BaseCommun):
+    """Alerte du superviseur (EF-ALR-01 à 03) : ouverte, rafraîchie, puis résolue.
+
+    Une seule alerte non résolue par ``(regle, cle)`` ; ``cle`` distingue les cibles d'une
+    même règle (agent, fournisseur, demande d'approbation…).
+    """
+
+    __tablename__ = "alerte"
+    __table_args__ = (Index(None, "regle", "cle"),)
+
+    regle: Mapped[str] = mapped_column(String(32))
+    cle: Mapped[str] = mapped_column(String(255))
+    gravite: Mapped[str] = mapped_column(String(16))
+    titre: Mapped[str] = mapped_column(Text)
+    detail: Mapped[str] = mapped_column(Text, default="")
+    agent: Mapped[str | None] = mapped_column(String(63))
+    occurrences: Mapped[int] = mapped_column(default=1)
+    vue_le: Mapped[datetime]
+    notifiee_le: Mapped[datetime | None]
+    acquittee_le: Mapped[datetime | None]
+    resolue_le: Mapped[datetime | None] = mapped_column(index=True)
+
+
 class Message(BaseCommun):
     """Message du bus : forum ou canal direct (spécifications techniques 8.1, ET-BUS-01).
 

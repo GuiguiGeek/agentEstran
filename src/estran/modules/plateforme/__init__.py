@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import ClassVar
 
-from estran.interfaces.systeme import Plateforme
+from estran.interfaces.systeme import MesureMachine, Plateforme
 from estran.modules.plateforme.demarrage import (
     Executeur,
     Mode,
@@ -52,7 +52,7 @@ def detecter_systeme() -> str:
 class PlateformeLocale:
     """Plateforme de la machine courante."""
 
-    __contrats_implementes__: ClassVar[dict[str, str]] = {"Plateforme": "0.2.0"}
+    __contrats_implementes__: ClassVar[dict[str, str]] = {"Plateforme": "0.3.0"}
 
     def __init__(
         self,
@@ -128,6 +128,11 @@ class PlateformeLocale:
         from estran.modules.bac_a_sable import detecter_mecanismes
 
         return detecter_mecanismes(self._systeme)
+
+    def mesurer_machine(self, dossier: Path) -> MesureMachine:
+        from estran.modules.plateforme.mesures import mesurer
+
+        return mesurer(dossier)
 
 
 # Vérification statique : PlateformeLocale respecte le contrat.

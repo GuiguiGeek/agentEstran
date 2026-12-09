@@ -43,12 +43,13 @@ from estran.interfaces.stockage import (
     JournalCuration,
     Kanban,
     Memoire,
+    RegistreAlertes,
     RegistreApprobations,
     RegistreConsommation,
     RegistrePlanification,
     SessionsProactives,
 )
-from estran.interfaces.systeme import Coffre, Plateforme
+from estran.interfaces.systeme import Coffre, MesureMachine, Plateforme
 
 __all__ = [
     "CONTRATS",
@@ -82,10 +83,12 @@ __all__ = [
     "JournalCuration",
     "Kanban",
     "Memoire",
+    "MesureMachine",
     "Outil",
     "Plateforme",
     "PolitiqueApprobation",
     "PuitsEvenements",
+    "RegistreAlertes",
     "RegistreApprobations",
     "RegistreConsommation",
     "RegistrePlanification",
