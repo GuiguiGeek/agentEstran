@@ -249,3 +249,52 @@ class CartePartagee(BaseCommun):
     resultat: Mapped[str] = mapped_column(Text, default="")
     cout: Mapped[float] = mapped_column(default=0.0)
     revision: Mapped[int] = mapped_column(default=0)
+
+
+class EntreePlanification(BaseCommun):
+    """File d'entrée de la planification : événements reçus pour un déclencheur (étape 4.6,
+    ADR 0025). Déposés par l'API, la CLI ou le centre de contrôle, traités par le
+    superviseur."""
+
+    __tablename__ = "entree_planification"
+    __table_args__ = (Index("ix_entree_planification_statut_recu", "statut", "recu_le"),)
+
+    declencheur: Mapped[str] = mapped_column(String(100))
+    source: Mapped[str] = mapped_column(String(32))
+    donnees: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    statut: Mapped[str] = mapped_column(String(16), default="attente")
+    motif: Mapped[str | None] = mapped_column(Text)
+    carte: Mapped[str | None] = mapped_column(String(26))
+    recu_le: Mapped[datetime]
+    traite_le: Mapped[datetime | None]
+
+
+class Declenchement(BaseCommun):
+    """Déclenchement réservé avant de créer sa carte : la clé unique empêche une carte en
+    double après un crash ; l'id devient celui de la carte (ADR 0025)."""
+
+    __tablename__ = "declenchement"
+    __table_args__ = (
+        UniqueConstraint("declencheur", "cle"),
+        Index("ix_declenchement_declencheur_cree", "declencheur", "cree_le"),
+    )
+
+    declencheur: Mapped[str] = mapped_column(String(100))
+    cle: Mapped[str] = mapped_column(String(200))
+    agent: Mapped[str] = mapped_column(String(63))
+    source: Mapped[str] = mapped_column(String(32))
+    carte: Mapped[str | None] = mapped_column(String(26))
+
+
+class EtatDeclencheur(BaseCommun):
+    """État d'un déclencheur entre deux redémarrages : échéances, compteurs, fichiers vus."""
+
+    __tablename__ = "etat_declencheur"
+
+    nom: Mapped[str] = mapped_column(String(100), unique=True)
+    empreinte: Mapped[str] = mapped_column(String(64), default="")
+    prochaine: Mapped[datetime | None]
+    derniere: Mapped[datetime | None]
+    nb_declenchements: Mapped[int] = mapped_column(default=0)
+    nb_ignores: Mapped[int] = mapped_column(default=0)
+    instantane: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

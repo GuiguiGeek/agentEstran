@@ -440,3 +440,20 @@ def test_migration_0002_conserve_les_cartes_de_l_etape_1_1(tmp_path: Path) -> No
     assert revenir(chemin, Base.AGENT, "0001").actuelle == "0001"
     with closing(sqlite3.connect(chemin)) as c:
         assert c.execute("SELECT mode_validation FROM carte").fetchone() == ("auto",)
+
+
+def test_ef_pla_03_echeance_la_plus_proche_d_abord_a_priorite_egale(
+    kanban: KanbanSQLite,
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    t = datetime(2026, 12, 9, tzinfo=UTC)
+    sans = creer(kanban, "sans échéance", priorite=2)
+    tard = creer(kanban, "tard", priorite=2, echeance=t + timedelta(days=3))
+    tot = creer(kanban, "tôt", priorite=2, echeance=t + timedelta(hours=2))
+    urgente = creer(kanban, "priorité 1", priorite=1)
+    ordre = []
+    while (carte := run(kanban.prendre_prochaine(AGENT, 60))) is not None:
+        ordre.append(carte.id)
+        run(kanban.transitionner(carte.id, E.BLOQUE, acteur=Acteur.AGENT, agent=AGENT))
+    assert ordre == [urgente, tot, tard, sans]

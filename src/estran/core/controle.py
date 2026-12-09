@@ -11,7 +11,9 @@ relèves simultanées avec le même jeton). Le centre :
   commence (EF-BUD-03) ;
 - exécute les commandes minimales (EF-HUM-07) : statut, kanban, nouvelle tâche, pause,
   reprise, arrêt, priorité, approbation, budget ;
-- transmet tout autre texte à l'agent, qui le lira au prochain appel de modèle (EF-HUM-08).
+- remet à la planification un message qui correspond à un déclencheur « message »
+  (EF-PLA-01, étape 4.6), et transmet tout autre texte à l'agent, qui le lira au prochain
+  appel de modèle (EF-HUM-08).
 
 Les canaux ne remettent que les messages des expéditeurs autorisés (EF-HUM-10).
 """
@@ -40,7 +42,7 @@ from estran.interfaces.types import (
     StatutEvenement,
 )
 
-__all__ = ["AIDE", "CentreControle", "Pilote", "decrire_demande"]
+__all__ = ["AIDE", "CentreControle", "Pilote", "Planification", "decrire_demande"]
 
 
 class Pilote(Protocol):
@@ -53,6 +55,14 @@ class Pilote(Protocol):
     def etats_agents(self) -> Mapping[str, Mapping[str, Any]]: ...
 
 
+class Planification(Protocol):
+    """Ce que le centre attend de la planification (étape 4.6)."""
+
+    async def aiguiller(self, message: MessageEntrant) -> str | None: ...
+
+    async def resume(self) -> str: ...
+
+
 AIDE = """Commandes d'Estran :
 /statut : état des agents, approbations en attente et budgets
 /kanban [projet] : cartes en cours et à faire
@@ -61,6 +71,7 @@ AIDE = """Commandes d'Estran :
 /approbations : demandes en attente
 /approuver <demande> ; /refuser <demande> [motif] ; /modifier <demande> <consigne>
 /budget : consommation et plafonds
+/declencheurs : tâches planifiées, prochaines échéances et coût mensuel estimé
 /pause [@agent] ; /reprise [@agent] ; /arret : arrêter Estran
 Tout autre message est transmis à l'agent (@agent pour en choisir un)."""
 
@@ -125,8 +136,10 @@ class CentreControle:
         horloge: Callable[[], datetime] = _maintenant,
         periode_s: float = 30.0,
         recharger: Callable[[], None] | None = None,
+        planification: Planification | None = None,
     ) -> None:
         self._pilote = pilote
+        self.planification = planification
         self._agents = list(agents)
         self._kanban = kanban
         self._approbations = approbations
@@ -253,6 +266,10 @@ class CentreControle:
         if not texte:
             return ""
         if not texte.startswith("/"):
+            if self.planification is not None:
+                reponse = await self.planification.aiguiller(message)
+                if reponse is not None:
+                    return reponse
             agent, reste = self._agent_cible(texte.split())
             if not reste:
                 return "Message vide."
@@ -297,6 +314,10 @@ class CentreControle:
             return await self.repondre(args[0], reponse, auteur, canal, " ".join(args[1:]))
         if commande == "budget":
             return await self._budget()
+        if commande in ("declencheurs", "planification"):
+            if self.planification is None:
+                return "Planification indisponible ici (gérée par le superviseur)."
+            return await self.planification.resume()
         if commande in ("pause", "reprise"):
             agents = [self._agent_cible(args)[0]] if args else self._agents
             type_ = TypeMessage.SUSPENDRE if commande == "pause" else TypeMessage.REPRENDRE
