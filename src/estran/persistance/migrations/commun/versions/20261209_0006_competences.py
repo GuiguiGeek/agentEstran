@@ -1,7 +1,7 @@
 """Compétences partageables entre agents (étape 2.6, ADR 0030)
 
-Révision : 0005
-Précédente : 0004
+Révision : 0006
+Précédente : 0005
 Créée le : 2026-12-08 22:30:00.000000
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0005"
-down_revision: str | None = "0004"
+revision: str = "0006"
+down_revision: str | None = "0005"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

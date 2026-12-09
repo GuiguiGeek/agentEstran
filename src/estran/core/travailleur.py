@@ -11,7 +11,9 @@ Le travailleur appelle :meth:`BoucleAgentique.executer_une_carte` en boucle et :
 - applique un rechargement de configuration au début de la boucle suivante, jamais au
   milieu d'une carte ; une configuration refusée laisse l'ancienne active (ET-CFG-02) ;
 - s'arrête proprement : le tour en cours a ``delai_s`` pour finir, sinon il est interrompu,
-  ce qui équivaut à un crash dont la boucle sait reprendre (points de reprise, ET-ARC-03).
+  ce qui équivaut à un crash dont la boucle sait reprendre (points de reprise, ET-ARC-03) ;
+- mène jusqu'à ``simultanees`` boucles à la fois (EF-PLA-05, 1 par défaut) : chacune prend
+  sa carte par le verrou du kanban, et un rechargement attend qu'aucune ne soit en cours.
 """
 
 from __future__ import annotations
@@ -54,11 +56,15 @@ class TravailleurAgent:
         config: ConfigSuperviseur | None = None,
         *,
         recharger: Callable[[], Awaitable[None]] | None = None,
+        simultanees: int = 1,
     ) -> None:
+        if simultanees < 1:
+            raise ValueError("Au moins une boucle simultanée.")
         self.boucle = boucle
+        self.simultanees = simultanees
         self.config = config or ConfigSuperviseur()
         self.etat = EtatAgent.DEMARRAGE
-        self._en_cours = False
+        self._en_cours = 0
         self.motif_suspension = ""
         self._envoyer = envoyer
         self._recharger = recharger
@@ -92,6 +98,9 @@ class TravailleurAgent:
             texte = message.get("texte")
             if isinstance(texte, str) and texte:
                 self.boucle.messages.deposer(texte)
+        elif type_ == TypeMessage.REVEILLER:
+            # Nouvelle carte probable : la recherche suivante repart du délai minimal.
+            self._attente = self.config.attente_min_s
         self._reveil.set()
 
     def arreter(self, delai_s: float | None = None) -> None:
@@ -104,16 +113,15 @@ class TravailleurAgent:
         battements = asyncio.create_task(self._battre(), name="estran-battement")
         self._changer(EtatAgent.INACTIF)
         try:
-            while not self._arret.is_set():
-                if self._recharge_demandee:
-                    await self._appliquer_rechargement()
-                if self._suspendu:
-                    self._changer(EtatAgent.SUSPENDU)
-                    await self._patienter(None)
-                    continue
-                attente = await self._une_carte()
-                if attente > 0:
-                    await self._patienter(attente)
+            fils = [
+                asyncio.create_task(self._fil(), name=f"estran-boucle-{i + 1}")
+                for i in range(self.simultanees)
+            ]
+            try:
+                await asyncio.gather(*fils)
+            finally:
+                for fil in fils:
+                    fil.cancel()
             self._changer(EtatAgent.ARRET)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self.boucle.attendre_curations(), self._delai_arret)
@@ -124,11 +132,27 @@ class TravailleurAgent:
             self._changer(EtatAgent.ARRETE)
             self._envoyer(TypeMessage.ARRETE)
 
+    async def _fil(self) -> None:
+        """Une boucle de cartes ; ``simultanees`` fils tournent côte à côte."""
+        while not self._arret.is_set():
+            if self._recharge_demandee and self._en_cours == 0:
+                await self._appliquer_rechargement()
+            if self._suspendu:
+                self._changer(EtatAgent.SUSPENDU)
+                await self._patienter(None)
+                continue
+            if self._recharge_demandee:  # une autre boucle finit sa carte : on l'attend
+                await self._patienter(self.config.attente_min_s)
+                continue
+            attente = await self._une_carte()
+            if attente > 0:
+                await self._patienter(attente)
+
     async def _une_carte(self) -> float:
         """Traite au plus une carte ; rend l'attente avant la suivante."""
         tache = asyncio.create_task(self.boucle.executer_une_carte())
         arret = asyncio.create_task(self._arret.wait())
-        self._en_cours = True
+        self._en_cours += 1
         try:
             await asyncio.wait({tache, arret}, return_when=asyncio.FIRST_COMPLETED)
             if not tache.done():
@@ -143,7 +167,7 @@ class TravailleurAgent:
                     return 0
         finally:
             arret.cancel()
-            self._en_cours = False
+            self._en_cours -= 1
         try:
             resultat = tache.result()
         except asyncio.CancelledError:
@@ -208,7 +232,7 @@ class TravailleurAgent:
     @property
     def etat_publie(self) -> EtatAgent:
         """« Actif » tant qu'une carte est en traitement, sinon l'état courant."""
-        if self._en_cours and self.etat is EtatAgent.INACTIF:
+        if self._en_cours > 0 and self.etat is EtatAgent.INACTIF:
             return EtatAgent.ACTIF
         return self.etat
 

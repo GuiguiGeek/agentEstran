@@ -116,7 +116,11 @@ outils de base, MCP et bac à sable par plateforme. Couvre ROUT, BUD, HUM, PLA, 
       [ADR 0022](adr/0022-routeur.md)). Restent : noms et nombre de niveaux paramétrables
       (EF-ROUT-01), suggestions de règles d'après l'historique (EF-ROUT-10).
 - [ ] 4.5 Outils de base, serveurs MCP et bac à sable par plateforme (EF-OUT-03 à 07).
-- [ ] 4.6 Planification et déclencheurs, coût mensuel estimé (PLA, EF-BUD-05).
+- [x] 4.6 Planification et déclencheurs (cron, intervalle, webhook, fichier, message,
+      manuel), file d'entrée, ordonnanceur par échéance, réveil périodique, boucles
+      simultanées, coût mensuel estimé (EF-PLA-01 à 05, EF-BUD-05 ;
+      [ADR 0025](adr/0025-planification-et-declencheurs.md),
+      [ADR 0026](adr/0026-cron-et-cout-mensuel.md)).
 - [ ] 4.7 Mode proactif en lecture seule (PRO).
 
 ## Lot 5 : interface et monitoring

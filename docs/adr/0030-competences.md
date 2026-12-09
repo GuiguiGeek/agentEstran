@@ -24,8 +24,8 @@ compétence dans la file de validation, sans magasin pour les recevoir.
    `lire_proposition` lit avec tolérance un texte du curateur (nom tiré du premier titre,
    description de la justification), mais exige toujours les trois sections.
 2. **Magasin partagé** : contrat `Competences` 0.1.0 et `CompetencesSQLite` (point d'entrée
-   `competences.sqlite`) dans `commun.db` (migration commune `0005`, `version_schema`
-   commun = 5), parce qu'une compétence doit pouvoir passer d'un agent à l'autre
+   `competences.sqlite`) dans `commun.db` (migration commune `0006`, `version_schema`
+   commun = 6), parce qu'une compétence doit pouvoir passer d'un agent à l'autre
    (EF-CMPT-04) alors que `agent.db` est privée (EF-MEM-08). Une ligne par version ;
    enregistrer un nom existant crée la version suivante et marque la précédente
    « remplacée » avec un lien ; un contenu identique ne crée rien. Transactions
@@ -68,7 +68,8 @@ compétence dans la file de validation, sans magasin pour les recevoir.
   comme l'esquisse la section 5.4 : la restauration réimporte ainsi les lignes telles
   quelles et le manifeste contrôle leurs empreintes. Le Markdown reste lisible dans le JSON
   et exportable à la demande.
-- La migration commune est la `0005`, après celle du bus multi-agents (`0004`, ADR 0027).
+- La migration commune est la `0006`, après celles du bus multi-agents (`0004`, ADR 0027)
+  et de la planification (`0005`, ADR 0025).
 - L'annuaire du lot 6 lit pour l'instant les compétences déclarées dans les profils
   (`config/agents.yaml`) ; y ajouter les compétences partagées du magasin
   (`Competences.lister`, `resumer`) reste à faire.

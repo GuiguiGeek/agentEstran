@@ -1,0 +1,348 @@
+{
+  "$defs": {
+    "ConfigWebhooks": {
+      "additionalProperties": false,
+      "description": "Serveur local de réception des webhooks (désactivé par défaut).",
+      "properties": {
+        "actif": {
+          "default": false,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "hote": {
+          "default": "127.0.0.1",
+          "title": "Hote",
+          "type": "string"
+        },
+        "port": {
+          "default": 8766,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "taille_max_ko": {
+          "default": 256,
+          "maximum": 10240,
+          "minimum": 1,
+          "title": "Taille Max Ko",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigWebhooks",
+      "type": "object"
+    },
+    "Declencheur": {
+      "additionalProperties": false,
+      "description": "Un déclencheur de ``planification.yaml`` (EF-PLA-01).",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/TypeDeclencheur"
+        },
+        "agent": {
+          "minLength": 1,
+          "title": "Agent",
+          "type": "string"
+        },
+        "carte": {
+          "$ref": "#/$defs/ModeleCarte"
+        },
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "cron": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cron"
+        },
+        "fuseau": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fuseau"
+        },
+        "intervalle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Intervalle"
+        },
+        "secret": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Secret"
+        },
+        "chemins": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Chemins",
+          "type": "array"
+        },
+        "motifs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Motifs",
+          "type": "array"
+        },
+        "recursif": {
+          "default": true,
+          "title": "Recursif",
+          "type": "boolean"
+        },
+        "canaux": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Canaux",
+          "type": "array"
+        },
+        "motif": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Motif"
+        },
+        "chevauchement": {
+          "anyOf": [
+            {
+              "enum": [
+                "ignorer",
+                "autoriser"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chevauchement"
+        },
+        "rattrapage": {
+          "default": true,
+          "title": "Rattrapage",
+          "type": "boolean"
+        },
+        "frequence_mois": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frequence Mois"
+        },
+        "cout_carte": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cout Carte"
+        }
+      },
+      "required": [
+        "type",
+        "agent",
+        "carte"
+      ],
+      "title": "Declencheur",
+      "type": "object"
+    },
+    "ModeValidation": {
+      "description": "Façon de valider une carte avant « Terminé » (EF-KAN-06).",
+      "enum": [
+        "auto_evaluation",
+        "tests",
+        "humain"
+      ],
+      "title": "ModeValidation",
+      "type": "string"
+    },
+    "ModeleCarte": {
+      "additionalProperties": false,
+      "description": "Modèle de la carte créée (EF-PLA-02). ``titre`` et ``description`` acceptent des\nchamps : ``{declencheur}``, ``{source}``, ``{date}``, ``{heure}``, ``{instant}`` et\n``{donnees.cle}`` (``{donnees.a.b}`` pour une valeur imbriquée).",
+      "properties": {
+        "projet": {
+          "minLength": 1,
+          "title": "Projet",
+          "type": "string"
+        },
+        "titre": {
+          "minLength": 1,
+          "title": "Titre",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "priorite": {
+          "default": 3,
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Priorite",
+          "type": "integer"
+        },
+        "niveau": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Niveau"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Budget"
+        },
+        "echeance": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Echeance"
+        },
+        "criteres": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Criteres",
+          "type": "array"
+        },
+        "mode_validation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeValidation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "projet",
+        "titre"
+      ],
+      "title": "ModeleCarte",
+      "type": "object"
+    },
+    "TypeDeclencheur": {
+      "enum": [
+        "cron",
+        "intervalle",
+        "webhook",
+        "fichier",
+        "message",
+        "manuel"
+      ],
+      "title": "TypeDeclencheur",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``planification.yaml``.",
+  "properties": {
+    "version_format": {
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+    },
+    "scrutation_s": {
+      "default": 15.0,
+      "maximum": 300,
+      "minimum": 1,
+      "title": "Scrutation S",
+      "type": "number"
+    },
+    "reveil_s": {
+      "default": 300.0,
+      "minimum": 10,
+      "title": "Reveil S",
+      "type": "number"
+    },
+    "webhooks": {
+      "$ref": "#/$defs/ConfigWebhooks"
+    },
+    "declencheurs": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Declencheur"
+      },
+      "title": "Declencheurs",
+      "type": "object"
+    }
+  },
+  "title": "ConfigPlanification",
+  "type": "object"
+}
