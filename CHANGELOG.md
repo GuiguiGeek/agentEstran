@@ -7,7 +7,7 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
-- Gestion des agents (lot 6, ADR 0034) : `estran agents creer | cloner | suspendre |
+- Gestion des agents (lot 6, ADR 0036) : `estran agents creer | cloner | suspendre |
   reprendre | supprimer` et routes de l'API locale ; profils écrits dans
   `config/agents.d/<nom>.yaml` (fusionnés avec `agents.yaml`, relus à chaud) ; suspension
   durable par marqueur dans les données ou `suspendu: true` dans le profil ; suppression vers

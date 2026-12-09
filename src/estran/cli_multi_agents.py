@@ -9,7 +9,7 @@
 - ``delegations`` : les délégations entre agents, leur état et leur coût (EF-COO-04, 05) ;
 - ``partager`` / ``partagees`` / ``retirer`` : le kanban partagé (EF-COO-01) ;
 - ``creer`` / ``cloner`` / ``suspendre`` / ``reprendre`` / ``supprimer`` : gérer les agents
-  (EF-AGT-05, ADR 0034) ; le superviseur en marche applique le changement en quelques
+  (EF-AGT-05, ADR 0036) ; le superviseur en marche applique le changement en quelques
   secondes.
 
 ``estran forum`` (le propriétaire, EF-FOR-06, EF-DIR-05) :

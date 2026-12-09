@@ -7,7 +7,7 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 - ``POST /api/agents/{agent}/commandes`` : suspendre, reprendre, message (superviseur requis) ;
 - ``POST /api/agents``, ``POST /api/agents/{agent}/cloner``, ``PUT …/suspension``,
   ``DELETE /api/agents/{agent}`` : créer, cloner, suspendre ou reprendre durablement, et
-  mettre à la corbeille un agent (EF-AGT-05, ADR 0034 ; superviseur requis) ;
+  mettre à la corbeille un agent (EF-AGT-05, ADR 0036 ; superviseur requis) ;
 - ``GET /api/journal`` : derniers spans de télémétrie ;
 - ``GET|POST /api/sauvegardes``, ``GET /api/sauvegardes/comparer`` : lister, créer un point
   nommé, comparer deux points (EF-SAV-03, EF-SAV-04 ; ajouté par la recette 1.10) ;

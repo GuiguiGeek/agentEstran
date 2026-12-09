@@ -1,4 +1,4 @@
-# ADR 0034 : créer, cloner, suspendre et supprimer des agents
+# ADR 0036 : créer, cloner, suspendre et supprimer des agents
 
 - Statut : proposée
 - Date : 2026-12-09

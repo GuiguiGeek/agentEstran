@@ -1,4 +1,4 @@
-"""Créer, cloner, suspendre et supprimer des agents (EF-AGT-05, ADR 0034)."""
+"""Créer, cloner, suspendre et supprimer des agents (EF-AGT-05, ADR 0036)."""
 
 from __future__ import annotations
 

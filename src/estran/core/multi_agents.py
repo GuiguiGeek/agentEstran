@@ -112,7 +112,7 @@ class ProfilAgent(_Strict):
     accepte_delegations: bool = True
     #: L'agent peut lancer des sous-agents à contexte neuf (EF-COO-02, ADR 0029).
     sous_agents: bool = True
-    #: Suspendu par la configuration : le superviseur ne le lance pas (EF-AGT-05, ADR 0034).
+    #: Suspendu par la configuration : le superviseur ne le lance pas (EF-AGT-05, ADR 0036).
     suspendu: bool = False
 
 
@@ -195,7 +195,7 @@ class ConfigAgents(_Strict):
 
 def dossier_profils(fichier: Path) -> Path:
     """Dossier ``agents.d`` à côté d'``agents.yaml`` : un profil par fichier ``<nom>.yaml``,
-    écrit par ``estran agents creer`` ou le tableau de bord (EF-AGT-05, ADR 0034)."""
+    écrit par ``estran agents creer`` ou le tableau de bord (EF-AGT-05, ADR 0036)."""
     return fichier.parent / "agents.d"
 
 

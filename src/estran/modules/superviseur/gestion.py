@@ -1,4 +1,4 @@
-"""Créer, cloner, suspendre et supprimer des agents (EF-AGT-05, ADR 0034).
+"""Créer, cloner, suspendre et supprimer des agents (EF-AGT-05, ADR 0036).
 
 Un agent existe quand son dossier de données ``agents/<nom>/`` existe ; son profil vit dans
 ``config/agents.yaml`` (écrit à la main) ou dans ``config/agents.d/<nom>.yaml`` (écrit ici,
