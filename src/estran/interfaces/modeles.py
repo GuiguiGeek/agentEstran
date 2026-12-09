@@ -42,9 +42,13 @@ class FournisseurModele(Protocol):
 
 
 @runtime_checkable
-@contrat("Routeur", "0.1.0")
+@contrat("Routeur", "0.2.0")
 class Routeur(Protocol):
-    """Choisir le niveau et le modèle d'une carte (EF-ROUT)."""
+    """Choisir le niveau et le modèle d'une carte (EF-ROUT).
+
+    0.2.0 : appelé pour toute carte, même déjà classée (le niveau de la carte prime alors,
+    mais un modèle forcé s'applique) ; ``DecisionRoutage`` porte ``decideur`` et ``cout``.
+    """
 
     async def classer(self, carte: Carte) -> DecisionRoutage: ...
 

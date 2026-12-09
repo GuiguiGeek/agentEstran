@@ -232,6 +232,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--politique", type=Path, default=Path("config/politique.yaml"))
         commande.add_argument("--budgets", type=Path, default=Path("config/budgets.yaml"))
         commande.add_argument("--outils", type=Path, default=Path("config/outils.yaml"))
+        commande.add_argument("--routage", type=Path, default=Path("config/routage.yaml"))
         commande.add_argument("--env", type=Path, default=Path(".env"))
     interface = sous.add_parser(
         "interface",
@@ -336,7 +337,7 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
         racine = args.racine or resoudre_racine(config, PlateformeLocale())
         dossier = DossierDonnees(racine)
         fichiers = FichiersConfig(
-            args.fichier, args.modeles, args.roles, args.politique, args.budgets,
+            args.fichier, args.modeles, args.roles, args.politique, args.budgets, args.routage,
             outils=args.outils,
         )  # fmt: skip
         if args.commande == "agent":
