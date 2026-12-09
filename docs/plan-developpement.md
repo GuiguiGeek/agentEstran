@@ -155,10 +155,13 @@ Monitoring, en deux pull requests :
       02, 05), pages Propositions (suite de 4.7) et Tâches planifiées (suite de 4.6),
       graphiques ECharts accessibles (ET-UI-02, EF-ACC-06) ([ADR 0034](adr/0034-monitoring-releves-et-vues.md),
       [ADR 0035](adr/0035-alertes.md)).
-- [ ] 5.2 Carte des composants, chronologie et détail de boucle, vues Contexte, Routage,
+- [x] 5.2 Carte des composants, chronologie et détail de boucle, vues Contexte, Routage,
       Mémoire, RAG, Kanban et Inter-agents, filtres communs et trace au clic, reçus des
       cartes, authentification (EF-VIS-01 à 04, 06 à 10, EF-TDB-03, 04, 06, 07), export
-      OTLP (EF-MON-05).
+      OTLP (EF-MON-05) ([ADR 0037](adr/0037-vues-detaillees-du-monitoring.md),
+      [ADR 0038](adr/0038-authentification-de-l-interface.md),
+      [ADR 0039](adr/0039-export-otlp.md)). Reportés : clés d'accès WebAuthn, flux cumulé
+      par état du kanban (historique des transitions).
 - [ ] Application Tauri, installateurs, assistant de premier lancement et migration entre
       machines (EF-GUI, EF-INS, EF-MIG) : à découper à part.
 - [ ] Réglages d'adaptation au premier écran de l'installateur (EF-THM-11).

@@ -7,6 +7,15 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Monitoring, deuxième partie du lot 5 (ADR 0037 à 0039) : page « Observation » avec carte
+  des composants (graphe SVG accessible, état de chaque module et flux), chronologie (canvas
+  et liste virtualisée au clavier), détail d'une boucle en cascade dépliable, vues Contexte,
+  Routage, Mémoire, RAG, Flux du kanban et Inter-agents, filtres communs, trace au clic, reçu
+  des cartes terminées (EF-VIS-01 à 04, 06 à 10, EF-TDB-03, 04, 06) ; attribut
+  `tokens_contexte` sur `boucle.tour` ; authentification de l'interface activée par défaut
+  (mot de passe Argon2id, `estran interface --mot-de-passe`, sessions expirantes, délai
+  croissant contre la force brute, `api.authentification`, EF-TDB-07) ; export OTLP/HTTP
+  JSON des spans, coupé par défaut (`telemetrie.otlp`, EF-MON-05).
 - Ressources partagées (lot 6, ADR 0040) : files dans `commun.db` (table `jeton_ressource`,
   migration commune `0008`) pour l'embedding local, le modèle local (`compatible-openai`) et
   le CPU des exécutions en bac à sable ; capacité par ressource, priorité et quota (secondes
