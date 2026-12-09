@@ -185,14 +185,10 @@ class EnvoyerMessageAgent(OutilBase):
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> str:
         assert self.r.bus is not None
-        identifiant = await self.r.bus.publier(
-            {
-                "type": "direct",
-                "de": self.r.agent,
-                "a": self.texte(parametres, "destinataire"),
-                "texte": self.texte(parametres, "texte"),
-                "projet": contexte.get("projet"),
-                "carte": contexte.get("carte"),
-            }
+        message = await self.r.bus.envoyer_direct(
+            [self.texte(parametres, "destinataire")],
+            self.texte(parametres, "texte"),
+            meta={"projet": contexte.get("projet"), "carte": contexte.get("carte")},
         )
+        identifiant = getattr(message, "id", "")
         return f"Message envoyé ({identifiant})."

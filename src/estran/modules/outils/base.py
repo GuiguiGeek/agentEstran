@@ -2,19 +2,27 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Protocol
 
 from estran.core.outils import ConfigOutils, EspaceFichiers, nom_sur
-from estran.interfaces.communication import BusMessages, Canal
+from estran.interfaces.communication import Canal
 from estran.interfaces.erreurs import ErreurPermanente
 from estran.interfaces.outils import BacASable
 from estran.interfaces.stockage import Kanban
 from estran.interfaces.types import CategorieAction
 
-__all__ = ["OutilBase", "RessourcesOutils", "SourceRag"]
+__all__ = ["EnvoiDirect", "OutilBase", "RessourcesOutils", "SourceRag"]
+
+
+class EnvoiDirect(Protocol):
+    """Ce que l'outil de messagerie attend du bus : ``BusSQLite`` le fournit (lot 6)."""
+
+    async def envoyer_direct(
+        self, destinataires: Sequence[str], contenu: str, **champs: Any
+    ) -> Any: ...
 
 
 class SourceRag(Protocol):
@@ -36,7 +44,7 @@ class RessourcesOutils:
     kanban: Kanban | None = None
     canal: Canal | None = None
     rag: Callable[[], SourceRag] | None = None
-    bus: BusMessages | None = None
+    bus: EnvoiDirect | None = None
 
     def dossier_travail(self, projet: str | None) -> Path:
         return self.dossier_agent / "travail" / nom_sur(projet or "general")

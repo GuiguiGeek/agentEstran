@@ -205,3 +205,26 @@ def test_kanban_et_notification(ressources: RessourcesOutils) -> None:
     assert "C2 [a_faire] P3 Optimiser les images (parent C1)" in liste
     run(NotifierProprietaire(ressources).executer({"texte": "Site en ligne."}, CTX))
     assert canal.envoyes == ["[principal] Refaire le site : Site en ligne."]
+
+
+class FauxBus:
+    def __init__(self) -> None:
+        self.envois: list[tuple[list[str], str, dict[str, Any]]] = []
+
+    async def envoyer_direct(self, destinataires: Any, contenu: str, **champs: Any) -> Any:
+        self.envois.append((list(destinataires), contenu, champs))
+        return type("Message", (), {"id": "M1"})()
+
+
+def test_message_direct_a_un_agent(ressources: RessourcesOutils) -> None:
+    from estran.modules.outils import EnvoyerMessageAgent
+
+    bus = FauxBus()
+    ressources.bus = bus
+    texte = run(
+        EnvoyerMessageAgent(ressources).executer(
+            {"destinataire": "veilleur", "texte": "Salut"}, CTX
+        )
+    )
+    assert texte == "Message envoyé (M1)."
+    assert bus.envois == [(["veilleur"], "Salut", {"meta": {"projet": "web", "carte": "C1"}})]

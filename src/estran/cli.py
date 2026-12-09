@@ -44,6 +44,7 @@ from estran import __version__
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
 from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
+from estran.cli_multi_agents import ajouter_analyseurs as ajouter_analyseurs_multi_agents
 from estran.cli_outils import ajouter_analyseur as ajouter_analyseur_outils
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
@@ -233,6 +234,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--budgets", type=Path, default=Path("config/budgets.yaml"))
         commande.add_argument("--outils", type=Path, default=Path("config/outils.yaml"))
         commande.add_argument("--routage", type=Path, default=Path("config/routage.yaml"))
+        commande.add_argument("--agents", type=Path, default=Path("config/agents.yaml"))
         commande.add_argument("--env", type=Path, default=Path(".env"))
     interface = sous.add_parser(
         "interface",
@@ -275,6 +277,7 @@ def _analyseur() -> argparse.ArgumentParser:
     ajouter_commandes(sous)
     ajouter_analyseur_controle(sous)
     ajouter_analyseur_outils(sous)
+    ajouter_analyseurs_multi_agents(sous)
     return p
 
 
@@ -338,7 +341,7 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
         dossier = DossierDonnees(racine)
         fichiers = FichiersConfig(
             args.fichier, args.modeles, args.roles, args.politique, args.budgets, args.routage,
-            outils=args.outils,
+            args.agents, outils=args.outils,
         )  # fmt: skip
         if args.commande == "agent":
             return executer_agent(args.nom, dossier, config, fichiers)
@@ -771,6 +774,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_outils import commande_outils
 
         return commande_outils(args)
+    if args.commande in ("agents", "forum"):
+        from estran.cli_multi_agents import commande_agents, commande_forum
+
+        return commande_agents(args) if args.commande == "agents" else commande_forum(args)
     if args.commande == "modules":
         for module in lister_modules():
             print(f"{module.nom}\t{module.cible}")
