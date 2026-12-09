@@ -1,7 +1,7 @@
 """Implémentation par défaut du contrat Plateforme pour Windows, macOS, Linux et Raspberry Pi.
 
 Détection du système, dossier de données et démarrage automatique (étape 1.9) sont réels ;
-les notifications arrivent au lot 5 et la détection des bacs à sable au lot 4.
+la détection des bacs à sable aussi (lot 4) ; les notifications arrivent au lot 5.
 """
 
 from __future__ import annotations
@@ -124,7 +124,10 @@ class PlateformeLocale:
         }
 
     def bacs_a_sable_disponibles(self) -> list[str]:
-        raise NotImplementedError("Détection des bacs à sable : prévue au lot 4.")
+        """Mécanismes d'isolation qui fonctionnent ici, du meilleur au moins bon (ADR 0024)."""
+        from estran.modules.bac_a_sable import detecter_mecanismes
+
+        return detecter_mecanismes(self._systeme)
 
 
 # Vérification statique : PlateformeLocale respecte le contrat.

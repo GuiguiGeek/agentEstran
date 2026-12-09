@@ -315,6 +315,9 @@ class PolitiqueConfigurable:
                 categories=categories,
             )
         regle, source = self.regle(outil, categories, agent, projet)
+        if regle is not R.INTERDIT and action.get("approbation_requise"):
+            # Outil qui ne peut pas garantir son isolation (bac à sable restreint, ADR 0024).
+            regle, source = R.APPROBATION, f"« {outil} » exige l'approbation (pas d'isolation)"
         if regle is R.INTERDIT:
             return Evaluation(
                 decision=DecisionApprobation.INTERDIT, motif=f"Interdit : {source}.",

@@ -32,6 +32,7 @@ dependencies = [
     "uvicorn>=0.32",
     "httpx>=0.28",
     "pypdf>=7.2.0",
+    "mcp==2.3.0",
 ]
 
 [project.scripts]
@@ -60,6 +61,25 @@ estran = "estran.cli:main"
 "rag.embedder.onnx" = "estran.modules.rag:EmbedderONNX"
 "rag.embedder.reseau" = "estran.modules.rag:EmbedderReseau"
 "rag.vectoriel.sqlite" = "estran.modules.rag:IndexVectorielSQLite"
+"outil.lire_fichier" = "estran.modules.outils:LireFichier"
+"outil.ecrire_fichier" = "estran.modules.outils:EcrireFichier"
+"outil.supprimer_fichier" = "estran.modules.outils:SupprimerFichier"
+"outil.lister_dossier" = "estran.modules.outils:ListerDossier"
+"outil.chercher_fichiers" = "estran.modules.outils:ChercherFichiers"
+"outil.executer_commande" = "estran.modules.outils:ExecuterCommande"
+"outil.executer_code" = "estran.modules.outils:ExecuterCode"
+"outil.chercher_web" = "estran.modules.outils:ChercherWeb"
+"outil.lire_page" = "estran.modules.outils:LirePage"
+"outil.chercher_documents" = "estran.modules.outils:ChercherDocuments"
+"outil.lister_cartes" = "estran.modules.outils:ListerCartes"
+"outil.creer_carte" = "estran.modules.outils:CreerCarte"
+"outil.notifier_proprietaire" = "estran.modules.outils:NotifierProprietaire"
+"outil.envoyer_message_agent" = "estran.modules.outils:EnvoyerMessageAgent"
+"bac_a_sable.conteneur" = "estran.modules.bac_a_sable:BacConteneur"
+"bac_a_sable.bubblewrap" = "estran.modules.bac_a_sable:BacBubblewrap"
+"bac_a_sable.sandbox_exec" = "estran.modules.bac_a_sable:BacSandboxExec"
+"bac_a_sable.wsl" = "estran.modules.bac_a_sable:BacWSL"
+"bac_a_sable.restreint" = "estran.modules.bac_a_sable:BacRestreint"
 
 [dependency-groups]
 dev = [
