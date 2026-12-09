@@ -108,6 +108,22 @@ uv run estran controle commande "/approuver <demande>"
 uv run estran controle journal                        # vérifier le journal chaîné
 ```
 
+### Tâches planifiées et déclencheurs
+
+`config/planification.yaml`, relu à chaud par le superviseur, déclare des déclencheurs
+(`cron`, `intervalle`, `webhook`, `fichier`, `message`, `manuel`) qui créent chacun une carte
+dans le kanban d'un agent à partir d'un modèle de carte (ADR 0025 et 0026). Chaque tâche
+affiche son coût mensuel estimé, rapporté au plafond mensuel de `budgets.yaml`. Les webhooks
+arrivent sur un petit serveur local (`webhooks.actif`), signés HMAC-SHA256 avec un secret
+partagé ; sur Telegram, `/declencheurs` liste les tâches et leur coût.
+
+```sh
+uv run estran planification verifier                  # valider planification.yaml
+uv run estran planification lister                    # échéances et coût mensuel estimé
+uv run estran planification declencher revue-du-matin # créer la carte maintenant
+uv run estran planification signer depot corps.json   # signature pour un essai avec curl
+```
+
 ### Interface web
 
 ```sh
