@@ -42,6 +42,7 @@ from estran.core.planification import (
 )
 from estran.core.superviseur import Superviseur
 from estran.interfaces.erreurs import ErreurConfiguration
+from estran.modules.bus import synchroniser_annuaire
 from estran.modules.canaux import assembler_canal, lire_secret
 from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.kanban import KanbanSQLite
@@ -112,6 +113,7 @@ def commande_agent(lancement: Lancement, agent: str) -> list[str]:
         "--politique", str(f.politique.resolve()),
         "--budgets", str(f.budgets.resolve()),
         "--routage", str(f.routage.resolve()),
+        "--agents", str(f.agents.resolve()),
     ]  # fmt: skip
     if lancement.fichier_env is not None:
         commande += ["--env", str(lancement.fichier_env.resolve())]
@@ -177,13 +179,23 @@ def executer_superviseur(lancement: Lancement) -> int:
 
 async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
     fichiers = lancement.fichiers
+
+    def valider_config() -> None:
+        """Valide tout ce qui est relu à chaud, puis reporte les profils dans l'annuaire."""
+        fichiers.valider()
+        synchroniser_annuaire(lancement.dossier.commun_db, fichiers.charger_agents(), agents)
+
+    try:
+        valider_config()
+    except ErreurConfiguration as exc:
+        journal.error("%s", exc)
     superviseur = Superviseur(
         agents,
         LanceurLocal(lambda agent: commande_agent(lancement, agent)),
         lancement.config.superviseur,
         pid=os.getpid(),
         fichiers_a_chaud=fichiers.a_chaud(),
-        valider_config=fichiers.valider,
+        valider_config=valider_config,
         fichiers_redemarrage=(fichiers.estran,),
         publier=lambda etat: ecrire_etat(chemin_etat(lancement.dossier), etat),
     )

@@ -1,7 +1,7 @@
 """Planification : file d'entrée, déclenchements et état des déclencheurs (étape 4.6)
 
-Révision : 0004
-Précédente : 0003
+Révision : 0005
+Précédente : 0004
 Créée le : 2026-12-08 22:08:18.965067
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0004"
-down_revision: str | None = "0003"
+revision: str = "0005"
+down_revision: str | None = "0004"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

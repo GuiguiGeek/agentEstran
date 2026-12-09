@@ -1,0 +1,205 @@
+{
+  "$defs": {
+    "Abonnements": {
+      "additionalProperties": false,
+      "description": "Ce qu'un agent reçoit du forum (EF-FOR-03).",
+      "properties": {
+        "salons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Salons",
+          "type": "array"
+        },
+        "mots_cles": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Mots Cles",
+          "type": "array"
+        }
+      },
+      "title": "Abonnements",
+      "type": "object"
+    },
+    "LimitesBus": {
+      "additionalProperties": false,
+      "description": "Garde-fous du bus, appliqués par le bus lui-même (ET-BUS-04).",
+      "properties": {
+        "messages_par_heure": {
+          "default": 60,
+          "minimum": 1,
+          "title": "Messages Par Heure",
+          "type": "integer"
+        },
+        "taille_max": {
+          "default": 8000,
+          "minimum": 100,
+          "title": "Taille Max",
+          "type": "integer"
+        },
+        "ping_pong_allers_retours": {
+          "default": 6,
+          "minimum": 2,
+          "title": "Ping Pong Allers Retours",
+          "type": "integer"
+        },
+        "ping_pong_minutes": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Ping Pong Minutes",
+          "type": "integer"
+        },
+        "profondeur_delegation": {
+          "default": 2,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Profondeur Delegation",
+          "type": "integer"
+        },
+        "delai_requete_s": {
+          "default": 3600,
+          "minimum": 1,
+          "title": "Delai Requete S",
+          "type": "integer"
+        },
+        "intervalle_releve_s": {
+          "default": 2.0,
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Intervalle Releve S",
+          "type": "number"
+        }
+      },
+      "title": "LimitesBus",
+      "type": "object"
+    },
+    "Niveau": {
+      "description": "Niveaux de modèles utilisés par le routeur.",
+      "enum": [
+        "leger",
+        "standard",
+        "expert"
+      ],
+      "title": "Niveau",
+      "type": "string"
+    },
+    "ProfilAgent": {
+      "additionalProperties": false,
+      "description": "Profil d'un agent (EF-AGT-01).",
+      "properties": {
+        "titre": {
+          "default": "",
+          "title": "Titre",
+          "type": "string"
+        },
+        "role": {
+          "default": "generaliste",
+          "title": "Role",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "competences": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Competences",
+          "type": "array"
+        },
+        "projets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Projets",
+          "type": "array"
+        },
+        "modeles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Niveau"
+          },
+          "title": "Modeles",
+          "type": "object"
+        },
+        "outils": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Outils",
+          "type": "array"
+        },
+        "canaux": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Canaux",
+          "type": "array"
+        },
+        "abonnements": {
+          "$ref": "#/$defs/Abonnements"
+        },
+        "accepte_delegations": {
+          "default": true,
+          "title": "Accepte Delegations",
+          "type": "boolean"
+        }
+      },
+      "title": "ProfilAgent",
+      "type": "object"
+    },
+    "Salon": {
+      "additionalProperties": false,
+      "description": "Salon thématique du forum (EF-FOR-01).",
+      "properties": {
+        "nom": {
+          "title": "Nom",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "nom"
+      ],
+      "title": "Salon",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``config/agents.yaml``.",
+  "properties": {
+    "version_format": {
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+    },
+    "salons": {
+      "items": {
+        "$ref": "#/$defs/Salon"
+      },
+      "title": "Salons",
+      "type": "array"
+    },
+    "limites": {
+      "$ref": "#/$defs/LimitesBus"
+    },
+    "agents": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ProfilAgent"
+      },
+      "title": "Agents",
+      "type": "object"
+    }
+  },
+  "title": "ConfigAgents",
+  "type": "object"
+}

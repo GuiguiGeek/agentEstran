@@ -63,7 +63,7 @@ processus (superviseur, agents, API, CLI) sur les mêmes bases.
     chacune sur sa carte verrouillée ; un rechargement de configuration attend qu'aucune ne
     soit en cours (EF-PLA-05).
 11. **Contrat `RegistrePlanification` 0.1.0**, implémenté sur `commun.db` (migration commune
-    `0004`, tables `entree_planification`, `declenchement`, `etat_declencheur`). Ces tables
+    `0005`, tables `entree_planification`, `declenchement`, `etat_declencheur`). Ces tables
     partent dans le dépôt d'état comme les autres : un point de sauvegarde restaure aussi les
     calendriers.
 

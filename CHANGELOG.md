@@ -12,7 +12,7 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `intervalle`, `webhook` (serveur local, signature HMAC-SHA256), `fichier` (scrutation),
   `message` (Telegram, e-mail : motif sur le texte) et `manuel` ; carte créée depuis un
   modèle paramétrable, données extérieures recopiées comme données balisées ; file d'entrée
-  et réservations dans `commun.db` (migration commune `0004`) : jamais deux cartes pour un
+  et réservations dans `commun.db` (migration commune `0005`) : jamais deux cartes pour un
   même déclenchement, une seule carte de rattrapage après un arrêt, pas de nouvelle carte
   tant que la précédente n'est pas finie ni quand un plafond est atteint ; coût mensuel
   estimé de chaque tâche (calendrier, intervalle, fréquence déclarée ou observée × coût
@@ -21,6 +21,15 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   agents ; `boucle.boucles_simultanees` ; contrat `RegistrePlanification` 0.1.0 ; commande
   `estran planification`, commande Telegram `/declencheurs`, routes `GET /api/planification`
   et `POST /api/planification/<nom>/declencher` (EF-PLA-01 à 05, EF-BUD-05).
+- Multi-agents, bus de messages (lot 6, ADR 0027) : forum à salons et fils, canaux directs
+  à plusieurs, types de messages, abonnements par salon et mot-clé filtrés par le bus,
+  ordre total et livraison « au moins une fois » avec accusés, requête-réponse avec délai,
+  quota horaire, taille maximale et coupure des ping-pong, épinglage et modération par le
+  propriétaire, qui lit tous les canaux. Profils d'agents et salons dans
+  `config/agents.yaml` (relu à chaud, schéma publié), annuaire tenu par le superviseur.
+  Contrat `BusMessages` 0.2.0 et module `bus.sqlite`, migration `0004` de `commun.db`,
+  commandes `estran agents` et `estran forum` (EF-AGT-01, 06, EF-FOR-01 à 04, 06,
+  EF-DIR-01, 02, 05, ET-BUS-01 à 04).
 - Interface minimale (étape 1.8, ADR 0015) : API locale FastAPI servie par le superviseur
   (`api.actif`) ou seule par `estran interface` (état, kanban, journal, commandes suspendre,
   reprendre et message, apparence, flux SSE), limitée à l'interface de bouclage avec
