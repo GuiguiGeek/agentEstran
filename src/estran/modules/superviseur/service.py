@@ -57,7 +57,8 @@ from estran.modules.superviseur.alertes import SondesSuperviseur, assembler_aler
 from estran.modules.superviseur.points_auto import PointsAutomatiques
 from estran.modules.superviseur.processus import LanceurLocal
 from estran.modules.superviseur.verrou import VerrouOccupe, VerrouSuperviseur
-from estran.modules.telemetrie import PuitsSQLite, ReleveurMachine
+from estran.modules.telemetrie import PuitsOTLP, PuitsSQLite, ReleveurMachine
+from estran.modules.telemetrie.otlp import en_tetes
 from estran.persistance import DossierDonnees, initialiser
 from estran.persistance.sauvegarde import PointsSauvegarde
 
@@ -164,6 +165,13 @@ def executer_superviseur(lancement: Lancement) -> int:
     if lancement.config.telemetrie.actif:
         puits = PuitsSQLite(dossier.telemetrie_db, lancement.config.telemetrie)
         bus().brancher(puits)
+    export: PuitsOTLP | None = None
+    if lancement.config.telemetrie.otlp.actif:
+        otlp = lancement.config.telemetrie.otlp
+        entetes = en_tetes(lire_secret(otlp.secret_entetes) if otlp.secret_entetes else None)
+        export = PuitsOTLP(otlp, entetes=entetes)
+        bus().brancher(export)
+        journal.info("Export OTLP vers %s", otlp.url)
     agents = dossier.agents_existants()
     if not agents:
         journal.warning(
@@ -178,6 +186,8 @@ def executer_superviseur(lancement: Lancement) -> int:
             asyncio.run(bus().vider())
         if puits is not None:
             puits.fermer()
+        if export is not None:
+            export.fermer()
         definir_bus(ancien_bus)
         verrou.liberer()
         journal.info("Superviseur arrêté.")

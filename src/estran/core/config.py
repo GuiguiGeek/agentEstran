@@ -100,6 +100,23 @@ class ConfigDepotEtat(Strict):
     chiffrement: bool = True
 
 
+class ConfigOTLP(Strict):
+    """Export vers un outil d'observabilité externe (EF-MON-05, ADR 0039) : OTLP/HTTP en JSON
+    (Jaeger, Grafana Tempo, SigNoz, collecteur OpenTelemetry…). Coupé par défaut."""
+
+    actif: bool = False
+    #: Adresse du récepteur OTLP/HTTP ; ``/v1/traces`` y est ajouté.
+    url: str = "http://127.0.0.1:4318"
+    #: Nom du secret (variable d'environnement en majuscules) contenant des en-têtes
+    #: ``Nom=valeur`` séparés par des virgules, pour un récepteur authentifié.
+    secret_entetes: str | None = None
+    nom_service: str = "estran"
+    taille_file: int = Field(default=5000, ge=100)
+    taille_lot: int = Field(default=512, ge=1)
+    intervalle_s: float = Field(default=5.0, gt=0, le=300)
+    delai_s: float = Field(default=10.0, gt=0, le=120)
+
+
 class ConfigTelemetrie(Strict):
     """Collecte des spans (ET-OBS-02) et rétention (EF-MON-04, ET-OBS-03)."""
 
@@ -118,6 +135,8 @@ class ConfigTelemetrie(Strict):
     #: Relevés de la machine par le superviseur (EF-VIS-11, ET-OBS-05) ; ``null`` les coupe.
     #: Ils suivent la rétention des spans.
     machine_intervalle_s: float | None = Field(default=10.0, ge=1, le=3600)
+    #: Copie des spans vers un outil externe (EF-MON-05) ; la base locale reste la référence.
+    otlp: ConfigOTLP = Field(default_factory=ConfigOTLP)
 
 
 class ConfigBoucle(Strict):

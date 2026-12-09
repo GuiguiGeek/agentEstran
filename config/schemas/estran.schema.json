@@ -355,6 +355,67 @@
       "title": "ConfigMemoire",
       "type": "object"
     },
+    "ConfigOTLP": {
+      "additionalProperties": false,
+      "description": "Export vers un outil d'observabilité externe (EF-MON-05, ADR 0039) : OTLP/HTTP en JSON\n(Jaeger, Grafana Tempo, SigNoz, collecteur OpenTelemetry…). Coupé par défaut.",
+      "properties": {
+        "actif": {
+          "default": false,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "url": {
+          "default": "http://127.0.0.1:4318",
+          "title": "Url",
+          "type": "string"
+        },
+        "secret_entetes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Secret Entetes"
+        },
+        "nom_service": {
+          "default": "estran",
+          "title": "Nom Service",
+          "type": "string"
+        },
+        "taille_file": {
+          "default": 5000,
+          "minimum": 100,
+          "title": "Taille File",
+          "type": "integer"
+        },
+        "taille_lot": {
+          "default": 512,
+          "minimum": 1,
+          "title": "Taille Lot",
+          "type": "integer"
+        },
+        "intervalle_s": {
+          "default": 5.0,
+          "exclusiveMinimum": 0,
+          "maximum": 300,
+          "title": "Intervalle S",
+          "type": "number"
+        },
+        "delai_s": {
+          "default": 10.0,
+          "exclusiveMinimum": 0,
+          "maximum": 120,
+          "title": "Delai S",
+          "type": "number"
+        }
+      },
+      "title": "ConfigOTLP",
+      "type": "object"
+    },
     "ConfigSauvegardes": {
       "additionalProperties": false,
       "properties": {
@@ -535,6 +596,9 @@
           ],
           "default": 10.0,
           "title": "Machine Intervalle S"
+        },
+        "otlp": {
+          "$ref": "#/$defs/ConfigOTLP"
         }
       },
       "title": "ConfigTelemetrie",
