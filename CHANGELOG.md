@@ -7,6 +7,16 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Multi-agents, délégation et kanban partagé (lot 6, ADR 0028) : coordinateur dans chaque
+  agent, requête adressée à un agent transformée en carte de son kanban (message balisé
+  comme donnée, sans effet sur les permissions), réponse renvoyée à la clôture avec le
+  résultat et le coût, carte de suite chez le demandeur, refus motivés (profil, profondeur,
+  boucle, budget du demandeur), échéances, profondeur de délégation plafonnée, traces dans
+  la bible des deux agents, coût des cartes déléguées imputé au demandeur et visible dans
+  son reçu, kanban partagé avec prise par mise à jour conditionnelle et bail. Outils
+  `annuaire`, `deleguer`, `ecrire_agents`, `lire_messages`, `partager_carte`,
+  `publier_forum` ; commandes `estran agents delegations | partager | partagees | retirer`
+  (EF-DIR-03, 04, EF-COO-01, 03 à 05, ET-BUS-05 à 07, CU-09).
 - Multi-agents, bus de messages (lot 6, ADR 0027) : forum à salons et fils, canaux directs
   à plusieurs, types de messages, abonnements par salon et mot-clé filtrés par le bus,
   ordre total et livraison « au moins une fois » avec accusés, requête-réponse avec délai,

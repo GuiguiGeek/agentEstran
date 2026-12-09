@@ -29,6 +29,7 @@ from estran.core.boucle import BoucleAgentique, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete, charger_budgets
 from estran.core.compaction import ArchiveMemoire, CompacteurModele, Compaction
 from estran.core.config import ConfigEstran
+from estran.core.coordination import Coordinateur, outils_coordination
 from estran.core.curation import CurateurModele, Curation
 from estran.core.evenements import BusEvenements, bus, definir_bus, instrumenter
 from estran.core.liaison import TypeMessage, decoder, encoder
@@ -55,6 +56,8 @@ from estran.interfaces.stockage import (
     RegistreConsommation,
 )
 from estran.interfaces.types import Evenement, MessageModele, Niveau
+from estran.modules.bus import BusSQLite
+from estran.modules.bus.coordination import RegistreCoordinationSQLite
 from estran.modules.canaux import CanalSecours, assembler_canal
 from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.journal_boucle import JournalBoucleSQLite
@@ -220,6 +223,9 @@ class AgentAssemble:
     budgets: GardienBudgets | None = None
     routeur: RouteurRegles | None = None
     kanban: KanbanSQLite | None = None
+    #: Coordination avec les autres agents (lot 6) et sa configuration relue à chaud.
+    coordinateur: Coordinateur | None = None
+    config_agents: list[ConfigAgents] = field(default_factory=list)
 
     def fermer(self) -> None:
         for f in reversed(self.a_fermer):
@@ -235,6 +241,7 @@ def assembler(
     config_politique: ConfigPolitique | None = None,
     config_budgets: ConfigBudgets | None = None,
     config_routage: ConfigRoutage | None = None,
+    config_agents: ConfigAgents | None = None,
 ) -> AgentAssemble:
     """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01).
 
@@ -265,6 +272,16 @@ def assembler(
         notifier=canal.envoyer if canal is not None else None,
     )
     generateur = GenerateurBudgete(appel, budgets, agent)
+
+    # Multi-agents (lot 6) : bus, délégations et kanban partagé dans commun.db.
+    agents_actuels = [config_agents or ConfigAgents()]
+    bus_agent = BusSQLite(dossier.commun_db, agent, lambda: agents_actuels[0])
+    registre_coordination = RegistreCoordinationSQLite(dossier.commun_db)
+    coordinateur = Coordinateur(
+        agent, bus_agent, registre_coordination, instrumenter(kanban_reel, Kanban),
+        lambda: agents_actuels[0], bible=bible, budgets=budgets, bail_s=config.boucle.bail_s,
+    )  # fmt: skip
+    generateur.imputation = coordinateur.imputation
     politique = PolitiqueConfigurable(
         config_politique or ConfigPolitique(), ControleurIndependant(generateur, agent)
     )
@@ -301,7 +318,7 @@ def assembler(
         journal=instrumenter(journal_reel, JournalBoucle),
         generateur=generateur,
         validateur=ValidateurModele(generateur, agent),
-        outils=[OutilRappel(memoire, bible)],
+        outils=[OutilRappel(memoire, bible), *outils_coordination(coordinateur, bus_agent)],
         config=config.boucle,
         curation=curation,
         compaction=compaction,
@@ -312,12 +329,14 @@ def assembler(
         approbations=instrumenter(approbations, RegistreApprobations),
         delai_approbation=delai_approbation,
         routeur=routeur,
+        coordination=coordinateur,
     )
     return AgentAssemble(
         boucle, appel,
         [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer,
-         memoire_reelle.fermer, bible_reelle.fermer, curation_reelle.fermer],
-        politique, budgets, routeur, kanban_reel,
+         memoire_reelle.fermer, bible_reelle.fermer, curation_reelle.fermer,
+         bus_agent.fermer, registre_coordination.fermer],
+        politique, budgets, routeur, kanban_reel, coordinateur, agents_actuels,
     )  # fmt: skip
 
 
@@ -350,7 +369,7 @@ def executer_agent(
     try:
         assemble = assembler(
             agent, dossier, config, fichiers.charger_modeles(), fichiers.charger_politique(),
-            fichiers.charger_budgets(), fichiers.charger_routage(),
+            fichiers.charger_budgets(), fichiers.charger_routage(), fichiers.charger_agents(),
         )  # fmt: skip
     except Exception as exc:
         print(f"Agent {agent} : assemblage impossible : {exc}", file=sys.stderr)
@@ -364,7 +383,10 @@ def executer_agent(
         politique = fichiers.charger_politique()
         budgets = fichiers.charger_budgets()
         routage = fichiers.charger_routage()
+        agents = fichiers.charger_agents()
         assemble.appel.remplacer_config(modeles)
+        if assemble.config_agents:
+            assemble.config_agents[0] = agents
         if assemble.politique is not None:
             assemble.politique.remplacer_config(politique)
         if assemble.budgets is not None:
@@ -381,7 +403,20 @@ def executer_agent(
         boucle = asyncio.get_running_loop()
         lire_commandes(entree, boucle, travailleur.commande, travailleur.arreter)
         _ignorer_interruptions()
-        await travailleur.executer()
+        arret = asyncio.Event()
+        coordination: asyncio.Task[None] | None = None
+        if assemble.coordinateur is not None:
+            assemble.coordinateur.definir_reveil(travailleur.reveiller)
+            coordination = asyncio.create_task(
+                assemble.coordinateur.executer(arret), name="estran-coordination"
+            )
+        try:
+            await travailleur.executer()
+        finally:
+            arret.set()
+            if coordination is not None:
+                with contextlib.suppress(Exception):
+                    await coordination
 
     try:
         asyncio.run(principal())

@@ -686,3 +686,24 @@ def test_une_compaction_qui_leve_ne_casse_pas_la_boucle(banc: Banc) -> None:
     boucle = banc.boucle(modele, outils=[FauxOutil("lire")], compaction=Cassee())
     resultat = run(boucle.executer_une_carte())
     assert resultat is not None and resultat.statut is StatutBoucle.TERMINEE
+
+
+class FausseCoordination:
+    def __init__(self) -> None:
+        self.closes: list[tuple[str, str, str]] = []
+
+    async def delegations(self, carte: str) -> list[dict[str, Any]]:
+        return [{"requete": "r1", "destinataire": "beta", "cout": 0.5}]
+
+    async def apres_cloture(self, carte: Carte, recu: Any, resultat: str) -> None:
+        self.closes.append((carte.id, recu.boucle, resultat))
+
+
+def test_coordination_avertie_a_la_cloture_et_reçu_avec_delegations(banc: Banc) -> None:
+    coordination = FausseCoordination()
+    id_carte = banc.carte()
+    boucle = banc.boucle(FauxModele([finale("Fait.")]), coordination=coordination)
+    resultat = run(boucle.executer_une_carte())
+    assert resultat is not None and resultat.recu is not None
+    assert resultat.recu.delegations == [{"requete": "r1", "destinataire": "beta", "cout": 0.5}]
+    assert coordination.closes == [(id_carte, resultat.boucle, "Fait.")]

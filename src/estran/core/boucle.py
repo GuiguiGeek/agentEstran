@@ -83,6 +83,7 @@ from estran.interfaces.types import (
 __all__ = [
     "BoucleAgentique",
     "CompactionBoucle",
+    "CoordinationBoucle",
     "CurationBoucle",
     "EtapeBoucle",
     "FileMessagesProprietaire",
@@ -186,6 +187,18 @@ class OutilVerifiable(Protocol):
     async def verifier(
         self, parametres: dict[str, Any], contexte: dict[str, Any]
     ) -> str | None: ...
+
+
+class CoordinationBoucle(Protocol):
+    """Ce que la boucle signale à la coordination entre agents (lot 6, ADR 0028)."""
+
+    async def delegations(self, carte: str) -> list[dict[str, Any]]:
+        """Délégations de la carte, pour son reçu (EF-COO-05)."""
+        ...
+
+    async def apres_cloture(self, carte: Carte, recu: Recu, resultat: str) -> None:
+        """La boucle de ``carte`` est close ; ``resultat`` est la réponse finale."""
+        ...
 
 
 class FileMessagesProprietaire:
@@ -489,6 +502,7 @@ class BoucleAgentique:
         budgets: GardienBudgets | None = None,
         approbations: RegistreApprobations | None = None,
         delai_approbation: Callable[[], timedelta] | None = None,
+        coordination: CoordinationBoucle | None = None,
         consignes: str = CONSIGNES_PAR_DEFAUT,
         horloge: Callable[[], datetime] = _maintenant,
     ) -> None:
@@ -509,6 +523,7 @@ class BoucleAgentique:
         self._budgets = budgets
         self._approbations = approbations
         self._delai_approbation = delai_approbation or (lambda: timedelta(hours=24))
+        self._coordination = coordination
         self._consignes = consignes
         self._horloge = horloge
         self._outils: dict[str, Outil] = {}
@@ -1153,6 +1168,11 @@ class BoucleAgentique:
             verdict=verdict,
             routage=etat.routage,
         )
+        if self._coordination is not None:
+            try:
+                recu.delegations = await self._coordination.delegations(carte.id)
+            except Exception as exc:  # le reçu passe avant le détail des délégations
+                signaler("boucle.coordination", statut=StatutEvenement.ERREUR, erreur=repr(exc))
         await self._journal.cloturer_boucle(id_boucle, statut, recu)
         await self._point(id_boucle, EtapeBoucle.CLOTURE, etat)
         actuelle = await self._kanban.lire(carte.id)
@@ -1162,6 +1182,11 @@ class BoucleAgentique:
             "boucle.recu", statut_boucle=statut.value, cout=recu.cout, tours=recu.tours,
             duree_s=recu.duree_s,
         )  # fmt: skip
+        if self._coordination is not None:
+            try:  # délégation ou carte partagée : renvoyer l'issue (lot 6, ADR 0028)
+                await self._coordination.apres_cloture(carte, recu, etat.resultat)
+            except Exception as exc:  # le coordinateur réessaiera à sa prochaine relève
+                signaler("boucle.coordination", statut=StatutEvenement.ERREUR, erreur=repr(exc))
         return recu
 
     async def _suspendre(
