@@ -106,6 +106,10 @@ class KanbanSQLite:
     def fermer(self) -> None:
         self._moteur.dispose()
 
+    def definir_plafond_escalades(self, plafond: int) -> None:
+        """Plafond d'escalades par carte (EF-ROUT-06), relu à chaud depuis routage.yaml."""
+        self._plafond = plafond
+
     # --- API du contrat -------------------------------------------------------------------
 
     async def creer(self, carte: Carte) -> str:

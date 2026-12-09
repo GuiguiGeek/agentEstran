@@ -1,4 +1,4 @@
-"""Commande ``estran controle`` : politique, budgets, approbations et canaux (lot 4).
+"""Commande ``estran controle`` : politique, budgets, routage, approbations et canaux (lot 4).
 
 - ``verifier`` : valide ``politique.yaml`` et ``budgets.yaml`` ;
 - ``schema politique|budgets`` : schéma JSON publié (ET-CFG-01) ;
@@ -18,13 +18,16 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel
+
 from estran.core.budgets import ConfigBudgets, GardienBudgets, charger_budgets
 from estran.core.config import charger_config
 from estran.core.controle import CentreControle
 from estran.core.liaison import TypeMessage
 from estran.core.politique import ConfigPolitique, charger_politique
+from estran.core.routage import ConfigRoutage, RouteurRegles, charger_routage
 from estran.interfaces.erreurs import ErreurEstran
-from estran.interfaces.types import MessageEntrant
+from estran.interfaces.types import Carte, MessageEntrant
 from estran.modules.plateforme import PlateformeLocale
 from estran.persistance import DossierDonnees, initialiser, resoudre_racine
 
@@ -37,11 +40,17 @@ def ajouter_analyseur(sous: Any) -> None:
     controle.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
     controle.add_argument("--politique", type=Path, default=Path("config/politique.yaml"))
     controle.add_argument("--budgets", type=Path, default=Path("config/budgets.yaml"))
+    controle.add_argument("--routage", type=Path, default=Path("config/routage.yaml"))
     controle.add_argument("--env", type=Path, default=Path(".env"))
     actions = controle.add_subparsers(dest="action", required=True)
-    actions.add_parser("verifier", help="Valider politique.yaml et budgets.yaml")
+    actions.add_parser("verifier", help="Valider politique.yaml, budgets.yaml et routage.yaml")
     schema = actions.add_parser("schema", help="Afficher un schéma JSON")
-    schema.add_argument("fichier", choices=["politique", "budgets"])
+    schema.add_argument("fichier", choices=["politique", "budgets", "routage"])
+    router = actions.add_parser("router", help="Montrer comment une carte serait routée")
+    router.add_argument("titre")
+    router.add_argument("--description", default="")
+    router.add_argument("--projet", default="essai")
+    router.add_argument("--agent", default="principal")
     commande = actions.add_parser(
         "commande", help="Exécuter une commande du propriétaire (/aide pour la liste)"
     )
@@ -72,16 +81,24 @@ def commande_controle(args: argparse.Namespace) -> int:
         if args.action == "verifier":
             politique = charger_politique(args.politique)
             budgets = charger_budgets(args.budgets)
+            routage = charger_routage(args.routage)
             print(f"Politique valide : {args.politique}")
             print(f"Budgets valides : {args.budgets}")
+            print(f"Routage valide : {args.routage}")
             print(json.dumps(
                 {"politique": politique.model_dump(mode="json"),
-                 "budgets": budgets.model_dump(mode="json", by_alias=True)},
+                 "budgets": budgets.model_dump(mode="json", by_alias=True),
+                 "routage": routage.model_dump(mode="json")},
                 indent=2, ensure_ascii=False,
             ))  # fmt: skip
             return 0
+        if args.action == "router":
+            return _router(args)
         if args.action == "schema":
-            modele = ConfigPolitique if args.fichier == "politique" else ConfigBudgets
+            modeles: dict[str, type[BaseModel]] = {
+                "politique": ConfigPolitique, "budgets": ConfigBudgets, "routage": ConfigRoutage,
+            }  # fmt: skip
+            modele = modeles[args.fichier]
             schema = modele.model_json_schema(by_alias=True)
             print(json.dumps(schema, indent=2, ensure_ascii=False))
             return 0
@@ -97,6 +114,17 @@ def commande_controle(args: argparse.Namespace) -> int:
     except ErreurEstran as exc:
         print(exc, file=sys.stderr)
         return 1
+
+
+def _router(args: argparse.Namespace) -> int:
+    """Décision par forçage et règles seulement (sans appel au modèle de classement)."""
+    config = charger_routage(args.routage).model_copy(update={"classement_par_modele": False})
+    carte = Carte(projet=args.projet, titre=args.titre, description=args.description)
+    decision = asyncio.run(RouteurRegles(config, None, args.agent).classer(carte))
+    print(json.dumps(decision.model_dump(mode="json"), indent=2, ensure_ascii=False))
+    if decision.decideur == "defaut":
+        print("Aucune règle ne tranche : le modèle de classement décidera.")
+    return 0
 
 
 async def _journal(dossier: DossierDonnees) -> int:

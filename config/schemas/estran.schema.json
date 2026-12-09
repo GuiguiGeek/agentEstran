@@ -59,6 +59,12 @@
           "title": "Longueur Resultat Max",
           "type": "integer"
         },
+        "erreurs_outils_avant_escalade": {
+          "default": 3,
+          "minimum": 1,
+          "title": "Erreurs Outils Avant Escalade",
+          "type": "integer"
+        },
         "boucles_simultanees": {
           "default": 1,
           "maximum": 8,

@@ -25,7 +25,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from estran.core.evenements import attributs_appel_modele, span
-from estran.core.registre_modeles import ConfigModeles, EntreeModele, Role
+from estran.core.registre_modeles import ConfigModeles, EntreeModele, Role, estimer_tokens
 from estran.interfaces.erreurs import (
     ErreurConfiguration,
     ErreurPermanente,
@@ -106,7 +106,22 @@ class AppelModeles:
         parametres: dict[str, Any] | None = None,
         agent: str | None = None,
     ) -> ResultatAppel:
-        chaine = self.config.modeles_pour_niveau(niveau, agent)
+        chaine = filtrer_fenetre(self.config.modeles_pour_niveau(niveau, agent), messages)
+        return await self.generer_avec(chaine, messages, outils, parametres)
+
+    async def generer_pour_modele(
+        self,
+        nom: str,
+        messages: Sequence[MessageModele],
+        outils: Sequence[dict[str, Any]] = (),
+        parametres: dict[str, Any] | None = None,
+        agent: str | None = None,
+    ) -> ResultatAppel:
+        """Un modèle forcé par le propriétaire, puis ses replis (EF-ROUT-08)."""
+        try:
+            chaine = self.config.registre.chaine_repli(nom)
+        except (ErreurConfiguration, ValueError) as exc:
+            raise ErreurPermanente(f"Modèle forcé inutilisable : {nom!r} ({exc})") from exc
         return await self.generer_avec(chaine, messages, outils, parametres)
 
     async def compter_pour_niveau(
@@ -214,6 +229,19 @@ class AppelModeles:
             f"Aucun modèle disponible parmi : {noms}. Dernière erreur : {derniere}",
             tentatives,
         )
+
+
+def filtrer_fenetre(
+    chaine: Sequence[EntreeModele], messages: Sequence[MessageModele]
+) -> list[EntreeModele]:
+    """Modèles dont la fenêtre couvre le contexte estimé (spécifications 6.2).
+
+    Si aucun ne la couvre, la chaîne est gardée telle quelle : le fournisseur dira si le
+    contexte est trop long, et la compaction (lot 2) doit l'avoir évité.
+    """
+    besoin = sum(estimer_tokens(str(m.contenu)) for m in messages)
+    retenus = [m for m in chaine if m.fenetre >= besoin + m.sortie_max // 4]
+    return retenus or list(chaine)
 
 
 def _tentative(entree: EntreeModele, essai: int, erreur: Exception) -> Tentative:

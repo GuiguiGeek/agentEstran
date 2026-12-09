@@ -101,10 +101,18 @@ class ReponseModele(BaseModel):
 
 
 class DecisionRoutage(BaseModel):
+    """Décision du routeur (EF-ROUT-09) : niveau, modèle forcé éventuel et qui a décidé."""
+
     niveau: Niveau
-    modele: str
+    #: Modèle du registre forcé par le propriétaire ; vide : les modèles du niveau.
+    modele: str = ""
     confiance: float
     motif: str
+    #: ``regle:<nom>``, ``modele:<nom>``, ``force:<carte|projet|agent>``, ``carte``,
+    #: ``escalade`` ou ``defaut``.
+    decideur: str = ""
+    #: Coût du classement par modèle.
+    cout: float = 0.0
 
 
 class Verdict(BaseModel):
@@ -341,6 +349,8 @@ class Recu(BaseModel):
     decisions: list[dict[str, Any]] = Field(default_factory=list)
     sources: list[str] = Field(default_factory=list)
     verdict: Verdict | None = None
+    #: Décision de routage de la boucle (EF-ROUT-09).
+    routage: dict[str, Any] | None = None
 
 
 class StatutEvenement(StrEnum):
