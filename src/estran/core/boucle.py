@@ -997,7 +997,11 @@ class BoucleAgentique:
                 appel = await self._generateur.generer_pour_niveau(
                     niveau, etat.messages, definitions, agent=self.agent
                 )
-            s.definir(modele=appel.modele, appels_outils=len(appel.reponse.appels_outils))
+            # Taille du contexte envoyé (vue « Contexte », EF-VIS-04).
+            s.definir(
+                modele=appel.modele, appels_outils=len(appel.reponse.appels_outils),
+                tokens_contexte=appel.reponse.tokens_entree,
+            )  # fmt: skip
         r = appel.reponse
         etat.cout += r.cout
         etat.tokens_entree += r.tokens_entree
