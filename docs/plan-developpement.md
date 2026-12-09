@@ -172,8 +172,9 @@ délégation et sous-agents. Couvre AGT, FOR, DIR, COO.
 - [x] Délégation, kanban partagé et imputation des coûts au demandeur ([ADR 0028](adr/0028-delegation-et-kanban-partage.md)).
 - [x] Sous-agents à contexte neuf et résumés du forum indexés pour les abonnés
       (EF-COO-02, EF-FOR-05 ; [ADR 0029](adr/0029-sous-agents-et-resumes-du-forum.md)).
-- [ ] Créer, cloner, suspendre et supprimer un agent (EF-AGT-05) ; files partagées avec
-      priorité et quota par agent (EF-AGT-04).
+- [x] Créer, cloner, suspendre et supprimer un agent (EF-AGT-05 ;
+      [ADR 0036](adr/0036-gestion-des-agents.md)). Écrans du tableau de bord avec le lot 5.
+- [ ] Files partagées avec priorité et quota par agent (EF-AGT-04).
 
 ## Lot 7 : consolidation
 

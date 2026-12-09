@@ -224,6 +224,11 @@
           "default": true,
           "title": "Sous Agents",
           "type": "boolean"
+        },
+        "suspendu": {
+          "default": false,
+          "title": "Suspendu",
+          "type": "boolean"
         }
       },
       "title": "ProfilAgent",

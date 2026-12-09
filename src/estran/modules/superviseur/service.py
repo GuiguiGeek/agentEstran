@@ -53,6 +53,7 @@ from estran.modules.planification import RegistrePlanificationSQLite, ServeurWeb
 from estran.modules.plateforme import PlateformeLocale
 from estran.modules.superviseur.agent import FichiersConfig
 from estran.modules.superviseur.alertes import SondesSuperviseur, assembler_alertes
+from estran.modules.superviseur.gestion import GestionAgents
 from estran.modules.superviseur.points_auto import PointsAutomatiques
 from estran.modules.superviseur.processus import LanceurLocal
 from estran.modules.superviseur.verrou import VerrouOccupe, VerrouSuperviseur
@@ -166,7 +167,7 @@ def executer_superviseur(lancement: Lancement) -> int:
     agents = dossier.agents_existants()
     if not agents:
         journal.warning(
-            "Aucun agent dans %s : en créer un avec « estran donnees initialiser --agent NOM ».",
+            "Aucun agent dans %s : en créer un avec « estran agents creer NOM ».",
             dossier.agents,
         )
     journal.info("Superviseur démarré (PID %s), agents : %s", os.getpid(), ", ".join(agents))
@@ -188,11 +189,28 @@ def executer_superviseur(lancement: Lancement) -> int:
 
 async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
     fichiers = lancement.fichiers
+    gestion = GestionAgents(lancement.dossier, fichiers.agents)
+    #: Agents qui tournent, liste partagée avec le centre de contrôle et le planificateur.
+    courants: list[str] = gestion.voulus()[0]
+    dernier: list[tuple[tuple[str, ...], tuple[str, ...]] | None] = [None]
 
     def valider_config() -> None:
         """Valide tout ce qui est relu à chaud, puis reporte les profils dans l'annuaire."""
         fichiers.valider()
-        synchroniser_annuaire(lancement.dossier.commun_db, fichiers.charger_agents(), agents)
+        synchroniser_annuaire(lancement.dossier.commun_db, fichiers.charger_agents(), courants)
+
+    def agents_voulus() -> tuple[list[str], dict[str, str]]:
+        """Agents à faire tourner (EF-AGT-05) ; l'annuaire suit leurs changements."""
+        voulus, suspendus = gestion.voulus()
+        cle = (tuple(voulus), tuple(sorted(suspendus)))
+        if cle != dernier[0]:
+            dernier[0] = cle
+            courants[:] = voulus
+            with contextlib.suppress(Exception):  # configuration invalide : signalée ailleurs
+                synchroniser_annuaire(
+                    lancement.dossier.commun_db, fichiers.charger_agents(), voulus
+                )
+        return voulus, suspendus
 
     try:
         valider_config()
@@ -207,9 +225,10 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         valider_config=valider_config,
         fichiers_redemarrage=(fichiers.estran,),
         publier=lambda etat: ecrire_etat(chemin_etat(lancement.dossier), etat),
+        agents_voulus=agents_voulus,
     )
     _brancher_signaux(superviseur)
-    controle = assembler_controle(lancement, agents, superviseur)
+    controle = assembler_controle(lancement, courants, superviseur)
     arret = asyncio.Event()
     taches = [
         asyncio.create_task(controle.centre.executer(arret), name="estran-controle"),
@@ -231,7 +250,7 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
     )
     bus().brancher(points_auto)
     tache_points = asyncio.create_task(points_auto.executer(arret), name="estran-points")
-    serveur = _serveur_api(lancement, superviseur, controle)
+    serveur = _serveur_api(lancement, superviseur, controle, gestion)
     tache_api = None
     if serveur is not None:
         tache_api = asyncio.create_task(serveur.servir(), name="estran-api")
@@ -266,7 +285,10 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
 
 
 def _serveur_api(
-    lancement: Lancement, superviseur: Superviseur, controle: Controle | None = None
+    lancement: Lancement,
+    superviseur: Superviseur,
+    controle: Controle | None = None,
+    gestion: GestionAgents | None = None,
 ) -> ServeurApi | None:
     """Le serveur de l'interface, ou ``None`` s'il est désactivé ou ne peut pas démarrer.
 
@@ -298,6 +320,7 @@ def _serveur_api(
         planification=controle.planificateur if controle is not None else None,
         alertes=controle.alertes if controle is not None else None,
         budgets=controle.budgets if controle is not None else None,
+        gestion=gestion,
     )
     return ServeurApi(
         creer_application(contexte),

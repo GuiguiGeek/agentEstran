@@ -444,6 +444,8 @@ class MoteurAlertes:
         for nom, suivi in sorted(self._sondes.etats_agents().items()):
             if suivi.get("etat") in ("arrete", "arret"):
                 continue
+            if suivi.get("etat") == "suspendu" and not suivi.get("pid"):
+                continue  # suspendu durablement, donc arrêté (EF-AGT-05, ADR 0036)
             repere = suivi.get("dernier_battement") or suivi.get("demarre_le")
             if not repere:
                 continue

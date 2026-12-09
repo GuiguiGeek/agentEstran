@@ -42,6 +42,9 @@ resumes:
 
 # Un profil par agent (le nom est celui du dossier agents/<nom>). Un agent sans profil
 # reçoit le profil par défaut : rôle « generaliste », abonné au salon « general ».
+# Les agents créés par « estran agents creer » ou le tableau de bord ont leur profil dans
+# config/agents.d/<nom>.yaml (fusionné avec ce fichier). « suspendu: true » dans un profil
+# arrête l'agent jusqu'à ce qu'on le retire.
 agents:
   principal:
     titre: Agent principal
