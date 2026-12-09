@@ -16,6 +16,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.orm import Session
+
 from estran.api import ContexteApi, ServeurApi, creer_application, ouvrir_socket
 from estran.core.alertes import ConfigAlertes, MoteurAlertes
 from estran.core.budgets import ConfigBudgets, GardienBudgets
@@ -29,13 +31,19 @@ from estran.interfaces.types import (
     EtatCarte,
     Evenement,
     GraviteAlerte,
+    Recu,
+    StatutBoucle,
     StatutEvenement,
 )
 from estran.modules.controle import RegistreAlertesSQLite, RegistreConsommationSQLite
+from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.telemetrie import PuitsSQLite, ReleveurMachine
 from estran.persistance import DossierDonnees, initialiser
+from estran.persistance.moteur import creer_moteur
 from estran.persistance.sauvegarde import PointsSauvegarde
+from estran.persistance.schema.agent import DemandeValidation, EcritureCuration, Souvenir
+from estran.persistance.schema.commun import Message
 
 MAINTENANT = datetime.now(UTC).replace(microsecond=0)
 
@@ -123,8 +131,112 @@ async def _preparer(dossier: DossierDonnees) -> None:
                 attributs={"agent": "principal" if i % 3 else "veilleur", "modele": "standard"},
             )
         )
+    for e in _observation():
+        puits.recevoir(e)
     puits.vider_maintenant()
     puits.fermer()
+    await _memoire_kanban_messages(dossier)
+
+
+def _observation() -> list[Evenement]:
+    """Traces de boucles complètes pour les vues détaillées (lot 5, ADR 0037)."""
+    evenements: list[Evenement] = []
+    carte_courante: dict[str, str] = {}
+
+    def ev(nom: str, debut: datetime, ms: float, trace: str, parent: str | None = None,
+           erreur: bool = False, **attributs: Any) -> Evenement:  # fmt: skip
+        e = Evenement(
+            id_trace=trace, id_parent=parent, module=nom.split(".")[0], nom=nom, debut=debut,
+            fin=debut + timedelta(milliseconds=ms),
+            statut=StatutEvenement.ERREUR if erreur else StatutEvenement.OK,
+            attributs={"agent": "principal", "projet": "Estran", **carte_courante, **attributs},
+        )  # fmt: skip
+        evenements.append(e)
+        return e
+
+    for b, (niveau, statut) in enumerate(
+        (("leger", "echouee"), ("standard", "terminee"), ("leger", "terminee"))
+    ):
+        trace = f"{b + 1:032d}"
+        t = MAINTENANT - timedelta(minutes=40 - 12 * b)
+        # Carte A : escaladée de leger à standard ; carte B : réussie en leger.
+        carte_courante["carte"] = "CARTE-B" if b == 2 else "CARTE-A"
+        racine = ev("boucle.executer", t, 9000, trace, statut_boucle=statut)
+        ev("boucle.routage", t, 0, trace, racine.id_span, niveau=niveau, motif="règle par défaut")
+        if b == 0:
+            ev("routage.escalade", t + timedelta(seconds=8), 0, trace, racine.id_span,
+               niveau="standard", motif="3 erreurs d'outils")  # fmt: skip
+        for rang in range(3):
+            debut = t + timedelta(seconds=1 + 2.5 * rang)
+            tour = ev("boucle.tour", debut, 2200, trace, racine.id_span, modele=niveau,
+                      tokens_contexte=18_000 + 21_000 * rang + 4000 * b)  # fmt: skip
+            ev("modeles.appel", debut + timedelta(milliseconds=50), 1500, trace, tour.id_span,
+               modele=f"claude-{niveau}", tokens_entree=18_000 + 21_000 * rang)  # fmt: skip
+            ev("outils.lire_fichier", debut + timedelta(milliseconds=1600), 120, trace,
+               tour.id_span, erreur=b == 0 and rang == 2, chemin="docs/adr/README.md")  # fmt: skip
+            ev("rag.rechercher", debut + timedelta(milliseconds=1750), 60 + 300 * rang, trace,
+               tour.id_span, candidats_vecteurs=30, candidats_hashtags=4 + rang,
+               candidats_flou=2)  # fmt: skip
+        ev("compaction.journal", t + timedelta(seconds=8), 0, trace, racine.id_span,
+           tokens_avant=62_000 + 4000 * b, tokens_apres=24_000, seuil=60_000,
+           etapes=["micro"], retires=14)  # fmt: skip
+    carte_courante.clear()
+    ev("rag.indexer", MAINTENANT - timedelta(minutes=50), 4200, "9" * 32, source="depot-estran",
+       documents=128, nouvelles=412, supprimees=3)  # fmt: skip
+    return evenements
+
+
+async def _memoire_kanban_messages(dossier: DossierDonnees) -> None:
+    """Curateur, carte terminée avec son reçu et échanges entre agents (vues du lot 5)."""
+    moteur = creer_moteur(dossier.agent_db("principal"))
+    with Session(moteur) as session, session.begin():
+        for jour, cible in ((0, "souvenir"), (0, "bible"), (1, "souvenir"), (2, "validation")):
+            instant = MAINTENANT - timedelta(days=jour, hours=1)
+            session.add(EcritureCuration(cible=cible, id_cible="X", operation="ecrit",
+                                         cree_le=instant, modifie_le=instant))  # fmt: skip
+        for etage in ("projet", "projet", "transprojet"):
+            session.add(Souvenir(etage=etage, projet="Estran", contenu="Préférer SQLite."))
+        session.add(DemandeValidation(
+            projet="Estran", motif="conflit",
+            element={"contenu": "Les tests tournent sous Linux seul."},
+        ))  # fmt: skip
+    moteur.dispose()
+    kanban = KanbanSQLite(dossier.agent_db("principal"))
+    journal = JournalBoucleSQLite(dossier.agent_db("principal"), dossier.objets)
+    try:
+        carte = await kanban.creer(Carte(projet="Estran", titre="Mesurer la recherche RAG"))
+        boucle = await journal.ouvrir_boucle(carte, "standard")
+        await journal.cloturer_boucle(boucle, StatutBoucle.TERMINEE, Recu(
+            carte=carte, boucle=boucle, statut=StatutBoucle.TERMINEE, niveau="standard",
+            modeles=["claude-standard"], debut=MAINTENANT - timedelta(minutes=30),
+            fin=MAINTENANT - timedelta(minutes=21), duree_s=540, tours=3, tokens_entree=82_000,
+            tokens_sortie=4_100, cout=0.31,
+            actions=[{"outil": "lire_fichier", "statut": "reussie"}],
+            decisions=[{"enonce": "Garder le plein texte flou pour les noms propres."}],
+            sources=["docs/recette/lot-1.md"],
+        ))  # fmt: skip
+    finally:
+        kanban.fermer()
+        journal.fermer()
+    moteur = creer_moteur(dossier.agent_db("principal"))
+    with moteur.begin() as cnx:
+        cnx.exec_driver_sql("UPDATE carte SET etat = 'termine' WHERE id = ?", (carte,))
+    moteur.dispose()
+    moteur = creer_moteur(dossier.commun_db)
+    with Session(moteur) as session, session.begin():
+        for rang, (auteur, espace, canal, destinataires, fil, contenu) in enumerate((
+            ("principal", "direct", "duo", ["veilleur"], "FIL-A", "Peux-tu relire l'ADR ?"),
+            ("veilleur", "direct", "duo", ["principal"], "FIL-A", "Relu, deux remarques."),
+            ("principal", "direct", "duo", ["veilleur"], "FIL-A", "Corrigé, merci."),
+            ("veilleur", "forum", "veille", [], "FIL-B", "Nouvelle version de SQLite publiée."),
+        ), start=1):  # fmt: skip
+            instant = MAINTENANT - timedelta(minutes=30 - rang)
+            session.add(Message(
+                rang=rang, espace=espace, canal=canal, fil=fil, auteur=auteur,
+                destinataires=destinataires, type="information", contenu=contenu,
+                cree_le=instant, modifie_le=instant,
+            ))  # fmt: skip
+    moteur.dispose()
 
 
 async def _monitoring(dossier: DossierDonnees) -> None:
