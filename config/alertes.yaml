@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=./schemas/alertes.schema.json
+# Règles d'alerte du superviseur (lot 5, ADR 0035 ; EF-ALR-01 à 03), relues à chaud.
+# Les alertes s'affichent dans l'interface (page « Alertes » et tableau de bord) et partent
+# sur Telegram, avec l'e-mail en secours (canaux: de estran.yaml).
+# Vérifier : uv run estran alertes verifier ; historique : uv run estran alertes lister
+
+version_format: 1
+
+actif: true
+periode_s: 30               # réévaluation des règles à état
+
+# Plages de silence : rien n'est envoyé (les alertes restent visibles dans l'interface et
+# partent à la fin de la plage si elles sont toujours ouvertes). Heures du fuseau indiqué,
+# sinon de la machine. Une plage dont la fin précède le début passe minuit.
+fuseau: null                # par exemple Europe/Paris
+silence:
+  - debut: "22:30"
+    fin: "07:30"
+critiques_pendant_silence: true
+
+# Chaque règle : actif, gravite (info, avertissement, critique), canaux (null : tous dans
+# l'ordre ; [] : interface seulement ; ou une liste comme [telegram, email]),
+# rappel_minutes (renvoi tant que l'alerte est ouverte et non acquittée ; null : un envoi).
+regles:
+  budget:                   # 80 % et 100 % des plafonds de budgets.yaml
+    canaux: []              # déjà envoyées par le gardien des budgets de chaque agent
+  erreurs:                  # taux d'erreur anormal des spans d'un agent
+    fenetre_minutes: 10
+    taux: 0.25
+    minimum: 20
+  sans_progres: {}          # boucle arrêtée par le coupe-circuit (carte bloquée)
+  module_muet:              # agent sans battement malgré les relances du superviseur
+    delai_s: 120
+    rappel_minutes: 60
+  disque:                   # disque du dossier de données
+    seuil_pourcent: 90
+    critique_pourcent: 97
+    rappel_minutes: 360
+  fournisseur:              # fournisseur de modèles en échec d'affilée
+    echecs_consecutifs: 3
+  approbation:              # demande d'approbation restée sans réponse
+    delai_minutes: 30

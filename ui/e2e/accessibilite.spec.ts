@@ -16,8 +16,14 @@ const THEMES = readdirSync(DOSSIER_THEMES, { withFileTypes: true })
   .sort();
 
 const PAGES = [
+  { chemin: "/tableau-de-bord", titre: "Tableau de bord" },
   { chemin: "/", titre: "Agents" },
   { chemin: "/kanban", titre: "Kanban" },
+  { chemin: "/propositions", titre: "Propositions" },
+  { chemin: "/planification", titre: "Tâches planifiées" },
+  { chemin: "/alertes", titre: "Alertes" },
+  { chemin: "/couts", titre: "Coûts" },
+  { chemin: "/machine", titre: "Machine" },
   { chemin: "/journal", titre: "Journal" },
   { chemin: "/sauvegardes", titre: "Sauvegardes" },
   { chemin: "/apparence", titre: "Apparence" },
@@ -93,4 +99,17 @@ test("Liste déroulante ouverte", async ({ page }) => {
   await page.getByRole("button", { name: /Thème de l'interface/ }).click();
   await expect(page.getByRole("listbox")).toBeVisible();
   await verifier(page, "Liste des thèmes ouverte");
+});
+
+test("Tableau des données d'un graphique ouvert", async ({ page }) => {
+  await ouvrir(page, "/couts", "Coûts");
+  await page.getByRole("button", { name: "Voir les données" }).click();
+  await expect(page.getByRole("table", { name: "Dépenses par jour et par modèle" })).toBeVisible();
+  await verifier(page, "Coûts, données du graphique");
+});
+
+test("Machine en thème sombre du système", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await ouvrir(page, "/machine", "Machine");
+  await verifier(page, "Machine, sombre");
 });

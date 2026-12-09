@@ -8,7 +8,11 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 - ``GET /api/journal`` : derniers spans de télémétrie ;
 - ``GET|POST /api/sauvegardes``, ``GET /api/sauvegardes/comparer`` : lister, créer un point
   nommé, comparer deux points (EF-SAV-03, EF-SAV-04 ; ajouté par la recette 1.10) ;
-- ``GET /api/flux`` : flux SSE (état, journal, kanban) pour l'actualisation en direct ;
+- ``GET /api/planification``, ``POST …/{nom}/declencher`` : tâches planifiées (étape 4.6) ;
+- monitoring (lot 5, ADR 0034, 0035) : ``GET /api/machine``, ``GET /api/couts``,
+  ``GET /api/alertes``, ``POST /api/alertes/{id}/acquitter``, ``GET /api/propositions`` ;
+- ``GET /api/flux`` : flux SSE (état, journal, kanban, alertes) pour l'actualisation en
+  direct ;
 - ``GET|PUT /api/interface``, ``GET /api/theme.css`` : apparence (thèmes et réglages) ;
 - ``/polices/…`` : polices de lisibilité embarquées (ET-THM-06) ;
 - le reste : l'application monopage construite dans ``estran/api/statique``.
@@ -26,8 +30,11 @@ Sécurité (ET-SEC-06), tant que l'authentification n'existe pas (lot 5) :
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import closing
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -39,6 +46,7 @@ from starlette.staticfiles import StaticFiles
 
 from estran import __version__
 from estran.api.donnees import LIBELLES_ETATS, ContexteApi, carte_vers_dict
+from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
 from estran.core.liaison import TypeMessage
 from estran.interfaces.erreurs import (
     CarteIntrouvable,
@@ -204,8 +212,6 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             raise HTTPException(409, f"L'agent {agent} ne tourne pas en ce moment.")
         return {"agent": agent, "action": commande.action, "transmise": True}
 
-    # --- Journal -------------------------------------------------------------------------
-
     # --- Planification (étape 4.6) -------------------------------------------------------
 
     @app.get("/api/planification")
@@ -224,6 +230,84 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         except ErreurConfiguration as exc:
             raise HTTPException(404, str(exc)) from None
         return {"entree": entree.id}
+
+    # --- Monitoring (lot 5) ---------------------------------------------------------------
+
+    @app.get("/api/machine")
+    async def machine(minutes: int = Query(60, ge=5, le=60 * 24 * 30)) -> dict[str, Any]:
+        """Relevés de la machine (EF-VIS-11), regroupés en 360 points au plus."""
+        return await asyncio.to_thread(serie_machine, contexte.dossier.telemetrie_db, minutes)
+
+    @app.get("/api/couts")
+    async def couts_(jours: int = Query(14, ge=1, le=366)) -> dict[str, Any]:
+        """Dépenses par jour et par modèle, totaux, et reste des budgets (EF-VIS-05)."""
+        donnees = await asyncio.to_thread(couts, contexte.dossier.commun_db, jours)
+        donnees["budgets"] = None
+        if contexte.budgets is not None:
+            donnees["budgets"] = [
+                {
+                    "portee": e.portee,
+                    "cible": e.cible,
+                    "periode": e.periode.value,
+                    "mesure": e.mesure,
+                    "consomme": round(e.consomme, 6),
+                    "limite": e.limite,
+                    "fraction": round(e.fraction, 4),
+                    "libelle": e.libelle,
+                }
+                for e in await contexte.budgets.etats(tous=True)
+            ]
+        return donnees
+
+    @app.get("/api/alertes")
+    async def alertes(limite: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
+        """Alertes ouvertes et historique récent (EF-ALR-03)."""
+        registre = contexte.registre_alertes()
+        try:
+            actives = await registre.actives()
+            historique = await registre.historique(limite=limite)
+        except Exception:  # base pas encore migrée (interface lancée seule, très tôt)
+            actives, historique = [], []
+        return {
+            "acquittement_disponible": contexte.alertes is not None,
+            "actives": [alerte_vers_dict(a) for a in actives],
+            "historique": [alerte_vers_dict(a) for a in historique],
+        }
+
+    @app.post("/api/alertes/{id_alerte}/acquitter")
+    async def acquitter(id_alerte: str) -> dict[str, Any]:
+        if contexte.alertes is None:
+            raise HTTPException(503, "Acquittement géré par le superviseur, arrêté.")
+        try:
+            alerte = await contexte.alertes.acquitter(id_alerte)
+        except KeyError:
+            raise HTTPException(404, "Alerte introuvable.") from None
+        return alerte_vers_dict(alerte)
+
+    @app.get("/api/propositions")
+    async def propositions() -> dict[str, Any]:
+        """Cartes proposées par la recherche proactive, en attente de décision (ADR 0033).
+
+        Accepter = transition vers « À faire », refuser = vers « Annulé »."""
+        resultat = []
+        for agent in contexte.dossier.agents_existants():
+            tableau = contexte.kanban(agent)
+            bloquees = await tableau.lister(etat=EtatCarte.BLOQUE)
+            parents: dict[str, str] = {}
+            for carte in bloquees:
+                if not est_proposition(carte):
+                    continue
+                donnees = carte_vers_dict(carte)
+                donnees["agent"] = agent
+                if carte.parent and carte.parent not in parents:
+                    with contextlib.suppress(CarteIntrouvable):
+                        parents[carte.parent] = (await tableau.lire(carte.parent)).titre
+                donnees["rapport"] = parents.get(carte.parent or "")
+                resultat.append(donnees)
+        resultat.sort(key=lambda c: c.get("cree_le") or "", reverse=True)
+        return {"propositions": resultat}
+
+    # --- Journal -------------------------------------------------------------------------
 
     @app.get("/api/journal")
     async def journal(
@@ -367,6 +451,7 @@ async def suivre(contexte: ContexteApi, intervalle: float) -> AsyncIterator[tupl
         agent: await asyncio.to_thread(contexte.signature_kanban, agent)
         for agent in contexte.dossier.agents_existants()
     }
+    signature_alertes = await asyncio.to_thread(_signature_alertes, contexte)
     silence = 0.0
     while True:
         envoye = False
@@ -387,11 +472,31 @@ async def suivre(contexte: ContexteApi, intervalle: float) -> AsyncIterator[tupl
                 signatures[agent] = signature
                 envoye = True
                 yield "kanban", {"agent": agent}
+        sig_alertes = await asyncio.to_thread(_signature_alertes, contexte)
+        if sig_alertes != signature_alertes:
+            signature_alertes = sig_alertes
+            envoye = True
+            yield "alertes", {"actives": sig_alertes[0]}
         silence = 0.0 if envoye else silence + intervalle
         if silence >= 15:
             silence = 0.0
             yield "battement", {}
         await asyncio.sleep(intervalle)
+
+
+def _signature_alertes(contexte: ContexteApi) -> tuple[int, str]:
+    """Nombre d'alertes ouvertes et dernière modification : change à chaque constat."""
+    chemin = contexte.dossier.commun_db
+    if not chemin.is_file():
+        return (0, "")
+    with closing(sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)) as cnx:
+        try:
+            ouvertes, derniere = cnx.execute(
+                "SELECT SUM(resolue_le IS NULL), MAX(modifie_le) FROM alerte"
+            ).fetchone()
+        except sqlite3.Error:
+            return (0, "")
+    return (int(ouvertes or 0), str(derniere or ""))
 
 
 PAGE_NON_CONSTRUITE = """<!doctype html>

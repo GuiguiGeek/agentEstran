@@ -236,6 +236,32 @@ class CentreControle:
                     erreur=str(exc),
                 )  # fmt: skip
 
+    async def alerter(self, texte: str, canaux: Sequence[str] | None = None) -> bool:
+        """Envoie une alerte (EF-ALR-03) par le premier canal qui répond, dans l'ordre de
+        ``canaux`` (``None`` : tous les canaux actifs, Telegram puis l'e-mail de secours).
+
+        Un nom désigne aussi un canal combiné qui le contient (``telegram`` pour
+        ``telegram+email``). Vrai si un canal a pris le message.
+        """
+        if canaux is None:
+            cibles = list(self._canaux.values())
+        else:
+            cibles = []
+            for nom in canaux:
+                for canal in self._canaux.values():
+                    if (nom == canal.nom or nom in canal.nom.split("+")) and canal not in cibles:
+                        cibles.append(canal)
+        for cible in cibles:
+            try:
+                await cible.envoyer(texte)
+                return True
+            except Exception as exc:
+                signaler(
+                    "controle.envoi", canal=cible.nom, statut=StatutEvenement.ERREUR,
+                    erreur=str(exc),
+                )  # fmt: skip
+        return False
+
     # --- Réception ------------------------------------------------------------------------
 
     async def traiter(self, message: MessageEntrant) -> str:

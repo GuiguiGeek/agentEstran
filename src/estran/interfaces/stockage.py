@@ -8,6 +8,7 @@ from estran.interfaces.base import contrat
 from estran.interfaces.types import (
     Acteur,
     ActionJournal,
+    Alerte,
     Carte,
     Competence,
     Consommation,
@@ -518,4 +519,37 @@ class SessionsProactives(Protocol):
 
     async def totaux(self, *, depuis: datetime, projet: str | None = None) -> tuple[float, int]:
         """Coût et tokens des sessions commencées depuis ``depuis`` (en cours comprises)."""
+        ...
+
+
+@runtime_checkable
+@contrat("RegistreAlertes", "0.1.0")
+class RegistreAlertes(Protocol):
+    """Alertes du superviseur et leur historique (EF-ALR-01 à 03, ADR 0035).
+
+    Une seule alerte non résolue par ``(regle, cle)``.
+    """
+
+    async def constater(self, alerte: Alerte, instant: datetime) -> tuple[Alerte, bool]:
+        """Ouvre l'alerte, ou rafraîchit celle qui est déjà ouverte pour ``(regle, cle)``
+        (titre, détail, gravité, ``vue_le``, ``occurrences``). Vrai si elle est nouvelle."""
+        ...
+
+    async def resoudre(self, id_alerte: str, instant: datetime) -> Alerte:
+        """Marque l'alerte résolue (condition disparue, ou acquittement d'une alerte
+        ponctuelle) ; sans effet si elle l'est déjà."""
+        ...
+
+    async def acquitter(self, id_alerte: str, instant: datetime) -> Alerte:
+        """Le propriétaire l'a vue : plus de rappel. ``KeyError`` si elle n'existe pas."""
+        ...
+
+    async def marquer_notifiee(self, id_alerte: str, instant: datetime) -> None: ...
+
+    async def actives(self) -> list[Alerte]:
+        """Alertes non résolues, les plus graves puis les plus récentes d'abord."""
+        ...
+
+    async def historique(self, *, limite: int = 100) -> list[Alerte]:
+        """Toutes les alertes, les plus récemment ouvertes d'abord."""
         ...

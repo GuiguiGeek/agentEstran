@@ -27,6 +27,8 @@ ATTENDUS = {
     "Competences",
     # Ajouté à l'étape 4.7 (ADR 0033) : sessions de recherche proactive.
     "SessionsProactives",
+    # Ajouté au lot 5 (ADR 0035) : alertes du superviseur.
+    "RegistreAlertes",
 }  # fmt: skip
 
 

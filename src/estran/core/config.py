@@ -109,6 +109,9 @@ class ConfigTelemetrie(Strict):
     retention_spans_jours: int = Field(default=30, ge=1)
     retention_minutes_jours: int = Field(default=30, ge=1)
     retention_jours_jours: int = Field(default=365, ge=1)
+    #: Relevés de la machine par le superviseur (EF-VIS-11, ET-OBS-05) ; ``null`` les coupe.
+    #: Ils suivent la rétention des spans.
+    machine_intervalle_s: float | None = Field(default=10.0, ge=1, le=3600)
 
 
 class ConfigBoucle(Strict):

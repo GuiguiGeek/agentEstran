@@ -147,6 +147,20 @@ Commencé en avance, car indépendant des lots 2 à 4 :
 - [x] Polices OpenDyslexic et Atkinson Hyperlegible embarquées (ET-THM-06), avec l'interface de
       l'étape 1.8 ; Luciole prise en compte dès que ses fichiers sont déposés (ADR 0015).
 - [ ] Éditeur de thème avec aperçu en direct, import et export (EF-THM-02).
+
+Monitoring, en deux pull requests :
+
+- [x] 5.1 Relevés de la machine, alertes et premières vues : moteur d'alertes paramétrable
+      (EF-ALR-01 à 03), vues Coûts et Machine (EF-VIS-05, 11), tableau de bord (EF-TDB-01,
+      02, 05), pages Propositions (suite de 4.7) et Tâches planifiées (suite de 4.6),
+      graphiques ECharts accessibles (ET-UI-02, EF-ACC-06) ([ADR 0034](adr/0034-monitoring-releves-et-vues.md),
+      [ADR 0035](adr/0035-alertes.md)).
+- [ ] 5.2 Carte des composants, chronologie et détail de boucle, vues Contexte, Routage,
+      Mémoire, RAG, Kanban et Inter-agents, filtres communs et trace au clic, reçus des
+      cartes, authentification (EF-VIS-01 à 04, 06 à 10, EF-TDB-03, 04, 06, 07), export
+      OTLP (EF-MON-05).
+- [ ] Application Tauri, installateurs, assistant de premier lancement et migration entre
+      machines (EF-GUI, EF-INS, EF-MIG) : à découper à part.
 - [ ] Réglages d'adaptation au premier écran de l'installateur (EF-THM-11).
 
 ## Lot 6 : multi-agents

@@ -820,3 +820,41 @@ class SessionProactive(BaseModel):
     propositions: list[str] = Field(default_factory=list)
     #: Adresses consultées pendant la session.
     sources: list[str] = Field(default_factory=list)
+
+
+class GraviteAlerte(StrEnum):
+    """Gravité d'une alerte (EF-ALR-01) ; une alerte critique peut passer les plages de
+    silence."""
+
+    INFO = "info"
+    AVERTISSEMENT = "avertissement"
+    CRITIQUE = "critique"
+
+
+class Alerte(BaseModel):
+    """Alerte du superviseur (EF-ALR-01 à 03), ouverte tant que sa condition dure.
+
+    ``(regle, cle)`` désigne ce qui est surveillé (``module_muet`` / ``principal``) : tant
+    qu'une alerte n'est pas résolue, un nouveau constat la rafraîchit au lieu d'en créer une
+    autre.
+    """
+
+    id: str = ""
+    regle: str
+    cle: str
+    gravite: GraviteAlerte = GraviteAlerte.AVERTISSEMENT
+    titre: str
+    detail: str = ""
+    agent: str | None = None
+    occurrences: int = 1
+    ouverte_le: datetime | None = None
+    #: Dernier constat de la condition.
+    vue_le: datetime | None = None
+    #: Dernier envoi sur les canaux ; vide : pas encore envoyée (silence, aucun canal).
+    notifiee_le: datetime | None = None
+    acquittee_le: datetime | None = None
+    resolue_le: datetime | None = None
+
+    @property
+    def active(self) -> bool:
+        return self.resolue_le is None
