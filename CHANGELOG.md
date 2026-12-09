@@ -7,13 +7,22 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Multi-agents, bus de messages (lot 6, ADR 0027) : forum à salons et fils, canaux directs
+  à plusieurs, types de messages, abonnements par salon et mot-clé filtrés par le bus,
+  ordre total et livraison « au moins une fois » avec accusés, requête-réponse avec délai,
+  quota horaire, taille maximale et coupure des ping-pong, épinglage et modération par le
+  propriétaire, qui lit tous les canaux. Profils d'agents et salons dans
+  `config/agents.yaml` (relu à chaud, schéma publié), annuaire tenu par le superviseur.
+  Contrat `BusMessages` 0.2.0 et module `bus.sqlite`, migration `0004` de `commun.db`,
+  commandes `estran agents` et `estran forum` (EF-AGT-01, 06, EF-FOR-01 à 04, 06,
+  EF-DIR-01, 02, 05, ET-BUS-01 à 04).
 - Compétences (lot 2, étape 2.6, ADR 0030) : procédures en Markdown (en-tête nom et
   description, sections Étapes, Règles, Exemples) rangées dans `commun.db`, une ligne par
   version, privées à un agent ou partagées ; descriptions ajoutées aux consignes de chaque
   boucle dans un budget de tokens, contenu chargé par l'outil `competence` et jamais
   compacté ; propositions du curateur actives seulement après accord du propriétaire, qui
   peut les corriger ; commande `estran competences`. Contrat `Competences` 0.1.0, migration
-  commune `0004`, section `competences:` d'`estran.yaml` (EF-CMPT-01 à 04, EF-CMP-07).
+  commune `0005`, section `competences:` d'`estran.yaml` (EF-CMPT-01 à 04, EF-CMP-07).
 - Mesure de la perte après compaction (lot 2, étape 2.7, ADR 0031) : jeu de scénarios
   `evals/compaction/`, rétention dans le contexte, rétention avec rappel et, avec modèles,
   perte d'exactitude des réponses ; commande `estran compaction evaluer` (EF-QUA-06, R-06).
