@@ -27,6 +27,8 @@ celle qui la remplace.
 | [0020](0020-politique-et-circuit-d-approbation.md) | Politique d'approbation, permissions d'outils et circuit d'approbation | proposée |
 | [0021](0021-canaux-et-centre-de-controle.md) | Canaux Telegram et e-mail, centre de contrôle du propriétaire | proposée |
 | [0022](0022-routeur.md) | Routeur de complexité : règles, classement par modèle, escalade | proposée |
+| [0023](0023-outils-de-base-catalogue-et-mcp.md) | Outils de base, catalogue et serveurs MCP | proposée |
+| [0024](0024-bac-a-sable-par-plateforme.md) | Bac à sable par plateforme | proposée |
 | [0025](0025-planification-et-declencheurs.md) | Planification : déclencheurs, file d'entrée et réservations | proposée |
 | [0026](0026-cron-et-cout-mensuel.md) | Expressions cron sans dépendance et coût mensuel estimé | proposée |
 | [0027](0027-bus-de-messages-et-annuaire.md) | Bus de messages, profils et annuaire des agents | proposée |

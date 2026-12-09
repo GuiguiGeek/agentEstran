@@ -47,6 +47,7 @@ from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
 from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
 from estran.cli_multi_agents import ajouter_analyseurs as ajouter_analyseurs_multi_agents
+from estran.cli_outils import ajouter_analyseur as ajouter_analyseur_outils
 from estran.cli_planification import ajouter_analyseur as ajouter_analyseur_planification
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
@@ -235,6 +236,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
         commande.add_argument("--politique", type=Path, default=Path("config/politique.yaml"))
         commande.add_argument("--budgets", type=Path, default=Path("config/budgets.yaml"))
+        commande.add_argument("--outils", type=Path, default=Path("config/outils.yaml"))
         commande.add_argument("--routage", type=Path, default=Path("config/routage.yaml"))
         commande.add_argument("--agents", type=Path, default=Path("config/agents.yaml"))
         commande.add_argument("--env", type=Path, default=Path(".env"))
@@ -300,6 +302,7 @@ def _analyseur() -> argparse.ArgumentParser:
     c_evaluer.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
     c_evaluer.add_argument("--env", type=Path, default=Path(".env"))
     ajouter_analyseur_controle(sous)
+    ajouter_analyseur_outils(sous)
     ajouter_analyseur_planification(sous)
     ajouter_analyseurs_multi_agents(sous)
     return p
@@ -367,6 +370,7 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
             args.fichier, args.modeles, args.roles, args.politique, args.budgets,
             args.routage, args.agents,
             getattr(args, "planification", Path("config/planification.yaml")),
+            outils=args.outils,
         )  # fmt: skip
         if args.commande == "agent":
             return executer_agent(args.nom, dossier, config, fichiers)
@@ -855,6 +859,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_controle import commande_controle
 
         return commande_controle(args)
+    if args.commande == "outils":
+        from estran.cli_outils import commande_outils
+
+        return commande_outils(args)
     if args.commande == "planification":
         from estran.cli_planification import commande_planification
 

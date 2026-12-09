@@ -114,6 +114,7 @@ def commande_agent(lancement: Lancement, agent: str) -> list[str]:
         "--roles", str(f.roles.resolve()),
         "--politique", str(f.politique.resolve()),
         "--budgets", str(f.budgets.resolve()),
+        "--outils", str(f.outils.resolve()),
         "--routage", str(f.routage.resolve()),
         "--agents", str(f.agents.resolve()),
     ]  # fmt: skip

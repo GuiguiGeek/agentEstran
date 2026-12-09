@@ -13,7 +13,7 @@ regles:
   ecriture: autorise                 # dans les dossiers de travail autorisés
   modification_fichiers: approbation # hors bac à sable et dossiers de travail
   suppression: approbation
-  execution: approbation             # commandes et code (bac à sable au lot 4)
+  execution: approbation             # commandes et code, dans le bac à sable (outils.yaml)
   reseau: approbation
   envoi_externe: approbation         # e-mail, message, requête qui modifie un service
   publication: approbation
@@ -28,6 +28,8 @@ outils_interdits: []
 outils: {}
 #  envoyer_email:
 #    regle: approbation
+#  chercher_web:                     # lecture du web sans accord à chaque recherche
+#    categories: [lecture]
 
 # Par agent et par projet : règles plus strictes et listes d'outils (ce qui est absent hérite).
 agents: {}

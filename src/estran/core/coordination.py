@@ -692,7 +692,7 @@ class OutilDeleguer(_OutilCoordination):
                 "required": ["agent", "titre", "description"],
             },
             "categories": [CategorieAction.ECRITURE.value],
-            "plateformes": ["toutes"],
+            "plateformes": ["*"],
         }
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> Any:
@@ -722,7 +722,7 @@ class OutilAnnuaire(_OutilCoordination):
             "description": "Liste les autres agents : rôle, description, compétences publiées.",
             "parametres": {"type": "object", "properties": {}},
             "categories": [CategorieAction.LECTURE.value],
-            "plateformes": ["toutes"],
+            "plateformes": ["*"],
         }
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> Any:
@@ -760,7 +760,7 @@ class OutilPublierForum(_OutilCoordination):
                 "required": ["salon", "contenu"],
             },
             "categories": [CategorieAction.ECRITURE.value],
-            "plateformes": ["toutes"],
+            "plateformes": ["*"],
         }
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> Any:
@@ -798,7 +798,7 @@ class OutilEcrireAgents(_OutilCoordination):
                 "required": ["agents", "contenu"],
             },
             "categories": [CategorieAction.ECRITURE.value],
-            "plateformes": ["toutes"],
+            "plateformes": ["*"],
         }
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> Any:
@@ -831,7 +831,7 @@ class OutilLireMessages(_OutilCoordination):
                 },
             },
             "categories": [CategorieAction.LECTURE.value],
-            "plateformes": ["toutes"],
+            "plateformes": ["*"],
         }
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> Any:
@@ -873,7 +873,7 @@ class OutilPartagerCarte(_OutilCoordination):
                 "required": ["titre", "description"],
             },
             "categories": [CategorieAction.ECRITURE.value],
-            "plateformes": ["toutes"],
+            "plateformes": ["*"],
         }
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> Any:

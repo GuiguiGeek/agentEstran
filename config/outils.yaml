@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=./schemas/outils.schema.json
+# Outils des agents (EF-OUT, ADR 0023) et bac à sable (EF-OUT-05, ET-SBX, ADR 0024).
+# Relu au démarrage de chaque agent et à chaque rechargement (les serveurs MCP : au démarrage).
+# Quels outils chaque agent ou projet peut utiliser, et ce qui demande votre accord :
+# politique.yaml. Vérifier : uv run estran outils verifier ; voir le catalogue :
+# uv run estran outils lister ; tester le bac à sable : uv run estran outils bac --essai
+
+version_format: 1
+
+# Dossiers visibles des outils de fichiers et montés dans le bac à sable (ET-SBX-03), pour
+# tous les projets. Chaque agent a en plus, par projet, un dossier de travail en écriture.
+# Dans le bac, un dossier est vu à /dossiers/<nom> (nom : celui du dossier par défaut).
+dossiers: []
+#  - chemin: ~/Documents/notes
+#    ecriture: false
+
+# Domaines joignables depuis le bac à sable pour tous les projets ; vide = réseau coupé
+# (ET-SBX-02). « *.exemple.org » couvre aussi les sous-domaines.
+reseau: []
+
+# Par projet (nom du projet du kanban) : dossiers et domaines en plus.
+projets: {}
+#  site-perso:
+#    dossiers:
+#      - chemin: ~/projets/site
+#        ecriture: true
+#    reseau: [pypi.org, files.pythonhosted.org]
+
+bac_a_sable:
+  # auto : Podman, puis Docker, puis bubblewrap (Linux, Pi), sandbox-exec (macOS) ou
+  # bubblewrap dans WSL2 (Windows), puis le mode restreint qui exige votre accord à chaque
+  # exécution. Ou forcer : podman, docker, bubblewrap, sandbox-exec, wsl, restreint.
+  mecanisme: auto
+  # Image des conteneurs, multi-architecture et épinglée par empreinte (ET-SBX-04).
+  image: docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+  limites:                # par exécution (ET-SBX-01)
+    duree_s: 120
+    memoire_mo: 1024
+    cpu: 1.0              # cœurs (conteneurs ; ailleurs, temps processeur borné)
+    disque_mo: 1024
+    processus: 128
+    sortie_ko: 1024       # sortie standard et d'erreur gardées, chacune
+
+web:
+  moteur: duckduckgo      # gratuit et sans compte ; ou searxng avec searxng_url
+  searxng_url: null
+  resultats_max: 8
+  taille_page_max_ko: 2048
+  delai_s: 30
+  bloquer_adresses_privees: true   # refuse le réseau local et l'API locale d'Estran
+
+# Serveurs MCP (EF-OUT-04) : seuls les outils listés dans outils_exposes sont donnés aux
+# agents, sous le nom mcp_<serveur>_<outil>. Donnez leurs catégories (lecture, ecriture,
+# reseau, envoi_externe…) : sans elles, chaque appel demande votre accord.
+mcp: {}
+#  fichiers:
+#    transport: stdio
+#    commande: [npx, -y, "@modelcontextprotocol/server-filesystem", /chemin/autorise]
+#    outils_exposes: [read_text_file, list_directory, search_files]
+#    categories: [lecture]
+#  github:
+#    transport: http
+#    url: https://api.githubcopilot.com/mcp/
+#    secrets_entetes:
+#      Authorization: github_jeton_mcp     # secret « Bearer … » (variable GITHUB_JETON_MCP)
+#    outils_exposes: [search_code, get_file_contents, create_issue]
+#    categories: [lecture, reseau]
+#    categories_outils:
+#      create_issue: [envoi_externe]

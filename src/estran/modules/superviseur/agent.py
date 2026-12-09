@@ -36,6 +36,7 @@ from estran.core.evenements import BusEvenements, bus, definir_bus, instrumenter
 from estran.core.liaison import TypeMessage, decoder, encoder
 from estran.core.memoire import InjecteurContexte, OutilRappel
 from estran.core.multi_agents import ConfigAgents, charger_agents
+from estran.core.outils import CatalogueOutils, ConfigOutils, charger_config_outils
 from estran.core.politique import (
     ConfigPolitique,
     ControleurIndependant,
@@ -46,6 +47,7 @@ from estran.core.registre_modeles import ConfigModeles, charger_config_modeles
 from estran.core.routage import ConfigRoutage, RouteurRegles, charger_routage
 from estran.core.travailleur import TravailleurAgent
 from estran.interfaces.modeles import Compacteur, Curateur
+from estran.interfaces.outils import BacASable
 from estran.interfaces.rag import Embedder
 from estran.interfaces.stockage import (
     Bible,
@@ -58,6 +60,7 @@ from estran.interfaces.stockage import (
     RegistreConsommation,
 )
 from estran.interfaces.types import Evenement, MessageModele, Niveau
+from estran.modules.bac_a_sable import creer_bac_a_sable
 from estran.modules.bus import BusSQLite
 from estran.modules.bus.coordination import RegistreCoordinationSQLite
 from estran.modules.canaux import CanalSecours, assembler_canal
@@ -67,6 +70,10 @@ from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.memoire import BibleSQLite, JournalCurationSQLite, MemoireSQLite
 from estran.modules.modeles import FournisseurLiteLLM
+from estran.modules.modeles.fournisseur_litellm import secret_depuis_environnement
+from estran.modules.outils import RessourcesOutils, SourceRag, construire_catalogue
+from estran.modules.outils.mcp import ConnexionMcp, demarrer_serveurs_mcp
+from estran.modules.plateforme import detecter_systeme
 from estran.persistance import DossierDonnees
 
 #: Messages en attente d'écriture au-delà desquels les spans sont écartés (jamais les
@@ -190,6 +197,9 @@ class FichiersConfig:
     planification: Path = Path("config/planification.yaml")
     #: ``interface.yaml`` ; par défaut à côté de ``estran.yaml``.
     interface: Path | None = None
+    #: Outils, dossiers autorisés, bac à sable et serveurs MCP (étape 4.5) ; relu à chaud
+    #: sauf les serveurs MCP (lancés au démarrage de l'agent).
+    outils: Path = Path("config/outils.yaml")
 
     @property
     def fichier_interface(self) -> Path:
@@ -204,6 +214,9 @@ class FichiersConfig:
     def charger_budgets(self) -> ConfigBudgets:
         return charger_budgets(self.budgets)
 
+    def charger_outils(self) -> ConfigOutils:
+        return charger_config_outils(self.outils)
+
     def charger_routage(self) -> ConfigRoutage:
         return charger_routage(self.routage)
 
@@ -212,13 +225,17 @@ class FichiersConfig:
 
     def a_chaud(self) -> tuple[Path, ...]:
         """Fichiers relus à chaud (ET-CFG-02)."""
-        return (self.modeles, self.roles, self.politique, self.budgets, self.routage, self.agents)
+        return (
+            self.modeles, self.roles, self.politique, self.budgets, self.routage, self.agents,
+            self.outils,
+        )  # fmt: skip
 
     def valider(self) -> None:
         """Valide en entier tout ce qui est relu à chaud ; lève à la première erreur."""
         self.charger_modeles()
         self.charger_politique()
         self.charger_budgets()
+        self.charger_outils()
         self.charger_routage()
         self.charger_agents()
 
@@ -234,6 +251,8 @@ class AgentAssemble:
     budgets: GardienBudgets | None = None
     routeur: RouteurRegles | None = None
     kanban: KanbanSQLite | None = None
+    #: Configuration des outils en vigueur, remplacée au rechargement.
+    outils: BoiteConfigOutils | None = None
     #: Coordination avec les autres agents (lot 6) et sa configuration relue à chaud.
     coordinateur: Coordinateur | None = None
     config_agents: list[ConfigAgents] = field(default_factory=list)
@@ -253,6 +272,8 @@ def assembler(
     config_budgets: ConfigBudgets | None = None,
     config_routage: ConfigRoutage | None = None,
     config_agents: ConfigAgents | None = None,
+    config_outils: ConfigOutils | None = None,
+    bacs_disponibles: list[str] | None = None,
 ) -> AgentAssemble:
     """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01).
 
@@ -263,6 +284,10 @@ def assembler(
     Contrôle (lot 4) : chaque appel de modèle est comptabilisé dans ``commun.db`` et soumis
     aux plafonds ; les actions passent par la politique configurable et le contrôleur
     indépendant ; les demandes d'approbation vont au registre partagé et au canal.
+
+    Outils (étape 4.5) : catalogue des outils de base et des plugins, bac à sable du meilleur
+    mécanisme disponible (``bacs_disponibles`` : détection faite si absent). Les outils MCP
+    s'ajoutent au démarrage, dans la boucle d'événements (:func:`demarrer_mcp`).
     """
     routage = config_routage or ConfigRoutage()
     base = dossier.agent_db(agent)
@@ -327,17 +352,39 @@ def assembler(
         compteur=compter,
     )
 
-    boucle = BoucleAgentique(
+    boite_outils = BoiteConfigOutils(config_outils or ConfigOutils())
+    dossier_agent = dossier.dossier_agent(agent)
+    systeme = detecter_systeme()
+    bac = creer_bac_a_sable(
+        boite_outils.config.bac_a_sable, dossier_agent, systeme, bacs_disponibles
+    )
+    kanban = instrumenter(kanban_reel, Kanban)
+    ressources = RessourcesOutils(
         agent=agent,
-        kanban=instrumenter(kanban_reel, Kanban),
-        journal=instrumenter(journal_reel, JournalBoucle),
-        generateur=generateur,
-        validateur=ValidateurModele(generateur, agent),
-        outils=[
+        dossier_agent=dossier_agent,
+        config=boite_outils.lire,
+        systeme=systeme,
+        bac=instrumenter(bac, BacASable),
+        kanban=kanban,
+        canal=canal,
+        rag=_source_rag(dossier, agent),
+    )
+    catalogue = construire_catalogue(
+        ressources,
+        [
             OutilRappel(memoire, bible),
             OutilCompetence(competences, agent),
             *outils_coordination(coordinateur, bus_agent),
         ],
+    )
+
+    boucle = BoucleAgentique(
+        agent=agent,
+        kanban=kanban,
+        journal=instrumenter(journal_reel, JournalBoucle),
+        generateur=generateur,
+        validateur=ValidateurModele(generateur, agent),
+        outils=catalogue.outils(),
         config=config.boucle,
         curation=curation,
         compaction=compaction,
@@ -358,8 +405,58 @@ def assembler(
         [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer,
          memoire_reelle.fermer, bible_reelle.fermer, curation_reelle.fermer,
          competences_reelles.fermer, bus_agent.fermer, registre_coordination.fermer],
-        politique, budgets, routeur, kanban_reel, coordinateur, agents_actuels,
+        politique, budgets, routeur, kanban_reel, boite_outils, coordinateur, agents_actuels,
     )  # fmt: skip
+
+
+@dataclass
+class BoiteConfigOutils:
+    """Configuration des outils lue par les outils à chaque appel ; remplacée à chaud."""
+
+    config: ConfigOutils
+
+    def lire(self) -> ConfigOutils:
+        return self.config
+
+
+def _source_rag(dossier: DossierDonnees, agent: str) -> Callable[[], SourceRag] | None:
+    """Moteur RAG de l'agent, ouvert au premier appel, si un index et le modèle existent."""
+    base_rag = dossier.dossier_agent(agent) / "rag.db"
+    if not base_rag.is_file() or _embedder(dossier) is None:
+        return None
+    moteur: list[SourceRag] = []
+
+    def ouvrir() -> SourceRag:
+        if not moteur:
+            from estran.modules.rag.embedding import E5_SMALL_INT8, EmbedderONNX, dossier_modele
+            from estran.modules.rag.file_embedding import FileEmbedding
+            from estran.modules.rag.pipeline import MoteurRag
+
+            onnx = EmbedderONNX(dossier_modele(dossier.racine, E5_SMALL_INT8))
+            onnx.charger()
+            embedder = FileEmbedding.pour_racine(onnx, dossier.racine)
+            moteur.append(MoteurRag(base_rag, embedder))
+        return moteur[0]
+
+    return ouvrir
+
+
+async def demarrer_mcp(
+    assemble: AgentAssemble, lire_secret: Callable[[str], str | None] = secret_depuis_environnement
+) -> list[ConnexionMcp]:
+    """Lance les serveurs MCP et donne leurs outils exposés à la boucle (EF-OUT-04)."""
+    if assemble.outils is None or not assemble.outils.config.mcp:
+        return []
+    connexions, outils, erreurs = await demarrer_serveurs_mcp(
+        assemble.outils.config.mcp, lire_secret
+    )
+    for serveur, erreur in erreurs.items():
+        print(f"Serveur MCP {serveur} : {erreur}", file=sys.stderr)
+    catalogue = CatalogueOutils(detecter_systeme())
+    for outil in outils:
+        catalogue.ajouter(outil, f"mcp:{outil.decrire().get('origine', '')}")
+    assemble.boucle.inscrire_outils(catalogue.outils())
+    return connexions
 
 
 def _embedder(dossier: DossierDonnees) -> Embedder | None:
@@ -392,7 +489,8 @@ def executer_agent(
     try:
         assemble = assembler(
             agent, dossier, config, fichiers.charger_modeles(), fichiers.charger_politique(),
-            fichiers.charger_budgets(), fichiers.charger_routage(), fichiers.charger_agents(),
+            fichiers.charger_budgets(), fichiers.charger_routage(),
+            config_outils=fichiers.charger_outils(), config_agents=fichiers.charger_agents(),
         )  # fmt: skip
     except Exception as exc:
         print(f"Agent {agent} : assemblage impossible : {exc}", file=sys.stderr)
@@ -407,6 +505,9 @@ def executer_agent(
         budgets = fichiers.charger_budgets()
         routage = fichiers.charger_routage()
         agents = fichiers.charger_agents()
+        outils = fichiers.charger_outils()
+        if assemble.outils is not None:
+            assemble.outils.config = outils
         assemble.appel.remplacer_config(modeles)
         if assemble.config_agents:
             assemble.config_agents[0] = agents
@@ -427,6 +528,7 @@ def executer_agent(
         boucle = asyncio.get_running_loop()
         lire_commandes(entree, boucle, travailleur.commande, travailleur.arreter)
         _ignorer_interruptions()
+        connexions = await demarrer_mcp(assemble)
         arret = asyncio.Event()
         coordination: asyncio.Task[None] | None = None
         if assemble.coordinateur is not None:
@@ -441,6 +543,8 @@ def executer_agent(
             if coordination is not None:
                 with contextlib.suppress(Exception):
                     await coordination
+            for connexion in connexions:
+                await connexion.arreter()
 
     try:
         asyncio.run(principal())

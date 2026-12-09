@@ -24,13 +24,33 @@ class Outil(Protocol):
 
 
 @runtime_checkable
-@contrat("BacASable", "0.1.0")
+@contrat("BacASable", "0.2.0")
 class BacASable(Protocol):
-    """Exécuter du code isolé, avec limites (EF-OUT-05, ET-SBX)."""
+    """Exécuter du code isolé, avec limites (EF-OUT-05, ET-SBX, ADR 0024).
+
+    ``preparer`` reçoit les limites (``duree_s``, ``memoire_mo``, ``cpu``, ``disque_mo``,
+    ``processus``, ``sortie_ko``), le dossier de travail persistant ``travail`` (sinon un
+    dossier jetable), les ``montages`` (``source``, ``nom``, ``ecriture``), la liste blanche
+    ``reseau`` (vide : réseau coupé) et ``env``. ``executer`` rend ``code``, ``sortie``,
+    ``erreurs``, ``duree_s``, ``delai_depasse``, ``tronque`` et ``mecanisme``.
+
+    0.2.0 : ``mecanisme`` et ``isolation_forte`` disent ce qui isole vraiment ; sans isolation
+    forte (mode restreint), chaque exécution exige l'approbation du propriétaire.
+    """
+
+    @property
+    def mecanisme(self) -> str:
+        """podman, docker, bubblewrap, sandbox-exec, wsl ou restreint."""
+        ...
+
+    @property
+    def isolation_forte(self) -> bool: ...
 
     async def preparer(self, limites: dict[str, Any]) -> str: ...
 
-    async def executer(self, id_bac: str, commande: list[str]) -> dict[str, Any]: ...
+    async def executer(self, id_bac: str, commande: list[str]) -> dict[str, Any]:
+        """Lance ``commande`` dans le bac ; ``/travail`` est le dossier courant."""
+        ...
 
     async def recuperer(self, id_bac: str, chemin: str) -> bytes: ...
 

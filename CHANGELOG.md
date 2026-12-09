@@ -17,6 +17,17 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `annuaire`, `deleguer`, `ecrire_agents`, `lire_messages`, `partager_carte`,
   `publier_forum` ; commandes `estran agents delegations | partager | partagees | retirer`
   (EF-DIR-03, 04, EF-COO-01, 03 à 05, ET-BUS-05 à 07, CU-09).
+- Outils de base, MCP et bac à sable (lot 4, étape 4.5, ADR 0023 et 0024) : catalogue des
+  outils (fiche complète, catégories, plateformes) déclarés par points d'entrée `outil.<nom>`
+  comme les plugins ; outils de fichiers limités aux dossiers autorisés (`config/outils.yaml`),
+  exécution de commandes et de code en bac à sable, recherche web (DuckDuckGo ou SearXNG) et
+  lecture de pages, RAG, kanban, notification du propriétaire, messagerie inter-agents ;
+  serveurs MCP (SDK officiel 2.3.0) avec liste blanche et catégories configurées ; bac à sable
+  Podman ou Docker, bubblewrap, sandbox-exec, WSL2 ou mode restreint (approbation à chaque
+  exécution), limites par exécution, réseau coupé ou liste blanche de domaines par mandataire
+  filtrant ; contenus externes balisés ; commande `estran outils` (verifier, schema, lister,
+  bac, mcp). Contrat `BacASable` 0.2.0 (EF-OUT-03 à 07, ET-SBX-01 à 04, ET-PLG-04, ET-SEC-04).
+
 - Recette du lot 1 (étape 1.10, ADR 0032, [rapport](docs/recette/lot-1.md)) : reprise par
   injection de pannes avant et après chacun des 36 appels d'une boucle (EF-QUA-01) ; matrice
   de traçabilité EF → ET → tests générée depuis `docs/exigences/exigences.yaml`, publiée par

@@ -266,8 +266,8 @@ class OutilCompetence:
                 },
                 "required": ["nom"],
             },
-            "risque": "lecture",
-            "plateformes": ["toutes"],
+            "categories": ["lecture"],
+            "plateformes": ["*"],
         }
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> Any:

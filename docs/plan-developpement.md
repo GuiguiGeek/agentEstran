@@ -115,7 +115,11 @@ outils de base, MCP et bac à sable par plateforme. Couvre ROUT, BUD, HUM, PLA, 
       d'outil répétées, choix du modèle selon la fenêtre (EF-ROUT-01 à 09 ;
       [ADR 0022](adr/0022-routeur.md)). Restent : noms et nombre de niveaux paramétrables
       (EF-ROUT-01), suggestions de règles d'après l'historique (EF-ROUT-10).
-- [ ] 4.5 Outils de base, serveurs MCP et bac à sable par plateforme (EF-OUT-03 à 07).
+- [x] 4.5 Outils de base, serveurs MCP avec liste blanche et bac à sable par plateforme
+      (conteneur, bubblewrap, sandbox-exec, WSL2, mode restreint), commande `estran outils`
+      (EF-OUT-03 à 07, ET-SBX-01 à 04, ET-PLG-04 ; [ADR 0023](adr/0023-outils-de-base-catalogue-et-mcp.md),
+      [ADR 0024](adr/0024-bac-a-sable-par-plateforme.md)). Reste : essais réels macOS, Windows et
+      Podman.
 - [x] 4.6 Planification et déclencheurs (cron, intervalle, webhook, fichier, message,
       manuel), file d'entrée, ordonnanceur par échéance, réveil périodique, boucles
       simultanées, coût mensuel estimé (EF-PLA-01 à 05, EF-BUD-05 ;

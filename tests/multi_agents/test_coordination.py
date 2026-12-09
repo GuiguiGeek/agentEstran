@@ -379,8 +379,11 @@ def test_outils_de_coordination(monde: Monde) -> None:
     assert run(outils["partager_carte"].executer({"titre": "T", "description": "D"}, ctx))[
         "carte_partagee"
     ]
+    from estran.core.outils import valider_description
+
     for outil in outils.values():
         assert outil.decrire()["categories"] in (["lecture"], ["ecriture"])
+        assert valider_description(outil.decrire()) == []  # acceptés par le catalogue (4.5)
 
 
 def test_cycle_reveille_l_agent(monde: Monde) -> None:

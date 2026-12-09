@@ -43,6 +43,7 @@ jobs:
           uv run estran demarrage installer --simuler
           uv run estran donnees initialiser --racine "${{ runner.temp }}/estran" --agent principal
           uv run estran donnees etat --racine "${{ runner.temp }}/estran"
+          uv run estran outils bac --essai
       # Installe puis retire réellement le démarrage automatique (EF-PLT-03). Sur Linux, les
       # machines GitHub n'ont pas de session systemd utilisateur : l'unité y est validée par
       # systemd-analyze dans les tests unitaires.
