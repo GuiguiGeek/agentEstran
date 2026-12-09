@@ -6,8 +6,8 @@ avant de passer à la suivante, et un redémarrage reprend après la dernière �
 1. **sélection** : l'ordonnanceur prend et verrouille la carte la plus prioritaire ; une carte
    dont le bail a expiré est reprise en premier, avec sa boucle restée ouverte ;
 2. **préparation** du contexte, dans un ordre fixe qui favorise le cache de prompt : consignes
-   et définitions d'outils triées, bloc projet, bloc carte (avec le résumé de l'échec
-   précédent après une escalade) ;
+   et descriptions des compétences, définitions d'outils triées, bloc projet, bloc carte
+   (avec le résumé de l'échec précédent après une escalade) ;
 3. **routage** : niveau de la carte, sinon routeur, sinon niveau standard ;
 4. **tours** : messages du propriétaire en attente insérés avant chaque appel (ET-BCL-03),
    appel du modèle, puis pour chaque appel d'outil : politique d'approbation, inscription au
@@ -464,6 +464,8 @@ class _Etat:
 # --- Boucle ----------------------------------------------------------------------------------
 
 FournisseurContexte = Callable[[Carte], Awaitable[str | None]]
+#: Bloc des descriptions de compétences, ajouté aux consignes (EF-CMPT-02, ADR 0030).
+FournisseurCompetences = Callable[[], Awaitable[str | None]]
 
 
 class BoucleAgentique:
@@ -486,6 +488,7 @@ class BoucleAgentique:
         curation: CurationBoucle | None = None,
         canal: Canal | None = None,
         contexte_projet: FournisseurContexte | None = None,
+        competences: FournisseurCompetences | None = None,
         budgets: GardienBudgets | None = None,
         approbations: RegistreApprobations | None = None,
         delai_approbation: Callable[[], timedelta] | None = None,
@@ -506,6 +509,7 @@ class BoucleAgentique:
         self._curation = curation
         self._canal = canal
         self._contexte_projet = contexte_projet
+        self._competences = competences
         self._budgets = budgets
         self._approbations = approbations
         self._delai_approbation = delai_approbation or (lambda: timedelta(hours=24))
@@ -752,7 +756,17 @@ class BoucleAgentique:
 
     async def _preparer(self, carte: Carte, etat: _Etat) -> None:
         """Contexte dans un ordre fixe : préfixe stable, bloc projet, bloc carte."""
-        messages = [MessageModele(role="system", contenu=self._consignes)]
+        consignes = self._consignes
+        if self._competences is not None:
+            try:
+                bloc_competences = await self._competences()
+            except Exception as exc:  # les compétences ne bloquent jamais une boucle
+                signaler("boucle.competences", statut=StatutEvenement.ERREUR, erreur=str(exc))
+                bloc_competences = None
+            if bloc_competences:
+                # Dans le message système : préfixe stable, jamais compacté (EF-CMP-07).
+                consignes = f"{consignes}\n\n{bloc_competences}"
+        messages = [MessageModele(role="system", contenu=consignes)]
         if self._contexte_projet is not None:
             projet = await self._contexte_projet(carte)
             if projet:

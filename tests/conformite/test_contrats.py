@@ -23,6 +23,8 @@ ATTENDUS = {
     "RegistrePlanification",
     # Ajouté au lot 2 (ADR 0016) : file de validation, deltas différés, trace du curateur.
     "JournalCuration",
+    # Ajouté à l'étape 2.6 (ADR 0030) : magasin des compétences.
+    "Competences",
 }  # fmt: skip
 
 

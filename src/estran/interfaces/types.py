@@ -655,6 +655,44 @@ class EcritureCuration(BaseModel):
     cree_le: datetime | None = None
 
 
+class StatutCompetence(StrEnum):
+    #: Version en service : sa description est dans le préfixe stable des boucles.
+    ACTIVE = "active"
+    #: Ancienne version, gardée pour l'historique et le retour arrière (EF-CMPT-04).
+    REMPLACEE = "remplacee"
+    #: Retirée par le propriétaire ; reste consultable, n'est plus proposée.
+    RETIREE = "retiree"
+
+
+class Competence(BaseModel):
+    """Une version d'une compétence : procédure réutilisable en Markdown (EF-CMPT, ADR 0030).
+
+    ``contenu`` est le fichier Markdown complet (en-tête YAML ``nom``, ``description`` et
+    sections Étapes, Règles, Exemples) ; ``description`` en est extraite et seule figure en
+    permanence dans le contexte (EF-CMPT-02). Chaque modification crée une nouvelle version ;
+    l'ancienne passe « remplacée » avec un lien.
+    """
+
+    id: str = ""
+    #: Identifiant lisible, en minuscules et tirets (``deployer-sur-pi``).
+    nom: str
+    version: int = Field(default=1, ge=1)
+    description: str
+    contenu: str
+    #: Agent propriétaire ; ``None`` pour une compétence du propriétaire humain.
+    agent: str | None = None
+    #: Partagée : visible de tous les agents et publiée dans l'annuaire (EF-AGT-06).
+    partagee: bool = False
+    statut: StatutCompetence = StatutCompetence.ACTIVE
+    remplacee_par: str | None = None
+    #: « proprietaire », « curateur » (proposition approuvée) ou « import ».
+    origine: str = "proprietaire"
+    #: Demande de validation, boucle et carte d'origine d'une proposition du curateur.
+    sources: dict[str, Any] = Field(default_factory=dict)
+    cree_le: datetime | None = None
+    modifie_le: datetime | None = None
+
+
 class ResultatCompaction(BaseModel):
     """Contexte réduit par une compaction (ADR 0017)."""
 
