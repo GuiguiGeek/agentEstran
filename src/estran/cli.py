@@ -42,12 +42,9 @@ from dotenv import load_dotenv
 
 from estran import __version__
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
-<<<<<<< HEAD
-from estran.cli_planification import ajouter_analyseur as ajouter_analyseur_planification
-=======
 from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
->>>>>>> origin/main
+from estran.cli_planification import ajouter_analyseur as ajouter_analyseur_planification
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
 from estran.core.registre_modeles import (
@@ -235,11 +232,9 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--politique", type=Path, default=Path("config/politique.yaml"))
         commande.add_argument("--budgets", type=Path, default=Path("config/budgets.yaml"))
         commande.add_argument("--env", type=Path, default=Path(".env"))
-<<<<<<< HEAD
     superviseur.add_argument(
         "--planification", type=Path, default=Path("config/planification.yaml")
     )
-=======
     interface = sous.add_parser(
         "interface",
         help="Servir l'interface web seule (sans le superviseur, donc sans commandes aux agents)",
@@ -250,7 +245,6 @@ def _analyseur() -> argparse.ArgumentParser:
     interface.add_argument("--hote", help="Adresse d'écoute (bouclage uniquement)")
     interface.add_argument("--port", type=int, help="Port préféré (sinon config)")
     interface.add_argument("--ouvrir", action="store_true", help="Ouvrir le navigateur")
->>>>>>> origin/main
     rag = sous.add_parser("rag", help="RAG : modèle d'embedding et index")
     sous_rag = rag.add_subparsers(dest="objet", required=True)
     rag_modele = sous_rag.add_parser("modele", help="Modèle d'embedding local")

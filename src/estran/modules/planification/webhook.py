@@ -107,7 +107,7 @@ class ServeurWebhooks:
         prefixe = "/webhooks/"
         if not chemin.startswith(prefixe):
             return 404, {"erreur": "route inconnue"}
-        nom = chemin[len(prefixe):].split("?")[0].strip("/")
+        nom = chemin[len(prefixe) :].split("?")[0].strip("/")
         if methode != "POST":
             return 405, {"erreur": "POST attendu"}
         if "content-length" not in entetes:

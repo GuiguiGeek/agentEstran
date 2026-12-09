@@ -124,12 +124,8 @@ class ConfigBoucle(Strict):
     bail_s: int = Field(default=300, ge=10)
     #: Longueur maximale (caractères) d'un résultat d'outil remis au modèle.
     longueur_resultat_max: int = Field(default=20_000, ge=100)
-<<<<<<< HEAD
-    #: Estimation de tokens à partir de laquelle le compacteur (lot 2) est appelé.
-    seuil_compaction_tokens: int = Field(default=100_000, ge=1000)
     #: Boucles menées en même temps par un agent, chacune sur sa carte (EF-PLA-05).
     boucles_simultanees: int = Field(default=1, ge=1, le=8)
-=======
 
 
 class ConfigCompaction(Strict):
@@ -169,7 +165,6 @@ class ConfigMemoire(Strict):
     voisins_curation: int = Field(default=8, ge=0, le=50)
     #: Deltas de curations ratées retentés au début de chaque curation (EF-CUR-06).
     reprises_par_curation: int = Field(default=3, ge=0)
->>>>>>> origin/main
 
 
 class ConfigSuperviseur(Strict):

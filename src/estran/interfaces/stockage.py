@@ -12,18 +12,14 @@ from estran.interfaces.types import (
     Consommation,
     Declenchement,
     DemandeApprobation,
-<<<<<<< HEAD
-    EntreePlanification,
-    EtatCarte,
-    EtatDeclencheur,
-=======
     DemandeValidation,
     EcritureCuration,
     EntreeBible,
+    EntreePlanification,
     EtageMemoire,
     EtatCarte,
+    EtatDeclencheur,
     NatureEntreeBible,
->>>>>>> origin/main
     PointReprise,
     Recu,
     ReponseApprobation,
@@ -31,13 +27,10 @@ from estran.interfaces.types import (
     SouvenirTrouve,
     StatutAction,
     StatutBoucle,
-<<<<<<< HEAD
     StatutEntree,
-=======
     StatutEntreeBible,
     StatutSouvenir,
     StatutValidation,
->>>>>>> origin/main
 )
 
 

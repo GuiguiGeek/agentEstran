@@ -384,7 +384,6 @@ class Evenement(BaseModel):
         return (self.fin - self.debut).total_seconds() * 1000
 
 
-<<<<<<< HEAD
 class StatutEntree(StrEnum):
     """Sort d'une entrée de la file de la planification (étape 4.6)."""
 
@@ -437,7 +436,8 @@ class EtatDeclencheur(BaseModel):
     nb_ignores: int = 0
     #: Fichiers surveillés : chemin relatif → [date de modification en ns, taille].
     instantane: dict[str, list[int]] = Field(default_factory=dict)
-=======
+
+
 # --- Lot 2 : mémoire, bible et curation (ADR 0016) -----------------------------------------
 
 
@@ -600,4 +600,3 @@ class ResultatCompaction(BaseModel):
     retires: int = 0
     #: Modèle utilisé (``None`` pour la micro-compaction et la troncature).
     modele: str | None = None
->>>>>>> origin/main

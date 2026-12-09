@@ -6,13 +6,10 @@
 - télémétrie des agents reçue par la liaison et écrite dans ``telemetrie.db`` ;
 - état publié dans ``<racine>/superviseur.json`` (``estran superviseur --etat``), journal
   dans ``<racine>/superviseur.log`` (rotation 3 × 1 Mo) ;
-<<<<<<< HEAD
 - planification (étape 4.6) : déclencheurs de ``planification.yaml``, file d'entrée et,
   si activé, serveur local des webhooks ;
-=======
 - API locale et interface web servies dans le même processus (``api.actif``, étape 1.8),
   adresse publiée dans ``<racine>/interface.json`` ;
->>>>>>> origin/main
 - arrêt propre sur SIGTERM ou Ctrl+C (ET-ARC-03) ; SIGHUP relit la configuration à chaud
   sous Linux et macOS.
 """
@@ -36,14 +33,13 @@ from estran.api import NOM_ADRESSE, ContexteApi, ServeurApi, creer_application, 
 from estran.core.budgets import ConfigBudgets, GardienBudgets
 from estran.core.config import ConfigEstran
 from estran.core.controle import CentreControle
+from estran.core.evenements import BusEvenements, bus, definir_bus
 from estran.core.liaison import TypeMessage
 from estran.core.planification import (
     ConfigPlanification,
     Planificateur,
     charger_planification,
 )
-from estran.core.evenements import BusEvenements, bus, definir_bus
-from estran.core.liaison import TypeMessage
 from estran.core.superviseur import Superviseur
 from estran.interfaces.erreurs import ErreurConfiguration
 from estran.modules.canaux import assembler_canal, lire_secret
@@ -193,19 +189,15 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
     _brancher_signaux(superviseur)
     controle = assembler_controle(lancement, agents, superviseur)
     arret = asyncio.Event()
-<<<<<<< HEAD
     taches = [
         asyncio.create_task(controle.centre.executer(arret), name="estran-controle"),
         asyncio.create_task(controle.planificateur.executer(arret), name="estran-planification"),
     ]
-=======
-    tache = asyncio.create_task(controle.centre.executer(arret), name="estran-controle")
     serveur = _serveur_api(lancement, superviseur)
     tache_api = None
     if serveur is not None:
         tache_api = asyncio.create_task(serveur.servir(), name="estran-api")
         journal.info("Interface web : %s", serveur.url)
->>>>>>> origin/main
     try:
         if controle.webhooks is not None:
             try:
