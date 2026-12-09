@@ -44,8 +44,9 @@ projet : aucun surcoût. Un certificat Authenticode et un compte Apple Developer
    ne sont pas annulées ; la page le dit avant confirmation.
 6. **Désinstallation** : les données sont toujours conservées. Page locale « Désinstaller
    Estran » (toutes plateformes) : conserver, ou exporter dans une archive
-   (`estran bureau exporter`, qui utilise `estran migration exporter` quand il est présent,
-   sinon un zip de la racine sans fichiers de processus), puis lancement de la désinstallation
+   (`estran bureau exporter` : l'archive de `estran migration exporter`, ADR 0042,
+   réimportable sur une autre machine ; à défaut un zip de la racine sans fichiers de
+   processus), puis lancement de la désinstallation
    du système (programme NSIS, corbeille du Finder, `pkexec dpkg --remove` ou `rpm -e`,
    suppression de l'AppImage ; commande à copier en cas d'échec). Le programme de
    désinstallation NSIS pose aussi la question (export sur le Bureau) quand on le lance depuis

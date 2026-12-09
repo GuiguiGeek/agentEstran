@@ -93,11 +93,25 @@ class ConfigSauvegardes(Strict):
     intervalle_minutes: int = Field(default=60, ge=1)
 
 
+class FrequenceSynchro(StrEnum):
+    """Fréquence d'envoi du dépôt d'état vers son distant (EF-VER-07, ADR 0041)."""
+
+    APRES_POINT = "apres_point"
+    HORAIRE = "horaire"
+    QUOTIDIENNE = "quotidienne"
+    MANUELLE = "manuelle"
+
+
 class ConfigDepotEtat(Strict):
+    """Dépôt d'état. ``distant``, ``frequence`` et ``chiffrement`` sont les valeurs initiales :
+    une fois le distant relié depuis l'interface, ``<données>/distant.json`` les remplace."""
+
     chemin: str = "etat-estran"
     distant: str | None = None
     secret_jeton: str = "github_jeton_etat"
     chiffrement: bool = True
+    secret_cle_chiffrement: str = "cle_chiffrement_etat"
+    frequence: FrequenceSynchro = FrequenceSynchro.QUOTIDIENNE
 
 
 class ConfigOTLP(Strict):

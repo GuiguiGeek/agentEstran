@@ -16,7 +16,6 @@ RACINE = Path(__file__).resolve().parents[2]
 
 ECARTS_LOT_1 = {
     "EF-PLT-02": "aucun outil dépendant de la plateforme avant l'étape 4.5 (outils, bac à sable)",
-    "EF-VER-07": "liaison du dépôt d'état à GitHub depuis l'interface pas encore faite",
 }
 
 

@@ -188,6 +188,7 @@
     },
     "ConfigDepotEtat": {
       "additionalProperties": false,
+      "description": "Dépôt d'état. ``distant``, ``frequence`` et ``chiffrement`` sont les valeurs initiales :\nune fois le distant relié depuis l'interface, ``<données>/distant.json`` les remplace.",
       "properties": {
         "chemin": {
           "default": "etat-estran",
@@ -215,6 +216,15 @@
           "default": true,
           "title": "Chiffrement",
           "type": "boolean"
+        },
+        "secret_cle_chiffrement": {
+          "default": "cle_chiffrement_etat",
+          "title": "Secret Cle Chiffrement",
+          "type": "string"
+        },
+        "frequence": {
+          "$ref": "#/$defs/FrequenceSynchro",
+          "default": "quotidienne"
         }
       },
       "title": "ConfigDepotEtat",
@@ -603,6 +613,17 @@
       },
       "title": "ConfigTelemetrie",
       "type": "object"
+    },
+    "FrequenceSynchro": {
+      "description": "Fréquence d'envoi du dépôt d'état vers son distant (EF-VER-07, ADR 0041).",
+      "enum": [
+        "apres_point",
+        "horaire",
+        "quotidienne",
+        "manuelle"
+      ],
+      "title": "FrequenceSynchro",
+      "type": "string"
     },
     "ProfilMateriel": {
       "enum": [

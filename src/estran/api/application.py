@@ -11,6 +11,9 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 - ``GET /api/journal`` : derniers spans de télémétrie ;
 - ``GET|POST /api/sauvegardes``, ``GET /api/sauvegardes/comparer`` : lister, créer un point
   nommé, comparer deux points (EF-SAV-03, EF-SAV-04 ; ajouté par la recette 1.10) ;
+- ``GET|PUT|DELETE /api/depot``, ``POST /api/depot/synchroniser``, ``POST /api/depot/cle`` :
+  dépôt distant du dépôt d'état, fréquence d'envoi et phrase de récupération (EF-VER-07,
+  ADR 0041) ;
 - ``GET /api/planification``, ``POST …/{nom}/declencher`` : tâches planifiées (étape 4.6) ;
 - monitoring (lot 5, ADR 0034, 0035) : ``GET /api/machine``, ``GET /api/couts``,
   ``GET /api/alertes``, ``POST /api/alertes/{id}/acquitter``, ``GET /api/propositions`` ;
@@ -121,6 +124,14 @@ CHEMINS_PUBLICS = frozenset({"/api/session", "/api/session/configurer", "/api/th
 
 class NouveauPoint(BaseModel):
     nom: str = Field(min_length=1, max_length=80)
+
+
+class LiaisonDepot(BaseModel):
+    url: str = Field(min_length=1, max_length=500)
+    #: Vide : garder le jeton déjà rangé dans le coffre.
+    jeton: str | None = Field(default=None, max_length=500)
+    frequence: Literal["apres_point", "horaire", "quotidienne", "manuelle"] = "quotidienne"
+    chiffrement: bool = True
 
 
 def filtres_communs(
@@ -616,6 +627,92 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         except Exception as exc:
             raise HTTPException(404, f"Comparaison impossible : {exc}") from exc
         return {"changements": [{"type": c.type, "chemin": c.chemin} for c in changements]}
+
+    # --- Dépôt distant (EF-VER-07, ADR 0041) ---------------------------------------------
+
+    def depot_distant() -> tuple[Path, Path, Any]:
+        if contexte.depot_etat is None:
+            raise HTTPException(503, "Dépôt distant indisponible ici.")
+        racine = contexte.dossier.racine
+        return racine, racine / contexte.depot_etat.chemin, contexte.depot_etat
+
+    @app.get("/api/depot")
+    async def etat_depot() -> dict[str, Any]:
+        from estran.modules.coffre import coffre_du_processus
+        from estran.persistance.sauvegarde.reglages_distant import resume
+
+        if contexte.depot_etat is None:
+            return {"disponible": False}
+        racine, depot, config = depot_distant()
+        etat = await asyncio.to_thread(resume, racine, depot, config, coffre_du_processus())
+        coffre = coffre_du_processus()
+        return {"disponible": True, "coffre": coffre.emplacement, **etat}
+
+    @app.put("/api/depot")
+    async def relier_depot(liaison: LiaisonDepot) -> dict[str, Any]:
+        from estran.core.config import FrequenceSynchro
+        from estran.modules.coffre import coffre_du_processus
+        from estran.persistance.sauvegarde.distant import ErreurDistant
+        from estran.persistance.sauvegarde.reglages_distant import relier
+
+        racine, _, config = depot_distant()
+        try:
+            resultat = await asyncio.to_thread(
+                lambda: relier(
+                    racine, config, coffre_du_processus(),
+                    url=liaison.url, jeton=liaison.jeton or None,
+                    frequence=FrequenceSynchro(liaison.frequence),
+                    chiffrement=liaison.chiffrement,
+                )
+            )  # fmt: skip
+        except (ErreurDistant, PermissionError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {"phrase": resultat.phrase, "depot_github": resultat.depot_github}
+
+    @app.delete("/api/depot")
+    async def delier_depot() -> dict[str, Any]:
+        from estran.persistance.sauvegarde.reglages_distant import delier
+
+        racine, _, config = depot_distant()
+        await asyncio.to_thread(delier, racine, config)
+        return {"relie": False}
+
+    @app.post("/api/depot/synchroniser")
+    async def synchroniser_depot() -> dict[str, Any]:
+        from estran.modules.coffre import coffre_du_processus
+        from estran.persistance.sauvegarde.reglages_distant import synchronisation
+
+        racine, depot, config = depot_distant()
+
+        def envoyer() -> Any:
+            synchro = synchronisation(racine, depot, config, coffre_du_processus())
+            if synchro is None:
+                raise ValueError("Aucun dépôt distant relié.")
+            return synchro.pousser()
+
+        try:
+            bilan = await asyncio.to_thread(envoyer)
+        except Exception as exc:  # distant refusé, divergé, clé absente…
+            raise HTTPException(409, f"Envoi impossible : {exc}") from exc
+        return {
+            "references": bilan.references, "objets_lfs": bilan.objets_lfs,
+            "octets_lfs": bilan.octets_lfs, "chiffre": bilan.chiffre,
+            "deja_a_jour": bilan.deja_a_jour,
+        }  # fmt: skip
+
+    @app.post("/api/depot/cle")
+    async def phrase_recuperation() -> dict[str, Any]:
+        from estran.modules.coffre import coffre_du_processus
+        from estran.persistance.sauvegarde.chiffrement import Chiffreur
+        from estran.persistance.sauvegarde.reglages_distant import ReglagesDistant
+
+        racine, _, config = depot_distant()
+        reglages = ReglagesDistant.charger(racine, config)
+        valeur = coffre_du_processus().lire(reglages.secret_cle)
+        if valeur is None:
+            raise HTTPException(404, "Aucune clé de chiffrement dans le coffre.")
+        chiffreur = Chiffreur.depuis_cle_texte(valeur)
+        return {"phrase": chiffreur.phrase(), "empreinte": chiffreur.empreinte()}
 
     # --- Flux en direct ------------------------------------------------------------------
 

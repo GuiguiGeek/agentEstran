@@ -22,6 +22,7 @@ import yaml
 from estran import __version__
 from estran.api.authentification import GardienAcces
 from estran.api.bureau import nouveau_jeton
+from estran.core.config import ConfigDepotEtat
 from estran.core.kanban import ETATS_FINAUX, TRANSITIONS, TRANSITIONS_DEDIEES
 from estran.core.liaison import TypeMessage
 from estran.interfaces.types import Acteur, Carte, EtatCarte
@@ -102,6 +103,8 @@ class ContexteApi:
     #: Arrêt propre du superviseur demandé par l'application de bureau (ADR 0044) ; absent
     #: quand l'API tourne seule.
     arreter: Callable[[], None] | None = None
+    #: Section ``depot_etat`` de ``estran.yaml`` : dépôt distant (EF-VER-07, ADR 0041).
+    depot_etat: ConfigDepotEtat | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
     _registre_alertes: Any | None = field(default=None, repr=False)

@@ -53,10 +53,36 @@ uv run estran sauvegarde restaurer avant-essai --agent principal   # un seul age
 uv run estran sauvegarde verrous                      # quelle machine fait tourner quel agent
 ```
 
-Changer de machine : copier le dossier `etat-estran` (avec son `.git`) dans le dossier de
-données de la nouvelle machine, `estran donnees initialiser`, puis
-`estran sauvegarde restaurer <point>`. Un export qui contiendrait une clé ou un mot de passe
-est bloqué ; un faux positif s'autorise par son empreinte dans `etat-estran/.secrets-autorises`.
+Un export qui contiendrait une clé ou un mot de passe est bloqué ; un faux positif
+s'autorise par son empreinte dans `etat-estran/.secrets-autorises`.
+
+### Dépôt distant et migration entre machines
+
+Le dépôt d'état s'envoie vers un dépôt GitHub **privé** (jeton à grain fin limité à ce dépôt)
+ou vers un dossier (disque externe, NAS), depuis la page « Sauvegardes » ou en ligne de
+commande. La mémoire, la bible et les archives sont chiffrées avant l'envoi ; la phrase de
+récupération affichée à la liaison permet de tout restaurer ailleurs (ADR 0041). Les secrets
+vont dans le trousseau du système (ou `<données>/coffre.json` sur une machine sans trousseau).
+
+```sh
+uv run estran depot relier https://github.com/<compte>/etat-estran --frequence quotidienne
+uv run estran depot synchroniser                      # envoyer maintenant
+uv run estran depot etat
+```
+
+Sur la nouvelle machine, même d'un autre système (Windows vers Raspberry Pi, ADR 0042) :
+
+```sh
+uv run estran migration cloner https://github.com/<compte>/etat-estran   # ou un dossier, un .zip
+uv run estran migration analyser          # secrets manquants, chemins à réassocier, verrous
+uv run estran migration importer --propositions --chemin "D:\Partage=/mnt/nas"
+uv run estran migration exporter --sortie ~/estran-export.zip   # archive complète, sans secrets
+```
+
+L'import demande les secrets absents, réassocie les chemins, vérifie l'intégrité par réexport
+et reconstruit les index (`estran rag reconstruire`). Un agent ne tourne que sur une machine à
+la fois : un verrou expiré de l'ancienne machine se reprend par
+`estran migration reprendre <agent>`.
 
 ### Démarrage automatique
 

@@ -6,7 +6,8 @@
   ``bureau.jeton``, journal). Le cœur est ensuite lancé avec ce dossier comme dossier courant :
   les chemins par défaut ``config/*.yaml`` et ``.env`` y désignent ces fichiers.
 - ``exporter --dossier D`` : export des données avant une désinstallation (EF-INS-08), par
-  ``estran migration exporter`` quand il est présent, sinon par une archive zip de la racine.
+  l'archive de ``estran migration exporter`` (ADR 0042), réimportable sur une autre machine ;
+  à défaut (données jamais initialisées, dépôt d'état illisible), par un zip de la racine.
   Le chemin de l'archive est imprimé sur la dernière ligne.
 """
 
@@ -25,6 +26,8 @@ from estran.core.config import charger_config
 from estran.interfaces.erreurs import ErreurEstran
 from estran.modules.plateforme import PlateformeLocale
 from estran.persistance import DossierDonnees, resoudre_racine
+from estran.persistance.sauvegarde import PointsSauvegarde
+from estran.persistance.sauvegarde.migration_machine import exporter_archive
 
 __all__ = [
     "ajouter_analyseur",
@@ -112,17 +115,13 @@ def exporter(fichier: Path, racine: Path | None, sortie: Path) -> Path:
     if not racine.is_dir():
         raise FileNotFoundError(f"Aucune donnée à exporter dans {racine}")
     sortie.mkdir(parents=True, exist_ok=True)
-    try:
-        from estran.persistance.sauvegarde import PointsSauvegarde
-        from estran.persistance.sauvegarde.migration_machine import (  # type: ignore[import-not-found,unused-ignore]
-            exporter_archive,
-        )
-    except ImportError:
-        exporter_archive = None
-    if exporter_archive is not None and config is not None:
-        depot = dossier.depot_etat(config)
-        points = PointsSauvegarde(dossier, depot, dossier_config=fichier.parent)
-        return Path(exporter_archive(points, sortie))
+    if config is not None and dossier.commun_db.is_file():
+        try:
+            depot = dossier.depot_etat(config)
+            points = PointsSauvegarde(dossier, depot, dossier_config=fichier.parent)
+            return Path(exporter_archive(points, sortie))
+        except Exception as exc:  # dépôt verrouillé, secret détecté… : on garde une archive
+            print(f"Export de migration impossible ({exc}) : archive brute.", file=sys.stderr)
     return _archive_brute(racine, sortie)
 
 

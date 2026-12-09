@@ -20,6 +20,9 @@ Commandes du squelette :
   estran sauvegarde comparer <point> <point>
   estran sauvegarde restaurer <point> [--agent NOM]... [--avec-config] [--oui]
   estran sauvegarde verrous
+  estran depot relier URL [--frequence F] [--sans-chiffrement] | etat | synchroniser | delier | cle
+  estran migration cloner SOURCE | analyser | importer [--chemin A=N]... | exporter --sortie Z
+  estran migration reprendre AGENT
   estran superviseur [--etat]
   estran agent <nom>   (lancé par le superviseur)
   estran bureau preparer | exporter --dossier D   (application de bureau)
@@ -28,6 +31,7 @@ Commandes du squelette :
   estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL | --web URL) [--nom SOURCE]
   estran rag chercher "requête" --agent NOM [-k 5] [--contexte]
   estran rag evaluer questions.yaml --agent NOM
+  estran rag reconstruire [--agent NOM | --tous]
 """
 
 from __future__ import annotations
@@ -49,6 +53,7 @@ from estran.cli_competences import executer as executer_competences
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
 from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
+from estran.cli_migration import ajouter_analyseurs as ajouter_analyseurs_migration
 from estran.cli_multi_agents import ajouter_analyseurs as ajouter_analyseurs_multi_agents
 from estran.cli_outils import ajouter_analyseur as ajouter_analyseur_outils
 from estran.cli_planification import ajouter_analyseur as ajouter_analyseur_planification
@@ -68,6 +73,7 @@ from estran.interfaces.erreurs import (
     ErreurTemporaire,
 )
 from estran.interfaces.types import Niveau
+from estran.modules.coffre import installer_coffre
 from estran.modules.plateforme import PlateformeLocale
 from estran.modules.plateforme.demarrage import (
     appliquer,
@@ -293,7 +299,12 @@ def _analyseur() -> argparse.ArgumentParser:
     )
     rag_evaluer = sous_rag.add_parser("evaluer", help="Mesurer le rappel@k (questions YAML)")
     rag_evaluer.add_argument("questions", type=Path)
-    for commande in (rag_indexer, rag_chercher, rag_evaluer):
+    rag_reconstruire = sous_rag.add_parser(
+        "reconstruire",
+        help="Revectoriser la mémoire et réindexer les sources déclarées (après migration)",
+    )
+    rag_reconstruire.add_argument("--tous", action="store_true", help="Tous les agents")
+    for commande in (rag_indexer, rag_chercher, rag_evaluer, rag_reconstruire):
         commande.add_argument("--agent", default="principal", help="Agent propriétaire")
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
@@ -324,6 +335,7 @@ def _analyseur() -> argparse.ArgumentParser:
     ajouter_analyseurs_multi_agents(sous)
     ajouter_analyseur_alertes(sous)
     ajouter_analyseur_bureau(sous)
+    ajouter_analyseurs_migration(sous)
     return p
 
 
@@ -385,6 +397,7 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
         config = charger_config(args.fichier, fichier_env=args.env)
         racine = args.racine or resoudre_racine(config, PlateformeLocale())
         dossier = DossierDonnees(racine)
+        installer_coffre(dossier.racine)
         fichiers = FichiersConfig(
             args.fichier, args.modeles, args.roles, args.politique, args.budgets,
             args.routage, args.agents,
@@ -454,6 +467,7 @@ def _commande_interface(args: argparse.Namespace) -> int:
         config = charger_config(args.fichier)
         dossier = DossierDonnees(args.racine or resoudre_racine(config, PlateformeLocale()))
         initialiser(dossier, [])
+        installer_coffre(dossier.racine)
         sock = ouvrir_socket(args.hote or config.api.hote, args.port or config.api.port)
     except (ErreurConfiguration, OSError) as exc:
         print(exc, file=sys.stderr)
@@ -466,6 +480,7 @@ def _commande_interface(args: argparse.Namespace) -> int:
             dossier, dossier.depot_etat(config), dossier_config=args.fichier.parent
         ),
         acces=gardien_pour(config.api, dossier.racine),
+        depot_etat=config.depot_etat,
     )
     serveur = ServeurApi(
         creer_application(contexte),
@@ -574,6 +589,8 @@ def _commande_rag(args: argparse.Namespace) -> int:
         telecharger_modele,
     )
 
+    if args.objet == "reconstruire":
+        return _commande_rag_reconstruire(args)
     if args.objet in {"indexer", "chercher", "evaluer"}:
         return _commande_rag_index(args)
     try:
@@ -596,6 +613,55 @@ def _commande_rag(args: argparse.Namespace) -> int:
         return 1
     print(f"Modèle {E5_SMALL_INT8.identifiant} prêt et vérifié dans {dossier}")
     return 0
+
+
+def _inscrire_source(args: argparse.Namespace, nom: str) -> None:
+    """Retient la source dans config/sources.yaml pour la reconstruire après migration."""
+    from estran.modules.rag.sources import Source, inscrire
+
+    if args.web:
+        source = Source(
+            agent=args.agent, nom=nom, type="web", cible=list(args.web),
+            profondeur=args.profondeur, pages_max=args.pages_max,
+        )  # fmt: skip
+    elif args.dossier is not None:
+        source = Source(
+            agent=args.agent, nom=nom, type="dossier", cible=str(args.dossier.resolve())
+        )
+    else:
+        source = Source(
+            agent=args.agent, nom=nom, type="depot", cible=args.depot, branche=args.branche
+        )
+    try:
+        inscrire(args.fichier.parent, source)
+    except OSError as exc:  # configuration en lecture seule : l'index reste utilisable
+        print(f"Source non inscrite dans sources.yaml : {exc}", file=sys.stderr)
+
+
+def _commande_rag_reconstruire(args: argparse.Namespace) -> int:
+    from estran.modules.rag.sources import reconstruire
+
+    try:
+        donnees = _dossier_donnees(args)
+    except ErreurConfiguration as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    bilan = asyncio.run(
+        reconstruire(
+            donnees.racine,
+            args.fichier.parent,
+            donnees.agents_existants(),
+            agent=None if args.tous else args.agent,
+            signaler=lambda texte: print(texte, flush=True),
+        )
+    )
+    for agent, nombre in bilan.souvenirs.items():
+        print(f"{agent} : {nombre} souvenir(s) revectorisé(s)")
+    for cle, texte in bilan.sources.items():
+        print(f"{cle} : {texte}")
+    for erreur in bilan.erreurs:
+        print(f"Erreur : {erreur}", file=sys.stderr)
+    return 1 if bilan.erreurs else 0
 
 
 def _commande_rag_index(args: argparse.Namespace) -> int:
@@ -628,6 +694,7 @@ def _commande_rag_index(args: argparse.Namespace) -> int:
                 copie = dossier_agent / "sources" / nom
                 connecteur = ConnecteurDepotGit(args.depot, copie, args.branche)
             bilan = asyncio.run(moteur.indexer(nom, connecteur))
+            _inscrire_source(args, nom)
             print(
                 f"Source « {nom} » : {bilan.documents} documents changés, "
                 f"{bilan.portions_nouvelles} portions indexées, "
@@ -931,6 +998,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_bureau import commande_bureau
 
         return commande_bureau(args)
+    if args.commande in ("depot", "migration"):
+        from estran.cli_migration import commande_depot, commande_migration
+
+        return commande_depot(args) if args.commande == "depot" else commande_migration(args)
     if args.commande == "alertes":
         from estran.cli_alertes import commande_alertes
 

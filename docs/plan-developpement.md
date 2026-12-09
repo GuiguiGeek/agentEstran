@@ -162,7 +162,16 @@ Monitoring, en deux pull requests :
       [ADR 0038](adr/0038-authentification-de-l-interface.md),
       [ADR 0039](adr/0039-export-otlp.md)). Reportés : clés d'accès WebAuthn, flux cumulé
       par état du kanban (historique des transitions).
-- [x] Application de bureau Tauri (fenêtre, barre système, cœur gelé en processus compagnon
+- [x] 5.3 Migration entre machines : coffre des secrets (trousseau, repli fichier), envoi du
+      dépôt d'état vers GitHub privé ou un dossier avec miroir chiffré et LFS, fréquence
+      d'envoi depuis l'interface (EF-VER-06, 07 ; ET-SEC-01, ET-VER-05, 06), récupération,
+      analyse, import avec secrets, chemins réassociés et contrôle d'intégrité, verrous
+      d'instance pris au lancement, export `.zip`, sources RAG déclarées et reconstruction
+      des index (EF-MIG-01 à 05, ET-SAV-05) ([ADR 0041](adr/0041-coffre-et-depot-distant.md),
+      [ADR 0042](adr/0042-migration-entre-machines.md)).
+- [ ] 5.4 Assistant de premier lancement web, y compris « Restaurer depuis un dépôt » et
+      installation sans écran (EF-INS-03 à 06, 09, EF-THM-11, ET-PLT-06 ; ADR 0043).
+- [x] 5.5 Application de bureau Tauri (fenêtre, barre système, cœur gelé en processus compagnon
       surveillé), installateurs NSIS, DMG, AppImage, .deb, .rpm et .deb arm64 par workflow
       manuel, signatures minisign et empreintes, mises à jour avec point de sauvegarde et
       retour arrière, désinstallation qui conserve ou exporte les données (EF-GUI-01,
@@ -170,8 +179,6 @@ Monitoring, en deux pull requests :
       [ADR 0044](adr/0044-application-de-bureau.md),
       [ADR 0045](adr/0045-installateurs-et-mises-a-jour.md)). Sans certificat payant : pas
       de notarisation macOS ni de signature Authenticode.
-- [ ] Assistant de premier lancement et migration entre machines (EF-INS-03 à 06, 09,
-      EF-MIG).
 - [ ] Réglages d'adaptation au premier écran de l'installateur (EF-THM-11).
 
 ## Lot 6 : multi-agents
