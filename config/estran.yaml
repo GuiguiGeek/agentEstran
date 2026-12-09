@@ -73,6 +73,7 @@ boucle:
   tours_sans_progres_max: 5         # coupe-circuit : tours d'affilée sans élément nouveau
   bail_s: 300                       # verrou d'une carte, renouvelé à chaque tour
   longueur_resultat_max: 20000      # caractères d'un résultat d'outil remis au modèle
+  erreurs_outils_avant_escalade: 3  # erreurs d'outil d'affilée : carte relancée au niveau supérieur
 
 # Mémoire, bible et curateur de fin de boucle (lot 2).
 memoire:

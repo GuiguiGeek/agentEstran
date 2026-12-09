@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=./schemas/routage.schema.json
+# Routeur de complexité (EF-ROUT), relu à chaud. Pour chaque carte, dans l'ordre :
+#   1. forçage : niveau déjà fixé sur la carte, mot-clé #niveau:expert ou #modele:<nom> dans
+#      la carte, ou section « forcer » ci-dessous (par projet, par agent) ;
+#   2. règles ci-dessous, la première vraie l'emporte ;
+#   3. modèle du rôle « classement » (roles.yaml) : niveau et confiance ; sous le seuil, on
+#      monte d'un niveau par prudence.
+# Niveaux : leger, standard, expert. Vérifier : uv run estran controle verifier
+
+version_format: 1
+
+regles:
+  - nom: expert-demande
+    niveau: expert
+    si:
+      etiquettes: [expert, architecture, securite]
+    motif: Étiquette qui demande le niveau expert.
+  - nom: petites-taches
+    niveau: leger
+    si:
+      etiquettes: [leger, tri, resume]
+      taille_max_tokens: 400
+    motif: Petite tâche étiquetée comme simple.
+#  - nom: code-en-standard
+#    niveau: standard
+#    si:
+#      etiquettes: [code]          # « type » de carte : une étiquette #code dans la carte
+#      projets: [estran]
+#      mots_cles: [refactor, test]
+#      outils: [shell]             # outil mentionné dans la carte
+#      taille_min_tokens: 200
+#      sous_carte: false           # true : seulement les cartes filles d'un plan
+
+# Forçage par projet ou par agent : niveau et/ou modèle du registre.
+forcer:
+  projets: {}
+#    site-perso: {niveau: leger}
+  agents: {}
+#    veilleur: {modele: gemini-leger}
+
+seuil_confiance: 0.6
+niveau_par_defaut: standard     # si le modèle de classement échoue ou répond mal
+classement_par_modele: true
+plafond_escalades: 2            # au-delà, la carte passe « Bloqué » et le propriétaire est prévenu

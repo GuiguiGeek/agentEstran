@@ -111,7 +111,10 @@ outils de base, MCP et bac à sable par plateforme. Couvre ROUT, BUD, HUM, PLA, 
 - [x] 4.3 Canaux Telegram et e-mail de secours, commandes du propriétaire, commande
       `estran controle` (EF-HUM-06 à 08, 10, ET-SEC-08 ;
       [ADR 0021](adr/0021-canaux-et-centre-de-controle.md)).
-- [ ] 4.4 Routeur par règles puis modèle de classement, escalade (ROUT).
+- [x] 4.4 Routeur par règles puis modèle de classement, forçage, escalade sur erreurs
+      d'outil répétées, choix du modèle selon la fenêtre (EF-ROUT-01 à 09 ;
+      [ADR 0022](adr/0022-routeur.md)). Restent : noms et nombre de niveaux paramétrables
+      (EF-ROUT-01), suggestions de règles d'après l'historique (EF-ROUT-10).
 - [ ] 4.5 Outils de base, serveurs MCP et bac à sable par plateforme (EF-OUT-03 à 07).
 - [ ] 4.6 Planification et déclencheurs, coût mensuel estimé (PLA, EF-BUD-05).
 - [ ] 4.7 Mode proactif en lecture seule (PRO).
