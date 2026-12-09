@@ -140,6 +140,20 @@
       "title": "ConfigCompaction",
       "type": "object"
     },
+    "ConfigCompetences": {
+      "additionalProperties": false,
+      "description": "Compétences (étape 2.6, EF-CMPT, ADR 0030).",
+      "properties": {
+        "budget_descriptions_tokens": {
+          "default": 1500,
+          "minimum": 0,
+          "title": "Budget Descriptions Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigCompetences",
+      "type": "object"
+    },
     "ConfigDepotEtat": {
       "additionalProperties": false,
       "properties": {
@@ -544,6 +558,9 @@
     },
     "compaction": {
       "$ref": "#/$defs/ConfigCompaction"
+    },
+    "competences": {
+      "$ref": "#/$defs/ConfigCompetences"
     },
     "superviseur": {
       "$ref": "#/$defs/ConfigSuperviseur"

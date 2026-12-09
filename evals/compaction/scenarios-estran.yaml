@@ -1,0 +1,214 @@
+# Jeu de référence de la perte après compaction (étape 2.7, EF-QUA-06, ADR 0031).
+#   estran compaction evaluer evals/compaction/scenarios-estran.yaml --sans-modele
+#   estran compaction evaluer evals/compaction/scenarios-estran.yaml      # avec les modèles
+# Chaque scénario est compacté jusqu'à ratio_cible de sa taille ; les questions portent sur
+# des faits dispersés : vieux résultats d'outils, messages du propriétaire, tours récents.
+ratio_cible: 0.5
+perte_max: 0.15
+retention_min: 0.3
+compaction:
+  age_micro_tours: 2
+  taille_micro_tokens: 120
+  extrait_caracteres: 200
+  tours_recents: 2
+scenarios:
+  - nom: port-api-et-migration
+    carte:
+      titre: Changer le port de l'API locale et migrer la base commune
+      description: >-
+        Le port 8765 entre en conflit avec un autre service sur le Raspberry Pi du
+        propriétaire. Choisir un nouveau port, mettre à jour la configuration et vérifier
+        que la migration de commun.db passe.
+      criteres:
+        - L'API répond sur le nouveau port.
+        - commun.db est à la dernière révision.
+    tours:
+      - assistant: Je lis d'abord la configuration actuelle pour repérer le port.
+        outils:
+          - nom: lire_fichier
+            arguments: {chemin: config/estran.yaml}
+            resultat: |
+              version_format: 1
+              dossier_donnees: null
+              profil_materiel: auto
+              langue: fr
+              api:
+                hote: 127.0.0.1
+                port: 8765
+              canaux:
+                telegram:
+                  actif: true
+                  secret_jeton: telegram_jeton
+                  utilisateurs_autorises: [418203377]
+                email:
+                  actif: false
+              sauvegardes:
+                automatiques: true
+                intervalle_minutes: 60
+              depot_etat:
+                chemin: etat-estran
+                distant: null
+              telemetrie:
+                actif: true
+                taille_file: 10000
+              boucle:
+                tours_max: 30
+                bail_s: 300
+      - assistant: Je cherche quel service occupe déjà le port.
+        outils:
+          - nom: executer
+            arguments: {commande: "ss -ltnp"}
+            resultat: |
+              State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
+              LISTEN 0      4096   127.0.0.1:8765      0.0.0.0:*     users:(("homebridge",pid=812,fd=21))
+              LISTEN 0      128    0.0.0.0:22          0.0.0.0:*     users:(("sshd",pid=611,fd=3))
+              LISTEN 0      511    127.0.0.1:631       0.0.0.0:*     users:(("cupsd",pid=702,fd=7))
+              LISTEN 0      4096   127.0.0.1:5353      0.0.0.0:*     users:(("avahi-daemon",pid=590,fd=12))
+              LISTEN 0      4096   127.0.0.1:9090      0.0.0.0:*     users:(("prometheus",pid=1022,fd=8))
+              LISTEN 0      4096   127.0.0.1:3000      0.0.0.0:*     users:(("grafana",pid=1040,fd=9))
+      - proprietaire: >-
+          Ne prends ni 9090 ni 3000, j'y ai Prometheus et Grafana. Prends 8790, il est
+          libre et je l'ai déjà ouvert dans le pare-feu.
+      - assistant: D'accord, je passe l'API sur 8790 et je vérifie l'état des migrations.
+        outils:
+          - nom: executer
+            arguments: {commande: "estran donnees etat"}
+            resultat: |
+              commun.db        révision 0003 (dernière : 0004)  en retard
+              telemetrie.db    révision 0001 (dernière : 0001)  à jour
+              agents/principal/agent.db  révision 0004 (dernière : 0004)  à jour
+              agents/veilleur/agent.db   révision 0004 (dernière : 0004)  à jour
+              Dossier de données : /home/pi/.local/share/estran
+              Point de sauvegarde avant migration : sauvegarde/20261209T014455Z-avant-migration
+      - assistant: Je lance la migration ; un point de sauvegarde a été pris juste avant.
+        outils:
+          - nom: executer
+            arguments: {commande: "estran donnees initialiser"}
+            resultat: |
+              commun.db        0003 → 0004 (compétences) en 0,42 s
+              Données prêtes dans /home/pi/.local/share/estran
+      - assistant: J'écris le nouveau port dans la configuration.
+        outils:
+          - nom: ecrire_fichier
+            arguments: {chemin: config/estran.yaml, cle: api.port, valeur: 8790}
+            resultat: config/estran.yaml modifié (api.port 8765 → 8790).
+    questions:
+      - question: Quel nouveau port l'API locale doit-elle utiliser ?
+        attendus: ["8790"]
+      - question: Quel service occupait le port 8765 ?
+        attendus: [homebridge]
+      - question: Quels ports le propriétaire a-t-il interdits ?
+        attendus: ["9090"]
+      - question: Quelle étiquette porte le point de sauvegarde pris avant la migration ?
+        attendus: [20261209T014455Z-avant-migration]
+      - question: De quelle révision à quelle révision commun.db a-t-elle été migrée ?
+        attendus: ["0003 → 0004", "0003 a 0004", "0003 à 0004"]
+
+  - nom: diagnostic-tests-pi
+    carte:
+      titre: Comprendre pourquoi les tests du RAG échouent sur le Raspberry Pi
+      description: >-
+        Sur le Pi 5, trois tests du RAG échouent alors qu'ils passent sur x64. Trouver la
+        cause et proposer un correctif sans désactiver de test.
+    tours:
+      - assistant: Je relance la suite du RAG avec les détails des échecs.
+        outils:
+          - nom: executer
+            arguments: {commande: "uv run pytest tests/rag -q"}
+            resultat: |
+              ...........F..F.........F.............
+              FAILED tests/rag/test_embedding.py::test_vecteur_normalise - AssertionError: 0.9999 != 1.0 à 1e-6 près
+              FAILED tests/rag/test_vectoriel.py::test_voisins_ordonnes - AssertionError: ['b', 'a'] != ['a', 'b']
+              FAILED tests/rag/test_fusion.py::test_rrf_egalite - AssertionError: ordre instable à score égal
+              3 failed, 35 passed in 41.87s
+              Plateforme : Linux aarch64, Python 3.12.7, onnxruntime 1.20.1, numpy 2.1.3
+      - assistant: Les trois échecs semblent liés à la précision flottante. Je regarde le test d'embedding.
+        outils:
+          - nom: lire_fichier
+            arguments: {chemin: tests/rag/test_embedding.py, lignes: "40-70"}
+            resultat: |
+              def test_vecteur_normalise(embedder):
+                  v = embedder.encoder(["bonjour"])[0]
+                  norme = float(np.linalg.norm(v))
+                  assert norme == pytest.approx(1.0, abs=1e-6)
+
+              # Le modèle multilingual-e5-small quantifié int8 rend des vecteurs float32 ;
+              # sur ARM, onnxruntime utilise les noyaux NEON, qui arrondissent différemment.
+              # La normalisation L2 est faite en float32 dans embedding.py ligne 118.
+      - proprietaire: Ne touche pas aux seuils des autres tests, seulement à ceux qui dépendent du flottant.
+      - assistant: >-
+          Hypothèse : normaliser en float64 avant de reconvertir en float32 corrige la norme,
+          et un départage par identifiant stabilise l'ordre à score égal.
+        outils:
+          - nom: lire_fichier
+            arguments: {chemin: src/estran/modules/rag/fusion.py, lignes: "60-90"}
+            resultat: |
+              def fusionner(listes, poids):
+                  scores = defaultdict(float)
+                  for liste, p in zip(listes, poids):
+                      for rang, ident in enumerate(liste, start=1):
+                          scores[ident] += p / (60 + rang)
+                  return sorted(scores, key=lambda i: -scores[i])
+      - assistant: J'applique le départage par identifiant dans fusion.py et la normalisation en float64.
+        outils:
+          - nom: executer
+            arguments: {commande: "uv run pytest tests/rag -q"}
+            resultat: |
+              ......................................
+              38 passed in 40.12s
+    questions:
+      - question: Combien de tests du RAG échouaient au départ ?
+        attendus: ["3 failed", "trois", "3 tests"]
+      - question: Quelle version d'onnxruntime tourne sur le Pi ?
+        attendus: ["1.20.1"]
+      - question: À quelle ligne d'embedding.py se fait la normalisation L2 ?
+        attendus: ["118"]
+      - question: Quelle contrainte le propriétaire a-t-il posée sur les seuils des tests ?
+        attendus: [flottant]
+      - question: Combien de tests passent après le correctif ?
+        attendus: ["38"]
+
+  - nom: veille-modeles-locaux
+    carte:
+      titre: Choisir un modèle local pour le rôle curateur sur la machine GPU
+      description: >-
+        Comparer trois modèles servis par Ollama sur la machine GPU dédiée et retenir celui
+        du rôle curateur, en restant gratuit.
+      criteres: [Un modèle retenu avec sa justification.]
+    tours:
+      - assistant: Je liste les modèles disponibles sur la machine GPU.
+        outils:
+          - nom: executer
+            arguments: {commande: "ollama list", hote: gpu.local}
+            resultat: |
+              NAME                     ID              SIZE      MODIFIED
+              qwen3:14b                6a8d2b1f0c3e    9.3 GB    3 days ago
+              mistral-small3.2:24b     1f4c7e9a2b6d    15 GB     5 days ago
+              gemma3:12b               b2e5f8a1c4d7    8.1 GB    2 weeks ago
+              nomic-embed-text:latest  0a1b2c3d4e5f    274 MB    3 weeks ago
+              GPU : NVIDIA RTX 4070, 12 Go de VRAM
+      - assistant: Je mesure chaque modèle sur dix deltas de curation réels.
+        outils:
+          - nom: executer
+            arguments: {commande: "estran evals curateur --modeles qwen3:14b,mistral-small3.2:24b,gemma3:12b"}
+            resultat: |
+              modèle                 JSON valide  précision  latence médiane  VRAM
+              qwen3:14b              10/10        0,82       3,1 s            10,4 Go
+              mistral-small3.2:24b   9/10         0,86       7,9 s            déborde (déchargement CPU)
+              gemma3:12b             8/10         0,74       2,6 s            9,0 Go
+      - proprietaire: La latence compte peu, mais le modèle doit tenir entièrement en VRAM.
+      - assistant: Mistral Small déborde de la VRAM, il est écarté. Entre Qwen3 14B et Gemma 3 12B, Qwen3 a une meilleure précision et un JSON toujours valide.
+      - assistant: Je retiens qwen3:14b pour le rôle curateur et je mets à jour roles.yaml.
+        outils:
+          - nom: ecrire_fichier
+            arguments: {chemin: config/roles.yaml, cle: roles.curateur, valeur: qwen-local}
+            resultat: config/roles.yaml modifié (curateur → qwen-local).
+    questions:
+      - question: Quel modèle a été retenu pour le rôle curateur ?
+        attendus: ["qwen3:14b", "qwen3 14b", "qwen-local"]
+      - question: Quelle carte graphique équipe la machine GPU ?
+        attendus: ["4070"]
+      - question: Quelle précision a obtenu gemma3:12b ?
+        attendus: ["0,74", "0.74"]
+      - question: Pourquoi Mistral Small a-t-il été écarté ?
+        attendus: [vram, deborde]
