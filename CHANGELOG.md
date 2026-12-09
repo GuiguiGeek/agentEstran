@@ -7,6 +7,18 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Migration entre machines, lot 5 (ADR 0041, 0042) : coffre des secrets (trousseau du
+  système par `keyring`, repli `<données>/coffre.json` en 0600) ; dépôt d'état relié à un
+  dépôt GitHub privé ou à un dossier, depuis la page Sauvegardes ou `estran depot`, avec
+  fréquence d'envoi, objets LFS par l'API batch et miroir chiffré AES-SIV de la mémoire, de
+  la bible et des archives (phrase de récupération) ; `estran migration cloner | analyser |
+  importer | exporter | reprendre` (secrets manquants, chemins réassociés entre Windows,
+  macOS, Linux et Raspberry Pi, contrôle d'intégrité, archive `.zip` pour la
+  désinstallation) ; verrous d'instance pris par le superviseur au lancement de chaque agent ;
+  sources RAG inscrites dans `config/sources.yaml` et `estran rag reconstruire`
+  (EF-VER-06, 07, EF-MIG-01 à 05, ET-SEC-01, ET-SAV-05). Dépendances : `keyring`,
+  `cryptography`.
+
 - Monitoring, deuxième partie du lot 5 (ADR 0037 à 0039) : page « Observation » avec carte
   des composants (graphe SVG accessible, état de chaque module et flux), chronologie (canvas
   et liste virtualisée au clavier), détail d'une boucle en cascade dépliable, vues Contexte,

@@ -1,12 +1,14 @@
 // Points de sauvegarde : liste (date, nom, agent, carte, résumé), création d'un point nommé en
 // un clic et comparaison de deux points (EF-SAV-03, EF-SAV-04). La restauration reste dans la
 // ligne de commande (« estran sauvegarde restaurer ») : elle exige les agents arrêtés.
+// La section « Dépôt distant » relie le dépôt d'état à GitHub ou à un dossier (EF-VER-07).
 
 import { useCallback, useEffect, useState } from "react";
 import { Button, Form } from "react-aria-components";
 import { api, dateLisible } from "../api";
 import type { PointSauvegarde } from "../api";
 import { ChampTexte, Liste } from "../composants/Champs";
+import { DepotDistant } from "../composants/DepotDistant";
 import { useDirect } from "../direct";
 
 const LIBELLES_DECLENCHEUR: Record<string, string> = {
@@ -16,6 +18,10 @@ const LIBELLES_DECLENCHEUR: Record<string, string> = {
   periodique: "Périodique",
   configuration: "Configuration modifiée",
   avant_migration: "Avant migration",
+  avant_restauration: "Avant restauration",
+  restauration: "Restauration",
+  migration: "Migration depuis une autre machine",
+  export: "Export",
 };
 const LIBELLES_CHANGEMENT: Record<string, string> = {
   ajout: "Ajouté",
@@ -158,6 +164,11 @@ export function PageSauvegardes() {
                 </table>
               </div>
             )}
+          </section>
+
+          <section aria-labelledby="titre-depot-distant">
+            <h2 id="titre-depot-distant">Dépôt distant</h2>
+            <DepotDistant />
           </section>
 
           {options.length >= 2 ? (

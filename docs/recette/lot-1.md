@@ -101,7 +101,7 @@ Scénarios de recette documentés :
 
 | Exigence | Écart | Suite |
 | --- | --- | --- |
-| EF-VER-07 | Relier le dépôt d'état à un dépôt GitHub privé depuis l'interface et choisir la fréquence de synchronisation : non fait (la configuration `depot_etat.distant` existe, ni la synchronisation ni l'envoi LFS). | Étape à planifier avec le lot 5 (assistant) ou avant, à décider. |
+| EF-VER-07 | Relier le dépôt d'état à un dépôt GitHub privé depuis l'interface et choisir la fréquence de synchronisation : non fait (la configuration `depot_etat.distant` existe, ni la synchronisation ni l'envoi LFS). | **Fermé** au lot 5 (ADR 0041) : section « Dépôt distant » de la page Sauvegardes, envoi LFS, miroir chiffré, fréquence d'envoi. |
 | EF-PLT-02 | Signaler et désactiver proprement un outil indisponible sur la plateforme : aucun outil dépendant de la plateforme n'existe encore. | Étape 4.5 (outils, MCP, bac à sable). |
 | EF-ACC-06 | Alternative textuelle des graphiques : l'interface du lot 1 n'a pas de graphique. | **Fermé** au lot 5 (ADR 0034) : description et tableau des données de chaque graphique ECharts. |
 

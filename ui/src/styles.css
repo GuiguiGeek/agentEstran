@@ -1045,3 +1045,16 @@ main {
 .formulaire-connexion .champ input {
   width: 100%;
 }
+
+/* Dépôt distant (ADR 0041) : erreur d'envoi et phrase de récupération lisible et coupable. */
+.texte-erreur {
+  color: var(--estran-couleur-erreur);
+}
+
+code.phrase {
+  display: inline-block;
+  font-size: 1.1em;
+  letter-spacing: 0.05em;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}

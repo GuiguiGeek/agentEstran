@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import os
 from collections.abc import AsyncIterator, Sequence
 from typing import ClassVar
 
@@ -18,10 +17,11 @@ __all__ = ["CanalSecours", "assembler_canal", "lire_secret"]
 
 
 def lire_secret(nom: str) -> str | None:
-    """Valeur d'un secret, en attendant le coffre du système (ET-SEC-01) : variable
-    d'environnement au nom du secret en majuscules (``TELEGRAM_JETON``), comme pour les
-    clés des modèles."""
-    return os.environ.get(nom.upper()) or None
+    """Valeur d'un secret dans le coffre du processus (ET-SEC-01, ADR 0041) : variable
+    d'environnement au nom en majuscules (``TELEGRAM_JETON``), trousseau, puis fichier."""
+    from estran.modules.coffre import lire_secret as lire
+
+    return lire(nom)
 
 
 class CanalSecours:

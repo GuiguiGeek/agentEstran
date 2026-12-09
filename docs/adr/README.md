@@ -45,3 +45,5 @@ celle qui la remplace.
 | [0038](0038-authentification-de-l-interface.md) | Authentification de l'interface | proposée |
 | [0039](0039-export-otlp.md) | Export OTLP vers un outil d'observabilité externe | proposée |
 | [0040](0040-files-des-ressources-partagees.md) | Files des ressources partagées, avec priorité et quota par agent | proposée |
+| [0041](0041-coffre-et-depot-distant.md) | Coffre des secrets, dépôt distant et miroir chiffré | proposée |
+| [0042](0042-migration-entre-machines.md) | Migration entre machines et verrous d'instance au lancement | proposée |

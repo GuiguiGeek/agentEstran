@@ -63,12 +63,14 @@ def _module_litellm() -> ModuleType:
 
 
 def secret_depuis_environnement(nom: str) -> str | None:
-    """Lecteur de secret de développement : variable d'environnement au nom en majuscules.
+    """Lecteur de secret par défaut : coffre du processus (ADR 0041).
 
-    Le secret ``anthropic_cle`` se lit dans ``ANTHROPIC_CLE``. En production, le Coffre
-    (trousseau du système) remplacera ce lecteur.
+    Le secret ``anthropic_cle`` se lit d'abord dans la variable ``ANTHROPIC_CLE``, puis dans
+    le trousseau du système, puis dans ``coffre.json``. Le nom est gardé pour compatibilité.
     """
-    return os.environ.get(nom.upper()) or None
+    from estran.modules.coffre import lire_secret
+
+    return lire_secret(nom)
 
 
 class FournisseurLiteLLM:

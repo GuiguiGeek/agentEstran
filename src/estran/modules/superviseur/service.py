@@ -48,6 +48,7 @@ from estran.core.superviseur import Superviseur
 from estran.interfaces.erreurs import ErreurConfiguration
 from estran.modules.bus import synchroniser_annuaire
 from estran.modules.canaux import assembler_canal, lire_secret
+from estran.modules.coffre import coffre_du_processus
 from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.planification import RegistrePlanificationSQLite, ServeurWebhooks
@@ -57,11 +58,13 @@ from estran.modules.superviseur.alertes import SondesSuperviseur, assembler_aler
 from estran.modules.superviseur.gestion import GestionAgents
 from estran.modules.superviseur.points_auto import PointsAutomatiques
 from estran.modules.superviseur.processus import LanceurLocal
+from estran.modules.superviseur.synchro import SynchronisationAutomatique
 from estran.modules.superviseur.verrou import VerrouOccupe, VerrouSuperviseur
+from estran.modules.superviseur.verrous_instance import LanceurVerrouille, VerrousInstance
 from estran.modules.telemetrie import PuitsOTLP, PuitsSQLite, ReleveurMachine
 from estran.modules.telemetrie.otlp import en_tetes
 from estran.persistance import DossierDonnees, initialiser
-from estran.persistance.sauvegarde import PointsSauvegarde
+from estran.persistance.sauvegarde import IdentiteMachine, PointsSauvegarde
 
 journal = logging.getLogger("estran.superviseur")
 
@@ -227,9 +230,16 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         valider_config()
     except ErreurConfiguration as exc:
         journal.error("%s", exc)
+    # Verrous d'instance (ET-SAV-05, EF-MIG-05) : un agent ne tourne que sur une machine.
+    depot_etat = lancement.dossier.depot_etat(lancement.config)
+    verrous_instance = VerrousInstance(
+        depot_etat, IdentiteMachine.charger(lancement.dossier.racine)
+    )
     superviseur = Superviseur(
         agents,
-        LanceurLocal(lambda agent: commande_agent(lancement, agent)),
+        LanceurVerrouille(
+            LanceurLocal(lambda agent: commande_agent(lancement, agent)), verrous_instance
+        ),
         lancement.config.superviseur,
         pid=os.getpid(),
         fichiers_a_chaud=fichiers.a_chaud(),
@@ -261,6 +271,12 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
     )
     bus().brancher(points_auto)
     tache_points = asyncio.create_task(points_auto.executer(arret), name="estran-points")
+    taches.append(asyncio.create_task(verrous_instance.executer(arret), name="estran-verrous"))
+    # Envoi vers le dépôt distant à la fréquence choisie (EF-VER-07, ADR 0041).
+    synchro = SynchronisationAutomatique(
+        lancement.dossier.racine, depot_etat, lancement.config.depot_etat, coffre_du_processus
+    )
+    taches.append(asyncio.create_task(synchro.executer(arret), name="estran-synchro"))
     serveur = _serveur_api(lancement, superviseur, controle, gestion)
     tache_api = None
     if serveur is not None:
@@ -293,6 +309,7 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         if controle.webhooks is not None:
             await controle.webhooks.fermer()
         await controle.fermer()
+        await asyncio.to_thread(verrous_instance.liberer_tous)
 
 
 def _serveur_api(
@@ -333,6 +350,7 @@ def _serveur_api(
         budgets=controle.budgets if controle is not None else None,
         acces=gardien_pour(api, lancement.dossier.racine),
         gestion=gestion,
+        depot_etat=lancement.config.depot_etat,
     )
     return ServeurApi(
         creer_application(contexte),
