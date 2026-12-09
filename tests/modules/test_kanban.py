@@ -458,3 +458,54 @@ def test_ef_pla_03_echeance_la_plus_proche_d_abord_a_priorite_egale(
         ordre.append(carte.id)
         run(kanban.transitionner(carte.id, E.BLOQUE, acteur=Acteur.AGENT, agent=AGENT))
     assert ordre == [urgente, tot, tard, sans]
+
+
+# --- Opérations ajoutées en 0.3.0 (recherche proactive, ADR 0033) ---------------------------
+
+
+def test_eligible_sans_verrouiller(kanban: KanbanSQLite, horloge: Horloge) -> None:
+    assert not run(kanban.eligible(AGENT))
+    premiere = creer(kanban, "première")
+    seconde = creer(kanban, "seconde")
+    run(kanban.ajouter_dependance(seconde, premiere))
+    assert run(kanban.eligible(AGENT))
+    assert run(kanban.eligible(AGENT, projet="Autre")) is False
+    assert run(kanban.lire(premiere)).verrou_agent is None  # rien n'est pris
+    assert creer(kanban, "pour un autre", agent="autre")
+    prise = run(kanban.prendre_prochaine(AGENT, 60))
+    assert prise is not None and prise.id == premiere
+    # La seconde attend la première ; la carte d'un autre agent ne compte pas.
+    assert not run(kanban.eligible(AGENT))
+    horloge.avancer(61)  # bail expiré : la carte est à reprendre
+    assert run(kanban.eligible(AGENT))
+
+
+def test_consigner_rapport_termine_et_proposition_bloquee(kanban: KanbanSQLite) -> None:
+    rapport = run(kanban.consigner(
+        Carte(projet="Estran", titre="Rapport", etat=E.TERMINE, motif="fait"), AGENT
+    ))  # fmt: skip
+    proposition = run(kanban.consigner(
+        Carte(projet="Estran", titre="Idée", etat=E.BLOQUE, parent=rapport, motif="à valider"),
+        AGENT,
+    ))  # fmt: skip
+    lu = run(kanban.lire(rapport))
+    assert (lu.etat, lu.auteur, lu.motif) == (E.TERMINE, AGENT, "fait")
+    idee = run(kanban.lire(proposition))
+    assert (idee.etat, idee.parent, idee.motif) == (E.BLOQUE, rapport, "à valider")
+    assert not run(kanban.eligible(AGENT))
+    # Le propriétaire accepte la proposition en la débloquant : elle devient éligible.
+    run(kanban.transitionner(proposition, E.A_FAIRE))
+    assert run(kanban.eligible(AGENT))
+    with pytest.raises(TransitionInterdite):
+        run(kanban.transitionner(rapport, E.A_FAIRE))
+
+
+@pytest.mark.parametrize("etat", [E.A_FAIRE, E.EN_COURS, E.EN_VALIDATION, E.ANNULE])
+def test_consigner_refuse_les_autres_etats(kanban: KanbanSQLite, etat: EtatCarte) -> None:
+    with pytest.raises(TransitionInterdite):
+        run(kanban.consigner(Carte(projet="Estran", titre="x", etat=etat), AGENT))
+    autre = creer(kanban, "autre")
+    with pytest.raises(TransitionInterdite):
+        run(kanban.consigner(
+            Carte(projet="Estran", titre="y", etat=E.BLOQUE, dependances=[autre]), AGENT
+        ))  # fmt: skip

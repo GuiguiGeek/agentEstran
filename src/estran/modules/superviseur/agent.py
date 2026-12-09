@@ -42,6 +42,7 @@ from estran.core.politique import (
     PolitiqueConfigurable,
     charger_politique,
 )
+from estran.core.proactif import ConfigProactif, RechercheProactive, charger_proactif
 from estran.core.registre_modeles import ConfigModeles, charger_config_modeles
 from estran.core.routage import ConfigRoutage, RouteurRegles, charger_routage
 from estran.core.travailleur import TravailleurAgent
@@ -57,6 +58,7 @@ from estran.interfaces.stockage import (
     Memoire,
     RegistreApprobations,
     RegistreConsommation,
+    SessionsProactives,
 )
 from estran.interfaces.types import Evenement, MessageModele, Niveau
 from estran.modules.bac_a_sable import creer_bac_a_sable
@@ -71,6 +73,7 @@ from estran.modules.modeles.fournisseur_litellm import secret_depuis_environneme
 from estran.modules.outils import RessourcesOutils, SourceRag, construire_catalogue
 from estran.modules.outils.mcp import ConnexionMcp, demarrer_serveurs_mcp
 from estran.modules.plateforme import detecter_systeme
+from estran.modules.proactif import SessionsProactivesSQLite
 from estran.persistance import DossierDonnees
 
 #: Messages en attente d'écriture au-delà desquels les spans sont écartés (jamais les
@@ -197,6 +200,8 @@ class FichiersConfig:
     #: Outils, dossiers autorisés, bac à sable et serveurs MCP (étape 4.5) ; relu à chaud
     #: sauf les serveurs MCP (lancés au démarrage de l'agent).
     outils: Path = Path("config/outils.yaml")
+    #: Recherche proactive (étape 4.7), relue à chaud ; absente, aucun thème.
+    proactif: Path = Path("config/proactif.yaml")
 
     @property
     def fichier_interface(self) -> Path:
@@ -214,6 +219,9 @@ class FichiersConfig:
     def charger_outils(self) -> ConfigOutils:
         return charger_config_outils(self.outils)
 
+    def charger_proactif(self) -> ConfigProactif:
+        return charger_proactif(self.proactif)
+
     def charger_routage(self) -> ConfigRoutage:
         return charger_routage(self.routage)
 
@@ -224,7 +232,7 @@ class FichiersConfig:
         """Fichiers relus à chaud (ET-CFG-02)."""
         return (
             self.modeles, self.roles, self.politique, self.budgets, self.routage, self.agents,
-            self.outils,
+            self.outils, self.proactif,
         )  # fmt: skip
 
     def valider(self) -> None:
@@ -235,6 +243,7 @@ class FichiersConfig:
         self.charger_outils()
         self.charger_routage()
         self.charger_agents()
+        self.charger_proactif()
 
 
 @dataclass
@@ -250,6 +259,8 @@ class AgentAssemble:
     kanban: KanbanSQLite | None = None
     #: Configuration des outils en vigueur, remplacée au rechargement.
     outils: BoiteConfigOutils | None = None
+    #: Recherche proactive (étape 4.7, ADR 0033).
+    proactif: RechercheProactive | None = None
 
     def fermer(self) -> None:
         for f in reversed(self.a_fermer):
@@ -267,6 +278,7 @@ def assembler(
     config_routage: ConfigRoutage | None = None,
     config_outils: ConfigOutils | None = None,
     bacs_disponibles: list[str] | None = None,
+    config_proactif: ConfigProactif | None = None,
 ) -> AgentAssemble:
     """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01).
 
@@ -377,12 +389,19 @@ def assembler(
         delai_approbation=delai_approbation,
         routeur=routeur,
     )
+    # Recherche proactive en lecture seule quand aucune carte n'attend (étape 4.7).
+    sessions_reelles = SessionsProactivesSQLite(base)
+    proactif = RechercheProactive(
+        agent=agent, kanban=kanban, sessions=instrumenter(sessions_reelles, SessionsProactives),
+        generateur=generateur, outils=boucle.outils_inscrits, config=config_proactif,
+        politique=politique, budgets=budgets,
+    )  # fmt: skip
     return AgentAssemble(
         boucle, appel,
         [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer,
          memoire_reelle.fermer, bible_reelle.fermer, curation_reelle.fermer,
-         competences_reelles.fermer],
-        politique, budgets, routeur, kanban_reel, boite_outils,
+         competences_reelles.fermer, sessions_reelles.fermer],
+        politique, budgets, routeur, kanban_reel, boite_outils, proactif,
     )  # fmt: skip
 
 
@@ -467,7 +486,7 @@ def executer_agent(
         assemble = assembler(
             agent, dossier, config, fichiers.charger_modeles(), fichiers.charger_politique(),
             fichiers.charger_budgets(), fichiers.charger_routage(),
-            config_outils=fichiers.charger_outils(),
+            config_outils=fichiers.charger_outils(), config_proactif=fichiers.charger_proactif(),
         )  # fmt: skip
     except Exception as exc:
         print(f"Agent {agent} : assemblage impossible : {exc}", file=sys.stderr)
@@ -482,6 +501,9 @@ def executer_agent(
         budgets = fichiers.charger_budgets()
         routage = fichiers.charger_routage()
         outils = fichiers.charger_outils()
+        proactif = fichiers.charger_proactif()
+        if assemble.proactif is not None:
+            assemble.proactif.remplacer_config(proactif)
         if assemble.outils is not None:
             assemble.outils.config = outils
         assemble.appel.remplacer_config(modeles)
@@ -497,7 +519,7 @@ def executer_agent(
     async def principal() -> None:
         travailleur = TravailleurAgent(
             assemble.boucle, sortie.envoyer, config.superviseur, recharger=recharger,
-            simultanees=config.boucle.boucles_simultanees,
+            simultanees=config.boucle.boucles_simultanees, proactif=assemble.proactif,
         )  # fmt: skip
         boucle = asyncio.get_running_loop()
         lire_commandes(entree, boucle, travailleur.commande, travailleur.arreter)

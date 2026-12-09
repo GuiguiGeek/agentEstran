@@ -46,6 +46,7 @@ from estran.interfaces.stockage import (
     RegistreApprobations,
     RegistreConsommation,
     RegistrePlanification,
+    SessionsProactives,
 )
 from estran.interfaces.systeme import Coffre, Plateforme
 
@@ -89,6 +90,7 @@ __all__ = [
     "RegistreConsommation",
     "RegistrePlanification",
     "Routeur",
+    "SessionsProactives",
     "TransitionInterdite",
     "Validateur",
     "contrat",

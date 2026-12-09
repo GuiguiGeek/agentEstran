@@ -24,6 +24,7 @@ from estran.interfaces.types import (
     PointReprise,
     Recu,
     ReponseApprobation,
+    SessionProactive,
     Souvenir,
     SouvenirTrouve,
     StatutAction,
@@ -31,6 +32,7 @@ from estran.interfaces.types import (
     StatutCompetence,
     StatutEntree,
     StatutEntreeBible,
+    StatutSessionProactive,
     StatutSouvenir,
     StatutValidation,
 )
@@ -214,7 +216,7 @@ class Competences(Protocol):
 
 
 @runtime_checkable
-@contrat("Kanban", "0.2.0")
+@contrat("Kanban", "0.3.0")
 class Kanban(Protocol):
     """Cartes et états, avec machine d'états contrôlée (EF-KAN, EF-COO-01, ET-BUS-07).
 
@@ -286,6 +288,24 @@ class Kanban(Protocol):
         ...
 
     async def liberer(self, id_carte: str, agent: str) -> None: ...
+
+    async def eligible(self, agent: str, projet: str | None = None) -> bool:
+        """Vrai si ``prendre_prochaine`` prendrait une carte, sans rien verrouiller.
+
+        Sert au mode proactif, qui s'arrête dès qu'une carte devient éligible (EF-PRO-03).
+        Ajouté en 0.3.0.
+        """
+        ...
+
+    async def consigner(self, carte: Carte, agent: str) -> str:
+        """Crée une carte produite par un agent hors d'une boucle, directement dans son état.
+
+        Seuls deux états sont admis : « Terminé » (rapport d'un travail déjà fait, EF-PRO-04)
+        et « Bloqué » (proposition qui attend le propriétaire : il la débloque pour
+        l'accepter ou l'annule pour la refuser). ``carte.motif`` dit pourquoi. L'auteur est
+        l'agent. Ajouté en 0.3.0.
+        """
+        ...
 
 
 @runtime_checkable
@@ -468,4 +488,34 @@ class RegistrePlanification(Protocol):
         self, declencheur: str, *, depuis: datetime | None = None, limite: int = 100
     ) -> list[Declenchement]:
         """Déclenchements du plus récent au plus ancien."""
+        ...
+
+
+@runtime_checkable
+@contrat("SessionsProactives", "0.1.0")
+class SessionsProactives(Protocol):
+    """Sessions de recherche proactive d'un agent, dans son ``agent.db`` (EF-PRO, ADR 0033)."""
+
+    async def ouvrir(self, session: SessionProactive) -> SessionProactive:
+        """Enregistre une session « en cours » et la renvoie avec son id et son début."""
+        ...
+
+    async def mettre_a_jour(self, id_session: str, champs: dict[str, Any]) -> SessionProactive:
+        """Change des champs (coût, tours, statut, fin, rapport…) ; renvoie la session."""
+        ...
+
+    async def lire(self, id_session: str) -> SessionProactive | None: ...
+
+    async def lister(
+        self,
+        *,
+        statut: StatutSessionProactive | None = None,
+        depuis: datetime | None = None,
+        limite: int = 50,
+    ) -> list[SessionProactive]:
+        """Sessions de la plus récente à la plus ancienne."""
+        ...
+
+    async def totaux(self, *, depuis: datetime, projet: str | None = None) -> tuple[float, int]:
+        """Coût et tokens des sessions commencées depuis ``depuis`` (en cours comprises)."""
         ...
