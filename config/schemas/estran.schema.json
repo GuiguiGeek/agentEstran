@@ -20,6 +20,25 @@
           "minimum": 0,
           "title": "Port",
           "type": "integer"
+        },
+        "authentification": {
+          "default": true,
+          "title": "Authentification",
+          "type": "boolean"
+        },
+        "session_inactivite_min": {
+          "default": 120,
+          "maximum": 10080,
+          "minimum": 5,
+          "title": "Session Inactivite Min",
+          "type": "integer"
+        },
+        "session_max_h": {
+          "default": 12,
+          "maximum": 720,
+          "minimum": 1,
+          "title": "Session Max H",
+          "type": "integer"
         }
       },
       "title": "ConfigApi",

@@ -48,6 +48,12 @@ class ConfigApi(Strict):
     hote: str = "127.0.0.1"
     #: Port préféré ; s'il est occupé, un port libre est pris (ET-PLT-04). 0 = au hasard.
     port: int = Field(default=8765, ge=0, le=65535)
+    #: Mot de passe exigé pour l'interface (EF-TDB-07, ADR 0038). Au premier lancement,
+    #: l'interface propose de le créer ; ``estran interface --mot-de-passe`` le change.
+    authentification: bool = True
+    #: Session fermée après ce délai sans activité, et au plus tard après ``session_max_h``.
+    session_inactivite_min: int = Field(default=120, ge=5, le=7 * 24 * 60)
+    session_max_h: int = Field(default=12, ge=1, le=24 * 30)
 
 
 class ConfigTelegram(Strict):

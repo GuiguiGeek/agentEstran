@@ -4,7 +4,9 @@
 
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { Button } from "react-aria-components";
 import { useDirect } from "./direct";
+import { useAcces } from "./Portail";
 import { PageAgents } from "./pages/Agents";
 import { PageAlertes } from "./pages/Alertes";
 import { PageApparence } from "./pages/Apparence";
@@ -55,6 +57,7 @@ export function App() {
   const titre = useRef<HTMLHeadingElement>(null);
   const premier = useRef(true);
   const { connecte, etat, alertesOuvertes } = useDirect();
+  const acces = useAcces();
 
   useEffect(() => {
     const suivre = () => setChemin(cheminCourant());
@@ -109,6 +112,11 @@ export function App() {
           </span>{" "}
           {connecte ? null : <span className="attenue">(actualisation en direct interrompue)</span>}
         </p>
+        {acces.authentification ? (
+          <Button className="bouton secondaire petit-bouton" onPress={() => void acces.deconnecter()}>
+            Se déconnecter
+          </Button>
+        ) : null}
       </header>
       <main id="contenu" tabIndex={-1}>
         <h1 ref={titre} tabIndex={-1}>

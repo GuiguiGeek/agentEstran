@@ -20,11 +20,21 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     launchOptions: chromium ? { executablePath: chromium } : {},
   },
-  webServer: {
-    command: `uv run python e2e/serveur_demo.py --port ${port}`,
-    url: `http://127.0.0.1:${port}/api/etat`,
-    reuseExistingServer: false,
-    timeout: 60_000,
-    stdout: "pipe",
-  },
+  webServer: [
+    {
+      command: `uv run python e2e/serveur_demo.py --port ${port}`,
+      url: `http://127.0.0.1:${port}/api/etat`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      stdout: "pipe",
+    },
+    {
+      // Même démonstration, mot de passe exigé (EF-TDB-07) : e2e/authentification.spec.ts.
+      command: `uv run python e2e/serveur_demo.py --port ${port + 1} --authentification`,
+      url: `http://127.0.0.1:${port + 1}/api/session`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      stdout: "pipe",
+    },
+  ],
 });

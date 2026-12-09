@@ -340,12 +340,25 @@ async function requete<T>(chemin: string, init?: RequestInit): Promise<T> {
     } catch {
       // corps non JSON : message générique
     }
+    // Session expirée ou fermée ailleurs : le portail repasse à l'écran de connexion.
+    if (reponse.status === 401) window.dispatchEvent(new Event("estran:session"));
     throw new ErreurApi(message, reponse.status);
   }
   return (await reponse.json()) as T;
 }
 
+export type Session = { authentification: boolean; configure: boolean; connecte: boolean };
+
 export const api = {
+  session: () => requete<Session>("/api/session"),
+  connecter: (mot_de_passe: string) =>
+    requete<{ connecte: boolean }>("/api/session", { method: "POST", body: JSON.stringify({ mot_de_passe }) }),
+  configurerAcces: (mot_de_passe: string) =>
+    requete<{ connecte: boolean }>("/api/session/configurer", {
+      method: "POST",
+      body: JSON.stringify({ mot_de_passe }),
+    }),
+  deconnecter: () => requete<{ connecte: boolean }>("/api/session", { method: "DELETE" }),
   etat: () => requete<Etat>("/api/etat"),
   kanban: (agent: string) => requete<Kanban>(`/api/agents/${encodeURIComponent(agent)}/kanban`),
   creerCarte: (

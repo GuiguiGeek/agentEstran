@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from estran.api import NOM_ADRESSE, ContexteApi, ServeurApi, creer_application, ouvrir_socket
+from estran.api.authentification import gardien_pour
 from estran.core.alertes import ConfigAlertes, MoteurAlertes, charger_alertes
 from estran.core.budgets import ConfigBudgets, GardienBudgets
 from estran.core.config import ConfigEstran
@@ -298,6 +299,7 @@ def _serveur_api(
         planification=controle.planificateur if controle is not None else None,
         alertes=controle.alertes if controle is not None else None,
         budgets=controle.budgets if controle is not None else None,
+        acces=gardien_pour(api, lancement.dossier.racine),
     )
     return ServeurApi(
         creer_application(contexte),

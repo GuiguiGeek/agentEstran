@@ -22,7 +22,7 @@ Commandes du squelette :
   estran sauvegarde verrous
   estran superviseur [--etat]
   estran agent <nom>   (lancé par le superviseur)
-  estran interface [--racine DOSSIER] [--port N] [--ouvrir]
+  estran interface [--racine DOSSIER] [--port N] [--ouvrir] [--mot-de-passe]
   estran rag modele telecharger | etat [--racine DOSSIER]
   estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL | --web URL) [--nom SOURCE]
   estran rag chercher "requête" --agent NOM [-k 5] [--contexte]
@@ -262,6 +262,11 @@ def _analyseur() -> argparse.ArgumentParser:
     interface.add_argument("--hote", help="Adresse d'écoute (bouclage uniquement)")
     interface.add_argument("--port", type=int, help="Port préféré (sinon config)")
     interface.add_argument("--ouvrir", action="store_true", help="Ouvrir le navigateur")
+    interface.add_argument(
+        "--mot-de-passe",
+        action="store_true",
+        help="Créer ou changer le mot de passe de l'interface, puis quitter",
+    )
     rag = sous.add_parser("rag", help="RAG : modèle d'embedding et index")
     sous_rag = rag.add_subparsers(dest="objet", required=True)
     rag_modele = sous_rag.add_parser("modele", help="Modèle d'embedding local")
@@ -413,6 +418,34 @@ def _commande_interface(args: argparse.Namespace) -> int:
         creer_application,
         ouvrir_socket,
     )
+    from estran.api.authentification import (
+        LONGUEUR_MIN,
+        MotDePasseFaible,
+        definir_mot_de_passe,
+        gardien_pour,
+    )
+
+    if args.mot_de_passe:
+        import getpass
+
+        try:
+            config = charger_config(args.fichier)
+            racine = args.racine or resoudre_racine(config, PlateformeLocale())
+        except ErreurConfiguration as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        print(f"Nouveau mot de passe de l'interface ({LONGUEUR_MIN} caractères au moins).")
+        mot = getpass.getpass("Mot de passe : ")
+        if mot != getpass.getpass("Confirmation : "):
+            print("Les deux saisies diffèrent.", file=sys.stderr)
+            return 1
+        try:
+            definir_mot_de_passe(racine, mot)
+        except MotDePasseFaible as exc:
+            print(f"Mot de passe trop faible : {exc}", file=sys.stderr)
+            return 1
+        print("Mot de passe enregistré ; les sessions ouvertes sont fermées.")
+        return 0
 
     try:
         config = charger_config(args.fichier)
@@ -429,6 +462,7 @@ def _commande_interface(args: argparse.Namespace) -> int:
         points=lambda: PointsSauvegarde(
             dossier, dossier.depot_etat(config), dossier_config=args.fichier.parent
         ),
+        acces=gardien_pour(config.api, dossier.racine),
     )
     serveur = ServeurApi(
         creer_application(contexte), sock, fichier_adresse=dossier.racine / NOM_ADRESSE

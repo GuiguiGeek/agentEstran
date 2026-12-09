@@ -1033,3 +1033,15 @@ main {
 .coupable {
   overflow-wrap: anywhere;
 }
+
+/* --- Connexion (EF-TDB-07) ------------------------------------------------------------ */
+
+.portail {
+  max-width: 32rem;
+  margin: var(--estran-espace-xl) auto;
+  padding: 0 var(--estran-espace-m);
+}
+
+.formulaire-connexion .champ input {
+  width: 100%;
+}

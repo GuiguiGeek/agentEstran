@@ -21,7 +21,10 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 - ``/polices/…`` : polices de lisibilité embarquées (ET-THM-06) ;
 - le reste : l'application monopage construite dans ``estran/api/statique``.
 
-Sécurité (ET-SEC-06), tant que l'authentification n'existe pas (lot 5) :
+Sécurité (ET-SEC-06, ET-SEC-07) :
+
+- authentification par mot de passe et cookie de session (ADR 0038), sauf
+  ``api.authentification: false`` ; ``/api/session`` pour s'y connecter ;
 
 - écoute sur l'interface de bouclage uniquement (contrôlé au lancement) ;
 - en-tête ``Host`` limité aux noms locaux, contre le rebond DNS ;
@@ -50,6 +53,7 @@ from starlette.staticfiles import StaticFiles
 
 from estran import __version__
 from estran.api import vues
+from estran.api.authentification import COOKIE, MotDePasseFaible, TropDEssais
 from estran.api.donnees import LIBELLES_ETATS, ContexteApi, carte_vers_dict
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
 from estran.core.liaison import TypeMessage
@@ -89,6 +93,20 @@ class NouvelleCarte(BaseModel):
 class DemandeTransition(BaseModel):
     vers: EtatCarte
     motif: str | None = Field(default=None, max_length=2000)
+
+
+class MotDePasse(BaseModel):
+    mot_de_passe: str = Field(min_length=1, max_length=1024)
+
+
+class ChangementMotDePasse(BaseModel):
+    ancien: str = Field(min_length=1, max_length=1024)
+    nouveau: str = Field(min_length=1, max_length=1024)
+
+
+#: Accessibles sans session : l'état de la session, la connexion, le thème de la page de
+#: connexion ; le reste de l'API exige une session quand l'authentification est active.
+CHEMINS_PUBLICS = frozenset({"/api/session", "/api/session/configurer", "/api/theme.css"})
 
 
 class NouveauPoint(BaseModel):
@@ -149,6 +167,15 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             origine = request.headers.get("origin")
             if origine and _nom_hote(urlsplit(origine).netloc) not in HOTES_LOCAUX:
                 return _erreur(403, "Requête refusée : origine étrangère.")
+        acces = contexte.acces
+        chemin = request.url.path
+        if (
+            acces is not None
+            and chemin.startswith("/api/")
+            and chemin not in CHEMINS_PUBLICS
+            and not acces.valider(request.cookies.get(COOKIE))
+        ):
+            return _erreur(401, "Session requise : connectez-vous.")
         reponse = await suivant(request)
         reponse.headers.setdefault("Content-Security-Policy", CSP)
         reponse.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -163,6 +190,77 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             raise HTTPException(404, f"Agent inconnu : {agent}") from None
 
     # --- État ----------------------------------------------------------------------------
+
+    # --- Session (EF-TDB-07, ADR 0038) -----------------------------------------------------
+
+    def poser_cookie(reponse: Response, jeton: str) -> None:
+        assert contexte.acces is not None
+        reponse.set_cookie(
+            COOKIE, jeton, max_age=contexte.acces.duree_cookie(), httponly=True,
+            samesite="strict", secure=False, path="/",
+        )  # fmt: skip
+
+    def tentative(action: Callable[[], str], reponse: Response) -> dict[str, Any]:
+        try:
+            jeton = action()
+        except TropDEssais as exc:
+            raise HTTPException(
+                429, str(exc), headers={"Retry-After": str(int(exc.attente) + 1)}
+            ) from None
+        except MotDePasseFaible as exc:
+            raise HTTPException(422, f"Mot de passe trop faible : {exc}") from None
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from None
+        poser_cookie(reponse, jeton)
+        return {"connecte": True}
+
+    @app.get("/api/session")
+    async def session(request: Request) -> dict[str, Any]:
+        acces = contexte.acces
+        if acces is None:
+            return {"authentification": False, "configure": True, "connecte": True}
+        return {
+            "authentification": True,
+            "configure": acces.configure,
+            "connecte": acces.valider(request.cookies.get(COOKIE)),
+        }
+
+    @app.post("/api/session")
+    async def connecter(donnees: MotDePasse, reponse: Response) -> dict[str, Any]:
+        acces = contexte.acces
+        if acces is None:
+            return {"connecte": True}
+        return await asyncio.to_thread(
+            tentative, lambda: acces.connecter(donnees.mot_de_passe), reponse
+        )
+
+    @app.post("/api/session/configurer")
+    async def configurer(donnees: MotDePasse, reponse: Response) -> dict[str, Any]:
+        acces = contexte.acces
+        if acces is None:
+            raise HTTPException(404, "Authentification désactivée.")
+        return await asyncio.to_thread(
+            tentative, lambda: acces.configurer(donnees.mot_de_passe), reponse
+        )
+
+    @app.post("/api/session/changer")
+    async def changer(
+        donnees: ChangementMotDePasse, request: Request, reponse: Response
+    ) -> dict[str, Any]:
+        acces = contexte.acces
+        if acces is None:
+            raise HTTPException(404, "Authentification désactivée.")
+        jeton = request.cookies.get(COOKIE)
+        return await asyncio.to_thread(
+            tentative, lambda: acces.changer(jeton, donnees.ancien, donnees.nouveau), reponse
+        )
+
+    @app.delete("/api/session")
+    async def deconnecter(request: Request, reponse: Response) -> dict[str, Any]:
+        if contexte.acces is not None:
+            contexte.acces.deconnecter(request.cookies.get(COOKIE))
+        reponse.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
+        return {"connecte": False}
 
     @app.get("/api/etat")
     async def etat() -> dict[str, Any]:

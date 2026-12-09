@@ -20,6 +20,7 @@ from typing import Any
 import yaml
 
 from estran import __version__
+from estran.api.authentification import GardienAcces
 from estran.core.kanban import ETATS_FINAUX, TRANSITIONS, TRANSITIONS_DEDIEES
 from estran.core.liaison import TypeMessage
 from estran.interfaces.types import Acteur, Carte, EtatCarte
@@ -90,6 +91,8 @@ class ContexteApi:
     #: tourne seule (les alertes se lisent alors dans ``commun.db``, sans acquittement).
     alertes: Any | None = None
     budgets: Any | None = None
+    #: Authentification (EF-TDB-07, ADR 0038) ; ``None`` : interface ouverte (tests, démo).
+    acces: GardienAcces | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
     _registre_alertes: Any | None = field(default=None, repr=False)

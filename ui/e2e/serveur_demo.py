@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from estran.api import ContexteApi, ServeurApi, creer_application, ouvrir_socket
+from estran.api.authentification import GardienAcces
 from estran.core.alertes import ConfigAlertes, MoteurAlertes
 from estran.core.budgets import ConfigBudgets, GardienBudgets
 from estran.core.liaison import TypeMessage
@@ -327,6 +328,9 @@ def main() -> int:
     analyseur = argparse.ArgumentParser()
     analyseur.add_argument("--port", type=int, default=8799)
     analyseur.add_argument("--racine", type=Path)
+    analyseur.add_argument(
+        "--authentification", action="store_true", help="Exiger un mot de passe (ADR 0038)"
+    )
     args = analyseur.parse_args()
     racine = args.racine or Path(tempfile.mkdtemp(prefix="estran-demo-"))
     dossier = DossierDonnees(racine)
@@ -365,6 +369,7 @@ def main() -> int:
             ConfigAlertes(), RegistreAlertesSQLite(dossier.commun_db), SondesDemo()
         ),
         budgets=GardienBudgets(budgets, RegistreConsommationSQLite(dossier.commun_db)),
+        acces=GardienAcces(racine) if args.authentification else None,
     )
     serveur = ServeurApi(creer_application(contexte), ouvrir_socket("127.0.0.1", args.port))
     print(f"Démonstration : {serveur.url} (données dans {racine})", flush=True)
