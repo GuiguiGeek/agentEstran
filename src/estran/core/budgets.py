@@ -305,17 +305,29 @@ class GenerateurBudgete:
     boucle (``contexte(agent=…, projet=…, carte=…, boucle=…)``).
     """
 
-    def __init__(self, generateur: Any, gardien: GardienBudgets, agent: str) -> None:
+    def __init__(
+        self,
+        generateur: Any,
+        gardien: GardienBudgets,
+        agent: str,
+        *,
+        imputation: Callable[[str | None], str | None] | None = None,
+    ) -> None:
         self._generateur = generateur
         self._gardien = gardien
         self._agent = agent
+        #: Carte → agent à qui imputer le coût ; une carte déléguée est payée par l'agent
+        #: demandeur (EF-COO-05, ADR 0028).
+        self.imputation = imputation
 
     async def _compter(self, appel: ResultatAppel) -> ResultatAppel:
         attributs = attributs_contexte()
         r = appel.reponse
+        carte = attributs.get("carte")
+        payeur = self.imputation(carte) if self.imputation is not None else None
         await self._gardien.comptabiliser(
             Consommation(
-                agent=str(attributs.get("agent") or self._agent),
+                agent=str(payeur or attributs.get("agent") or self._agent),
                 projet=attributs.get("projet"),
                 carte=attributs.get("carte"),
                 boucle=attributs.get("boucle"),

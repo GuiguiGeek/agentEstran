@@ -42,3 +42,19 @@ def test_forum_du_proprietaire(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert message["auteur"] == "proprietaire" and message["destinataires"] == ["principal"]
     assert main(["forum", *options, "ecrire", "nulle-part", "x"]) == 1
     assert "Salon inconnu" in capsys.readouterr().err
+
+
+def test_kanban_partage_et_delegations(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    racine = str(tmp_path / "d")
+    options = ["--racine", racine, "--agents", str(RACINE / "config/agents.yaml")]
+    assert main(["donnees", "initialiser", "--racine", racine, "--agent", "principal"]) == 0
+    assert main(["agents", *options, "partager", "Écrire la doc", "--projet", "Estran",
+                 "--competences", "redaction"]) == 0  # fmt: skip
+    id_carte = capsys.readouterr().out.split(":")[1].strip()
+    assert main(["agents", *options, "partagees"]) == 0
+    assert "[ouverte] P3 Estran : Écrire la doc ; compétences redaction" in capsys.readouterr().out
+    assert main(["agents", *options, "retirer", id_carte]) == 0
+    assert main(["agents", *options, "retirer", id_carte]) == 1
+    capsys.readouterr()
+    assert main(["agents", *options, "delegations"]) == 0
+    assert "Aucune délégation." in capsys.readouterr().out

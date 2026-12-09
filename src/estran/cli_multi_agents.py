@@ -5,7 +5,9 @@
 - ``verifier`` : valide ``agents.yaml`` ;
 - ``schema`` : schéma JSON publié (ET-CFG-01) ;
 - ``annuaire`` : agents, rôles et compétences publiées (EF-AGT-06), après report des
-  profils dans ``commun.db``.
+  profils dans ``commun.db`` ;
+- ``delegations`` : les délégations entre agents, leur état et leur coût (EF-COO-04, 05) ;
+- ``partager`` / ``partagees`` / ``retirer`` : le kanban partagé (EF-COO-01).
 
 ``estran forum`` (le propriétaire, EF-FOR-06, EF-DIR-05) :
 
@@ -25,7 +27,13 @@ from typing import Any
 from estran.core.config import charger_config
 from estran.core.multi_agents import ConfigAgents, charger_agents
 from estran.interfaces.erreurs import ErreurEstran
-from estran.interfaces.types import AUTEUR_PROPRIETAIRE, EspaceMessage, MessageBus, TypeMessageBus
+from estran.interfaces.types import (
+    AUTEUR_PROPRIETAIRE,
+    CartePartagee,
+    EspaceMessage,
+    MessageBus,
+    TypeMessageBus,
+)
 from estran.modules.plateforme import PlateformeLocale
 from estran.persistance import DossierDonnees, initialiser, resoudre_racine
 
@@ -46,6 +54,19 @@ def ajouter_analyseurs(sous: Any) -> None:
     actions.add_parser("verifier", help="Valider agents.yaml")
     actions.add_parser("schema", help="Afficher le schéma JSON de agents.yaml")
     actions.add_parser("annuaire", help="Agents, rôles et compétences publiées")
+    delegations = actions.add_parser("delegations", help="Délégations entre agents")
+    delegations.add_argument("--agent", help="Seulement celles d'un agent")
+    delegations.add_argument("--limite", type=int, default=50)
+    partager = actions.add_parser("partager", help="Publier une carte sur le kanban partagé")
+    partager.add_argument("titre")
+    partager.add_argument("--projet", required=True)
+    partager.add_argument("--description", default="")
+    partager.add_argument("--priorite", type=int, default=3, choices=range(1, 6))
+    partager.add_argument("--competences", default="", help="Séparées par des virgules")
+    partager.add_argument("--criteres", default="", help="Séparés par des virgules")
+    actions.add_parser("partagees", help="Lister le kanban partagé")
+    retirer = actions.add_parser("retirer", help="Retirer une carte du kanban partagé")
+    retirer.add_argument("carte")
 
     forum = sous.add_parser("forum", help="Forum et canaux directs entre agents (lot 6)")
     _options_communes(forum)
@@ -103,6 +124,8 @@ def commande_agents(args: argparse.Namespace) -> int:
         from estran.modules.bus import synchroniser_annuaire
 
         dossier = _dossier(args)
+        if args.action != "annuaire":
+            return asyncio.run(_coordination(dossier, args))
         fiches = synchroniser_annuaire(dossier.commun_db, config, dossier.agents_existants())
         if not fiches:
             print("Aucun agent : en créer un avec « estran donnees initialiser --agent NOM ».")
@@ -191,3 +214,46 @@ async def _forum(dossier: DossierDonnees, config: ConfigAgents, args: argparse.N
         return 0
     finally:
         bus.fermer()
+
+
+async def _coordination(dossier: DossierDonnees, args: argparse.Namespace) -> int:
+    from estran.modules.bus.coordination import RegistreCoordinationSQLite
+
+    registre = RegistreCoordinationSQLite(dossier.commun_db)
+    try:
+        if args.action == "delegations":
+            delegations = await registre.lister(agent=args.agent, limite=args.limite)
+            for d in delegations:
+                date = d.cree_le.strftime("%Y-%m-%d %H:%M") if d.cree_le else ""
+                print(f"{date} {d.demandeur} → {d.destinataire} [{d.etat.value}] {d.titre} "
+                      f"(profondeur {d.profondeur}, coût {d.cout:.4f}) id {d.requete}")  # fmt: skip
+            if not delegations:
+                print("Aucune délégation.")
+            return 0
+        if args.action == "partager":
+            carte = await registre.publier_carte(
+                CartePartagee(
+                    projet=args.projet, titre=args.titre, description=args.description,
+                    priorite=args.priorite, competences=_liste(args.competences),
+                    criteres=_liste(args.criteres), auteur=AUTEUR_PROPRIETAIRE,
+                )
+            )  # fmt: skip
+            print(f"Publiée : {carte.id}")
+            return 0
+        if args.action == "retirer":
+            if await registre.annuler_carte(args.carte):
+                print(f"Retirée : {args.carte}")
+                return 0
+            print("Carte inconnue ou déjà terminée.", file=sys.stderr)
+            return 1
+        cartes = await registre.cartes()
+        for c in cartes:
+            preneur = f" pris par {c.preneur}" if c.preneur else ""
+            competences = f" ; compétences {', '.join(c.competences)}" if c.competences else ""
+            print(f"{c.id} [{c.etat.value}{preneur}] P{c.priorite} {c.projet} : {c.titre}"
+                  f"{competences}")  # fmt: skip
+        if not cartes:
+            print("Kanban partagé vide.")
+        return 0
+    finally:
+        registre.fermer()

@@ -103,6 +103,11 @@ class TravailleurAgent:
             self._attente = self.config.attente_min_s
         self._reveil.set()
 
+    def reveiller(self) -> None:
+        """Nouvelle carte arrivée (délégation, kanban partagé) : chercher sans attendre."""
+        self._attente = self.config.attente_min_s
+        self._reveil.set()
+
     def arreter(self, delai_s: float | None = None) -> None:
         """Arrêt propre demandé localement (signal, fin de l'entrée standard)."""
         self.commande({"type": TypeMessage.ARRETER, "delai_s": delai_s})
