@@ -105,9 +105,9 @@ Scénarios de recette documentés :
 | EF-PLT-02 | Signaler et désactiver proprement un outil indisponible sur la plateforme : aucun outil dépendant de la plateforme n'existe encore. | Étape 4.5 (outils, MCP, bac à sable). |
 | EF-ACC-06 | Alternative textuelle des graphiques : l'interface du lot 1 n'a pas de graphique. | Avec ECharts (ET-UI-02, lot 5). |
 
-Couvertures partielles à garder en tête : EF-ROUT-08 (seul le niveau forcé sur la carte
-existe ; forcer un modèle, ou un niveau par projet ou agent, revient au routeur 4.4) et
-EF-SAV-05 (restauration complète testée, mais seulement en ligne de commande).
+Couverture partielle à garder en tête : EF-SAV-05 (restauration complète testée, mais
+seulement en ligne de commande). EF-ROUT-08 (forcer un niveau ou un modèle par carte, projet
+ou agent) est tenue par le routeur de l'étape 4.4, fusionné le 9 décembre.
 
 ## Ce qui demande le matériel ou les comptes du propriétaire
 
