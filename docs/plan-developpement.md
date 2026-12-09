@@ -154,6 +154,13 @@ Commencé en avance, car indépendant des lots 2 à 4 :
 Profils d'agents, annuaire, broker de messages (forum et canaux directs), kanban partagé,
 délégation et sous-agents. Couvre AGT, FOR, DIR, COO.
 
+- [x] Bus de messages sur `commun.db`, profils, salons et annuaire ([ADR 0027](adr/0027-bus-de-messages-et-annuaire.md)).
+- [x] Délégation, kanban partagé et imputation des coûts au demandeur ([ADR 0028](adr/0028-delegation-et-kanban-partage.md)).
+- [x] Sous-agents à contexte neuf et résumés du forum indexés pour les abonnés
+      (EF-COO-02, EF-FOR-05 ; [ADR 0029](adr/0029-sous-agents-et-resumes-du-forum.md)).
+- [ ] Créer, cloner, suspendre et supprimer un agent (EF-AGT-05) ; files partagées avec
+      priorité et quota par agent (EF-AGT-04).
+
 ## Lot 7 : consolidation
 
 Connecteur e-mail (IMAP en lecture seule) pour le RAG, jeu de tâches de référence complet,

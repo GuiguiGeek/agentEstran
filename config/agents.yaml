@@ -22,6 +22,24 @@ limites:
   delai_requete_s: 3600           # délai par défaut d'une requête directe
   intervalle_releve_s: 2          # relève du bus par chaque agent
 
+# Sous-agents à contexte neuf pour une mission courte (EF-COO-02) : processus enfant
+# éphémère, outils et budget hérités ou restreints, jamais élargis.
+sous_agents:
+  actif: true
+  delai_s: 600                    # au-delà, le sous-agent est arrêté
+  plafond_cout: 0.5               # par mission, borné par le reste du budget de la carte
+  simultanes: 2                   # par agent
+
+# Résumés périodiques de chaque salon actif par le modèle du rôle « resume_forum »
+# (roles.yaml), indexés dans le RAG des agents abonnés (EF-FOR-05). Un seul agent résume
+# un salon donné ; le coût est compté à cet agent.
+resumes:
+  actif: true
+  intervalle_minutes: 60          # au plus un résumé par salon et par heure
+  messages_min: 5                 # nouveaux messages nécessaires
+  messages_max: 200               # les plus récents, par résumé
+  verification_s: 60
+
 # Un profil par agent (le nom est celui du dossier agents/<nom>). Un agent sans profil
 # reçoit le profil par défaut : rôle « generaliste », abonné au salon « general ».
 agents:
@@ -35,3 +53,4 @@ agents:
       salons: [general, entraide, alertes]
       mots_cles: []
     accepte_delegations: true
+    sous_agents: true

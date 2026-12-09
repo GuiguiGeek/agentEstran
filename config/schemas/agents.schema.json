@@ -22,6 +22,77 @@
       "title": "Abonnements",
       "type": "object"
     },
+    "ConfigResumes": {
+      "additionalProperties": false,
+      "description": "Résumés périodiques du forum par le modèle du rôle « resume_forum » (EF-FOR-05).",
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "intervalle_minutes": {
+          "default": 60,
+          "minimum": 1,
+          "title": "Intervalle Minutes",
+          "type": "integer"
+        },
+        "messages_min": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Messages Min",
+          "type": "integer"
+        },
+        "messages_max": {
+          "default": 200,
+          "maximum": 2000,
+          "minimum": 1,
+          "title": "Messages Max",
+          "type": "integer"
+        },
+        "verification_s": {
+          "default": 60,
+          "minimum": 5,
+          "title": "Verification S",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigResumes",
+      "type": "object"
+    },
+    "ConfigSousAgents": {
+      "additionalProperties": false,
+      "description": "Sous-agents éphémères (EF-COO-02, ET-BUS-08, ADR 0029).",
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "delai_s": {
+          "default": 600,
+          "maximum": 86400,
+          "minimum": 10,
+          "title": "Delai S",
+          "type": "integer"
+        },
+        "plafond_cout": {
+          "default": 0.5,
+          "exclusiveMinimum": 0,
+          "title": "Plafond Cout",
+          "type": "number"
+        },
+        "simultanes": {
+          "default": 2,
+          "maximum": 16,
+          "minimum": 1,
+          "title": "Simultanes",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigSousAgents",
+      "type": "object"
+    },
     "LimitesBus": {
       "additionalProperties": false,
       "description": "Garde-fous du bus, appliqués par le bus lui-même (ET-BUS-04).",
@@ -148,6 +219,11 @@
           "default": true,
           "title": "Accepte Delegations",
           "type": "boolean"
+        },
+        "sous_agents": {
+          "default": true,
+          "title": "Sous Agents",
+          "type": "boolean"
         }
       },
       "title": "ProfilAgent",
@@ -191,6 +267,12 @@
     },
     "limites": {
       "$ref": "#/$defs/LimitesBus"
+    },
+    "sous_agents": {
+      "$ref": "#/$defs/ConfigSousAgents"
+    },
+    "resumes": {
+      "$ref": "#/$defs/ConfigResumes"
     },
     "agents": {
       "additionalProperties": {

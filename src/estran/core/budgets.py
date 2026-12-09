@@ -239,6 +239,15 @@ class GardienBudgets:
             return f"Budget de tokens atteint : {tokens} pour {limite_tokens} prévus."
         return None
 
+    async def reste_carte(self, carte: Carte) -> float | None:
+        """Ce qui reste du plafond de coût de la carte, d'après le registre (sous-agents
+        compris) ; ``None`` sans plafond."""
+        limite = carte.budget if carte.budget is not None else self.config.carte.cout
+        if limite is None:
+            return None
+        depense, _ = await self._registre.totaux(carte=carte.id)
+        return max(0.0, limite - depense)
+
     async def estimer_carte(self, agent: str) -> float | None:
         """Coût estimé d'une carte : moyenne des dernières cartes de l'agent."""
         return await self._registre.cout_moyen_carte(agent)
@@ -312,6 +321,7 @@ class GenerateurBudgete:
         agent: str,
         *,
         imputation: Callable[[str | None], str | None] | None = None,
+        carte_imputee: str | None = None,
     ) -> None:
         self._generateur = generateur
         self._gardien = gardien
@@ -319,17 +329,20 @@ class GenerateurBudgete:
         #: Carte → agent à qui imputer le coût ; une carte déléguée est payée par l'agent
         #: demandeur (EF-COO-05, ADR 0028).
         self.imputation = imputation
+        #: Carte à laquelle rattacher toute la consommation : celle de l'agent parent pour un
+        #: sous-agent, dont la mission entame le budget de cette carte (ADR 0029).
+        self.carte_imputee = carte_imputee
 
     async def _compter(self, appel: ResultatAppel) -> ResultatAppel:
         attributs = attributs_contexte()
         r = appel.reponse
-        carte = attributs.get("carte")
+        carte = self.carte_imputee or attributs.get("carte")
         payeur = self.imputation(carte) if self.imputation is not None else None
         await self._gardien.comptabiliser(
             Consommation(
                 agent=str(payeur or attributs.get("agent") or self._agent),
                 projet=attributs.get("projet"),
-                carte=attributs.get("carte"),
+                carte=carte,
                 boucle=attributs.get("boucle"),
                 modele=appel.modele,
                 tokens_entree=r.tokens_entree,
