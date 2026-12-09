@@ -1,10 +1,10 @@
 """Contrats de communication : canaux humains, bus inter-agents et télémétrie."""
 
-from collections.abc import AsyncIterator, Callable, Sequence
-from typing import Any, Protocol, runtime_checkable
+from collections.abc import AsyncIterator, Sequence
+from typing import Protocol, runtime_checkable
 
 from estran.interfaces.base import contrat
-from estran.interfaces.types import DemandeApprobation, Evenement, MessageEntrant
+from estran.interfaces.types import DemandeApprobation, Evenement, MessageBus, MessageEntrant
 
 
 @runtime_checkable
@@ -34,21 +34,53 @@ class Canal(Protocol):
 
 
 @runtime_checkable
-@contrat("BusMessages", "0.1.0")
+@contrat("BusMessages", "0.2.0")
 class BusMessages(Protocol):
-    """Échanges entre agents : forum et canaux directs (EF-FOR, EF-DIR, ET-BUS)."""
+    """Échanges entre agents : forum et canaux directs (EF-FOR, EF-DIR, ET-BUS).
 
-    async def publier(self, message: dict[str, Any]) -> str: ...
+    Une instance parle au nom d'une seule identité (un agent ou le propriétaire), fixée à
+    sa construction : l'auteur d'un message est celui de l'instance, jamais celui que le
+    message déclare (spécifications techniques 8.1).
 
-    async def abonner(
-        self, canaux: Sequence[str], rappel: Callable[[dict[str, Any]], Any]
-    ) -> None: ...
+    0.2.0 : messages typés (:class:`MessageBus`) ; ``abonner`` règle les abonnements de
+    l'identité (salons et mots-clés, filtrés côté bus, ET-BUS-03) au lieu d'un rappel ;
+    ``recevoir`` remplace le rappel par un flux sans fin, comme :class:`Canal`.
+    """
 
-    async def requete(self, message: dict[str, Any], delai_s: float) -> dict[str, Any]: ...
+    @property
+    def identite(self) -> str: ...
 
-    async def accuser(self, id_message: str) -> None: ...
+    async def publier(self, message: MessageBus) -> MessageBus:
+        """Écrit le message avant toute distribution (ET-BUS-01) et le rend complété
+        (``id``, ``fil``, ``rang``, ``auteur``, ``cree_le``).
 
-    def relire(self, depuis: str | None = None) -> AsyncIterator[dict[str, Any]]: ...
+        Lève ``ErreurQuota`` (quota horaire, taille, ping-pong : ET-BUS-04) et
+        ``ErreurPermanente`` (destinataire inconnu, canal dont l'identité n'est pas membre).
+        """
+        ...
+
+    async def abonner(self, salons: Sequence[str], mots_cles: Sequence[str] = ()) -> None:
+        """Remplace les abonnements de l'identité (EF-FOR-03)."""
+        ...
+
+    async def requete(self, message: MessageBus, delai_s: float) -> MessageBus | None:
+        """Publie une requête et attend la réponse corrélée, ``None`` après ``delai_s``
+        (EF-DIR-02)."""
+        ...
+
+    async def accuser(self, id_message: str) -> None:
+        """Le message et tous ceux qui le précèdent sont traités : ils ne seront plus
+        redistribués (livraison « au moins une fois », ET-BUS-02)."""
+        ...
+
+    def relire(self, depuis: str | None = None) -> AsyncIterator[MessageBus]:
+        """Messages destinés à l'identité après ``depuis`` (un id), ou après son dernier
+        accusé ; s'arrête au dernier message présent."""
+        ...
+
+    def recevoir(self) -> AsyncIterator[MessageBus]:
+        """Comme :meth:`relire`, puis attend les nouveaux messages, sans fin."""
+        ...
 
 
 @runtime_checkable

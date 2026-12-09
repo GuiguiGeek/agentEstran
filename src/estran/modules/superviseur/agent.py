@@ -33,6 +33,7 @@ from estran.core.curation import CurateurModele, Curation
 from estran.core.evenements import BusEvenements, bus, definir_bus, instrumenter
 from estran.core.liaison import TypeMessage, decoder, encoder
 from estran.core.memoire import InjecteurContexte, OutilRappel
+from estran.core.multi_agents import ConfigAgents, charger_agents
 from estran.core.politique import (
     ConfigPolitique,
     ControleurIndependant,
@@ -171,6 +172,8 @@ class FichiersConfig:
     politique: Path = Path("config/politique.yaml")
     budgets: Path = Path("config/budgets.yaml")
     routage: Path = Path("config/routage.yaml")
+    #: Profils, salons et garde-fous du bus (lot 6), relus à chaud ; absent, défauts.
+    agents: Path = Path("config/agents.yaml")
     #: ``interface.yaml`` ; par défaut à côté de ``estran.yaml``.
     interface: Path | None = None
 
@@ -190,9 +193,12 @@ class FichiersConfig:
     def charger_routage(self) -> ConfigRoutage:
         return charger_routage(self.routage)
 
+    def charger_agents(self) -> ConfigAgents:
+        return charger_agents(self.agents)
+
     def a_chaud(self) -> tuple[Path, ...]:
         """Fichiers relus à chaud (ET-CFG-02)."""
-        return (self.modeles, self.roles, self.politique, self.budgets, self.routage)
+        return (self.modeles, self.roles, self.politique, self.budgets, self.routage, self.agents)
 
     def valider(self) -> None:
         """Valide en entier tout ce qui est relu à chaud ; lève à la première erreur."""
@@ -200,6 +206,7 @@ class FichiersConfig:
         self.charger_politique()
         self.charger_budgets()
         self.charger_routage()
+        self.charger_agents()
 
 
 @dataclass

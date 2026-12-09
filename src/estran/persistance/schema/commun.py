@@ -2,8 +2,8 @@
 
 Le superviseur écrit l'annuaire et les points de sauvegarde ; depuis le lot 4, les agents y
 écrivent aussi leurs demandes d'approbation et leur consommation (ADR 0019), en transactions
-courtes (WAL et ``busy_timeout``). Le bus de messages et le kanban partagé
-arriveront au lot 6 par de nouvelles migrations.
+courtes (WAL et ``busy_timeout``). Le lot 6 y ajoute le bus de messages (forum et canaux
+directs), les délégations et le kanban partagé (ADR 0027 et 0028).
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Index, String, Text
+from sqlalchemy import JSON, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from estran.persistance.schema.socle import BaseCommun
@@ -28,6 +28,14 @@ class Agent(BaseCommun):
     etat: Mapped[str] = mapped_column(String(32), default="arrete")
     instance_machine: Mapped[str | None] = mapped_column(String(255))
     instance_depuis: Mapped[datetime | None]
+    #: Annuaire (EF-AGT-06, lot 6) : de quoi savoir à qui s'adresser.
+    titre: Mapped[str] = mapped_column(String(200), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    competences: Mapped[list[str]] = mapped_column(JSON, default=list)
+    projets: Mapped[list[str]] = mapped_column(JSON, default=list)
+    accepte_delegations: Mapped[bool] = mapped_column(default=True)
+    #: Présent dans le profil actif (agents.yaml) ; un agent retiré reste pour l'historique.
+    actif: Mapped[bool] = mapped_column(default=True)
 
 
 class PointSauvegarde(BaseCommun):
@@ -127,3 +135,117 @@ class AlerteBudget(BaseCommun):
     __tablename__ = "alerte_budget"
 
     cle: Mapped[str] = mapped_column(String(255), unique=True)
+
+
+class Message(BaseCommun):
+    """Message du bus : forum ou canal direct (spécifications techniques 8.1, ET-BUS-01).
+
+    ``rang`` donne l'ordre total de distribution : il est attribué dans la transaction
+    d'écriture (``BEGIN IMMEDIATE``), donc sans trou ni doublon entre processus.
+    """
+
+    __tablename__ = "message"
+    __table_args__ = (
+        Index("ix_message_canal_rang", "espace", "canal", "rang"),
+        Index("ix_message_auteur_cree_le", "auteur", "cree_le"),
+    )
+
+    rang: Mapped[int] = mapped_column(unique=True)
+    version: Mapped[int] = mapped_column(default=1)
+    espace: Mapped[str] = mapped_column(String(16))
+    canal: Mapped[str] = mapped_column(String(200))
+    fil: Mapped[str] = mapped_column(String(26), index=True)
+    auteur: Mapped[str] = mapped_column(String(63))
+    destinataires: Mapped[list[str]] = mapped_column(JSON, default=list)
+    type: Mapped[str] = mapped_column(String(16))
+    correlation: Mapped[str | None] = mapped_column(String(26), index=True)
+    echeance: Mapped[datetime | None]
+    priorite: Mapped[int] = mapped_column(default=3)
+    contenu: Mapped[str] = mapped_column(Text)
+    references: Mapped[list[str]] = mapped_column(JSON, default=list)
+    mots_cles: Mapped[list[str]] = mapped_column(JSON, default=list)
+    meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    epingle: Mapped[bool] = mapped_column(default=False)
+    modere: Mapped[str | None] = mapped_column(Text)
+
+
+class CanalDirect(BaseCommun):
+    """Canal privé entre deux agents ou plus (EF-DIR-01) ; le propriétaire lit tout."""
+
+    __tablename__ = "canal_direct"
+
+    membres: Mapped[list[str]] = mapped_column(JSON, default=list)
+    #: Membres triés et joints : un seul canal par groupe d'agents.
+    cle: Mapped[str] = mapped_column(String(1000), unique=True)
+    sujet: Mapped[str] = mapped_column(Text, default="")
+    cree_par: Mapped[str] = mapped_column(String(63))
+
+
+class Abonnement(BaseCommun):
+    """Abonnements d'une identité : salons et mots-clés filtrés côté bus (ET-BUS-03)."""
+
+    __tablename__ = "abonnement"
+
+    identite: Mapped[str] = mapped_column(String(63), unique=True)
+    salons: Mapped[list[str]] = mapped_column(JSON, default=list)
+    mots_cles: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+
+class Curseur(BaseCommun):
+    """Dernier message accusé par une identité : la relecture repart de là (ET-BUS-01)."""
+
+    __tablename__ = "curseur"
+
+    identite: Mapped[str] = mapped_column(String(63), unique=True)
+    rang: Mapped[int] = mapped_column(default=0)
+
+
+class Delegation(BaseCommun):
+    """Tâche déléguée d'un agent à un autre (EF-DIR-03, EF-COO-03 à 05, ADR 0028).
+
+    ``id`` est celui du message de requête : la recevoir deux fois ne crée qu'une carte.
+    """
+
+    __tablename__ = "delegation"
+    __table_args__ = (UniqueConstraint("requete"),)
+
+    requete: Mapped[str] = mapped_column(String(26))
+    demandeur: Mapped[str] = mapped_column(String(63), index=True)
+    destinataire: Mapped[str] = mapped_column(String(63), index=True)
+    projet: Mapped[str] = mapped_column(String(200), default="")
+    carte_demandeur: Mapped[str | None] = mapped_column(String(26), index=True)
+    carte_destinataire: Mapped[str | None] = mapped_column(String(26), index=True)
+    titre: Mapped[str] = mapped_column(Text, default="")
+    profondeur: Mapped[int] = mapped_column(default=1)
+    chaine: Mapped[list[str]] = mapped_column(JSON, default=list)
+    #: envoyee, acceptee, terminee, echouee, refusee, expiree.
+    etat: Mapped[str] = mapped_column(String(16), default="envoyee", index=True)
+    echeance: Mapped[datetime | None]
+    resultat: Mapped[str] = mapped_column(Text, default="")
+    cout: Mapped[float] = mapped_column(default=0.0)
+    reponse: Mapped[str | None] = mapped_column(String(26))
+    #: Carte de suite créée chez le demandeur à la réponse.
+    carte_suite: Mapped[str | None] = mapped_column(String(26))
+
+
+class CartePartagee(BaseCommun):
+    """Carte ouverte du kanban partagé (EF-COO-01, ET-BUS-07) : le premier agent qui la
+    prend la verrouille par mise à jour conditionnelle, avec un bail renouvelé."""
+
+    __tablename__ = "carte_partagee"
+
+    projet: Mapped[str] = mapped_column(String(200))
+    titre: Mapped[str] = mapped_column(String(500))
+    description: Mapped[str] = mapped_column(Text, default="")
+    priorite: Mapped[int] = mapped_column(default=3)
+    criteres: Mapped[list[str]] = mapped_column(JSON, default=list)
+    competences: Mapped[list[str]] = mapped_column(JSON, default=list)
+    auteur: Mapped[str] = mapped_column(String(63))
+    #: ouverte, prise, terminee, echouee, annulee.
+    etat: Mapped[str] = mapped_column(String(16), default="ouverte", index=True)
+    preneur: Mapped[str | None] = mapped_column(String(63))
+    bail_echeance: Mapped[datetime | None]
+    carte_locale: Mapped[str | None] = mapped_column(String(26))
+    resultat: Mapped[str] = mapped_column(Text, default="")
+    cout: Mapped[float] = mapped_column(default=0.0)
+    revision: Mapped[int] = mapped_column(default=0)
