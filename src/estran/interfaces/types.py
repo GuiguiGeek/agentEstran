@@ -525,6 +525,60 @@ class Evenement(BaseModel):
         return (self.fin - self.debut).total_seconds() * 1000
 
 
+class StatutEntree(StrEnum):
+    """Sort d'une entrée de la file de la planification (étape 4.6)."""
+
+    ATTENTE = "attente"
+    TRAITEE = "traitee"
+    #: Écartée sans carte : déclencheur inconnu ou inactif, carte précédente pas finie…
+    IGNOREE = "ignoree"
+    ERREUR = "erreur"
+
+
+class EntreePlanification(BaseModel):
+    """Événement reçu pour un déclencheur (EF-PLA-01) : webhook, message, fichier, manuel…
+
+    Déposé dans la file d'entrée de ``commun.db`` avant d'être traité, il survit à un
+    redémarrage. ``donnees`` vient de l'extérieur : c'est de la donnée, jamais une consigne.
+    """
+
+    id: str = ""
+    declencheur: str
+    source: str
+    donnees: dict[str, Any] = Field(default_factory=dict)
+    statut: StatutEntree = StatutEntree.ATTENTE
+    motif: str | None = None
+    carte: str | None = None
+    recu_le: datetime | None = None
+    traite_le: datetime | None = None
+
+
+class Declenchement(BaseModel):
+    """Un déclenchement réservé : sa clé le rend unique, son id devient celui de la carte."""
+
+    id: str = ""
+    declencheur: str
+    cle: str
+    agent: str
+    source: str
+    carte: str | None = None
+    cree_le: datetime | None = None
+
+
+class EtatDeclencheur(BaseModel):
+    """Ce que le planificateur retient d'un déclencheur entre deux redémarrages."""
+
+    nom: str
+    #: Empreinte de la définition : une définition changée repart de zéro.
+    empreinte: str = ""
+    prochaine: datetime | None = None
+    derniere: datetime | None = None
+    nb_declenchements: int = 0
+    nb_ignores: int = 0
+    #: Fichiers surveillés : chemin relatif → [date de modification en ns, taille].
+    instantane: dict[str, list[int]] = Field(default_factory=dict)
+
+
 # --- Lot 2 : mémoire, bible et curation (ADR 0016) -----------------------------------------
 
 

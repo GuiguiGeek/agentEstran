@@ -243,6 +243,22 @@ class GardienBudgets:
         """Coût estimé d'une carte : moyenne des dernières cartes de l'agent."""
         return await self._registre.cout_moyen_carte(agent)
 
+    async def cout_moyen_cartes(self, cartes: Sequence[str]) -> tuple[float | None, int]:
+        """Coût moyen des cartes données qui ont consommé, et leur nombre (EF-BUD-05)."""
+        couts = [c for c in [(await self._registre.totaux(carte=i))[0] for i in cartes] if c > 0]
+        if not couts:
+            return None, 0
+        return sum(couts) / len(couts), len(couts)
+
+    def plafond_mensuel(self, agent: str | None = None) -> float | None:
+        """Plafond de coût du mois : celui de l'agent s'il en a un, sinon le global."""
+        if agent is not None and agent in self.config.agents:
+            mois = self.config.agents[agent].mois
+            if mois is not None and mois.cout is not None:
+                return mois.cout
+        mois = self.config.global_.mois
+        return mois.cout if mois is not None else None
+
     async def confirmation_requise(self, agent: str) -> float | None:
         """Coût estimé si la carte doit être confirmée avant de démarrer (EF-BUD-04)."""
         seuil = self.config.confirmation_au_dela
