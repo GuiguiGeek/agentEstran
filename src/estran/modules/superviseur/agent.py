@@ -181,6 +181,8 @@ class FichiersConfig:
     routage: Path = Path("config/routage.yaml")
     #: Profils, salons et garde-fous du bus (lot 6), relus à chaud ; absent, défauts.
     agents: Path = Path("config/agents.yaml")
+    #: Déclencheurs (étape 4.6) : lus par le seul superviseur, qui les relit lui-même.
+    planification: Path = Path("config/planification.yaml")
     #: ``interface.yaml`` ; par défaut à côté de ``estran.yaml``.
     interface: Path | None = None
     #: Outils, dossiers autorisés, bac à sable et serveurs MCP (étape 4.5) ; relu à chaud
@@ -474,8 +476,9 @@ def executer_agent(
 
     async def principal() -> None:
         travailleur = TravailleurAgent(
-            assemble.boucle, sortie.envoyer, config.superviseur, recharger=recharger
-        )
+            assemble.boucle, sortie.envoyer, config.superviseur, recharger=recharger,
+            simultanees=config.boucle.boucles_simultanees,
+        )  # fmt: skip
         boucle = asyncio.get_running_loop()
         lire_commandes(entree, boucle, travailleur.commande, travailleur.arreter)
         _ignorer_interruptions()

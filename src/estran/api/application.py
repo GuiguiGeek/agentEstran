@@ -200,6 +200,25 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
 
     # --- Journal -------------------------------------------------------------------------
 
+    # --- Planification (étape 4.6) -------------------------------------------------------
+
+    @app.get("/api/planification")
+    async def planification() -> dict[str, Any]:
+        """Tâches planifiées avec leur coût mensuel estimé (EF-BUD-05)."""
+        if contexte.planification is None:
+            return {"disponible": False, "declencheurs": []}
+        return {"disponible": True, "declencheurs": await contexte.planification.tableau()}
+
+    @app.post("/api/planification/{nom}/declencher", status_code=202)
+    async def declencher(nom: str, donnees: dict[str, Any] | None = None) -> dict[str, Any]:
+        if contexte.planification is None:
+            raise HTTPException(503, "Planification gérée par le superviseur, arrêté.")
+        try:
+            entree = await contexte.planification.deposer(nom, "manuel", donnees or {})
+        except ErreurConfiguration as exc:
+            raise HTTPException(404, str(exc)) from None
+        return {"entree": entree.id}
+
     @app.get("/api/journal")
     async def journal(
         limite: int = Query(100, ge=1, le=1000),

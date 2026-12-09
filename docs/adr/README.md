@@ -30,3 +30,5 @@ celle qui la remplace.
 | [0023](0023-outils-de-base-catalogue-et-mcp.md) | Outils de base, catalogue et serveurs MCP | proposée |
 | [0024](0024-bac-a-sable-par-plateforme.md) | Bac à sable par plateforme | proposée |
 | [0027](0027-bus-de-messages-et-annuaire.md) | Bus de messages, profils et annuaire des agents | proposée |
+| [0025](0025-planification-et-declencheurs.md) | Planification : déclencheurs, file d'entrée et réservations | proposée |
+| [0026](0026-cron-et-cout-mensuel.md) | Expressions cron sans dépendance et coût mensuel estimé | proposée |

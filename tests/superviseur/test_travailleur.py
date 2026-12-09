@@ -244,3 +244,40 @@ def test_message_du_proprietaire_depose_dans_la_file() -> None:
     t = TravailleurAgent(boucle, Envois(), RAPIDE)
     t.commande({"type": "message", "texte": "Priorise le rapport."})
     assert boucle.messages.vider() == ["Priorise le rapport."]
+
+
+def test_ef_pla_05_boucles_simultanees() -> None:
+    """Deux boucles : deux cartes avancent en même temps, et l'agent reste « actif »."""
+
+    async def scenario() -> tuple[int, int]:
+        boucle = FausseBoucle([resultat(StatutBoucle.TERMINEE)] * 4, duree=0.1)
+        envois = Envois()
+        t = TravailleurAgent(boucle, envois, RAPIDE, simultanees=2)
+        tache = asyncio.create_task(t.executer())
+        await jusqu_a(lambda: boucle.appels >= 2)
+        en_meme_temps = t._en_cours
+        t.commande({"type": "arreter", "delai_s": 1})
+        await asyncio.wait_for(tache, 3)
+        return en_meme_temps, boucle.appels
+
+    en_meme_temps, appels = asyncio.run(scenario())
+    assert en_meme_temps == 2 and appels >= 2
+
+
+def test_ef_pla_04_reveil_relance_la_recherche() -> None:
+    async def scenario() -> int:
+        lente = ConfigSuperviseur(
+            intervalle_battement_s=0.01, battement_max_s=1, attente_min_s=5, attente_max_s=5,
+            delai_arret_s=1,
+        )  # fmt: skip
+        boucle = FausseBoucle()
+        t = TravailleurAgent(boucle, Envois(), lente)
+        tache = asyncio.create_task(t.executer())
+        await jusqu_a(lambda: boucle.appels >= 1)
+        t.commande({"type": TypeMessage.REVEILLER.value})
+        await jusqu_a(lambda: boucle.appels >= 2, delai=1)  # sans attendre les 5 s
+        t.commande({"type": "arreter", "delai_s": 1})
+        await asyncio.wait_for(tache, 2)
+        return boucle.appels
+
+    assert asyncio.run(scenario()) >= 2

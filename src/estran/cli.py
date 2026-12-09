@@ -46,6 +46,7 @@ from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
 from estran.cli_multi_agents import ajouter_analyseurs as ajouter_analyseurs_multi_agents
 from estran.cli_outils import ajouter_analyseur as ajouter_analyseur_outils
+from estran.cli_planification import ajouter_analyseur as ajouter_analyseur_planification
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
 from estran.core.registre_modeles import (
@@ -236,6 +237,9 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--routage", type=Path, default=Path("config/routage.yaml"))
         commande.add_argument("--agents", type=Path, default=Path("config/agents.yaml"))
         commande.add_argument("--env", type=Path, default=Path(".env"))
+    superviseur.add_argument(
+        "--planification", type=Path, default=Path("config/planification.yaml")
+    )
     interface = sous.add_parser(
         "interface",
         help="Servir l'interface web seule (sans le superviseur, donc sans commandes aux agents)",
@@ -277,6 +281,7 @@ def _analyseur() -> argparse.ArgumentParser:
     ajouter_commandes(sous)
     ajouter_analyseur_controle(sous)
     ajouter_analyseur_outils(sous)
+    ajouter_analyseur_planification(sous)
     ajouter_analyseurs_multi_agents(sous)
     return p
 
@@ -340,8 +345,10 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
         racine = args.racine or resoudre_racine(config, PlateformeLocale())
         dossier = DossierDonnees(racine)
         fichiers = FichiersConfig(
-            args.fichier, args.modeles, args.roles, args.politique, args.budgets, args.routage,
-            args.agents, outils=args.outils,
+            args.fichier, args.modeles, args.roles, args.politique, args.budgets,
+            args.routage, args.agents,
+            getattr(args, "planification", Path("config/planification.yaml")),
+            outils=args.outils,
         )  # fmt: skip
         if args.commande == "agent":
             return executer_agent(args.nom, dossier, config, fichiers)
@@ -774,6 +781,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_outils import commande_outils
 
         return commande_outils(args)
+    if args.commande == "planification":
+        from estran.cli_planification import commande_planification
+
+        return commande_planification(args)
     if args.commande in ("agents", "forum"):
         from estran.cli_multi_agents import commande_agents, commande_forum
 
