@@ -251,3 +251,28 @@ class EcritureCuration(BaseAgent):
     #: ecrit, fusionne, remplace ou en_validation.
     operation: Mapped[str] = mapped_column(String(32))
     annulee: Mapped[bool] = mapped_column(default=False)
+
+
+class SessionProactive(BaseAgent):
+    """Session de recherche proactive (EF-PRO-01 à 04, ADR 0033).
+
+    Le budget quotidien dédié se lit dans ces lignes : coût et tokens sont mis à jour après
+    chaque appel de modèle, session en cours comprise.
+    """
+
+    __tablename__ = "session_proactive"
+
+    projet: Mapped[str] = mapped_column(String(200), index=True)
+    theme: Mapped[str] = mapped_column(Text)
+    debut: Mapped[datetime] = mapped_column(index=True)
+    fin: Mapped[datetime | None]
+    #: en_cours, terminee, interrompue ou echouee.
+    statut: Mapped[str] = mapped_column(String(32), default="en_cours", index=True)
+    motif: Mapped[str] = mapped_column(Text, default="")
+    tours: Mapped[int] = mapped_column(default=0)
+    cout: Mapped[float] = mapped_column(default=0.0)
+    tokens: Mapped[int] = mapped_column(default=0)
+    #: Carte « Terminé » du rapport (EF-PRO-04).
+    carte_rapport: Mapped[str | None] = mapped_column(ForeignKey("carte.id"))
+    propositions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    sources: Mapped[list[str]] = mapped_column(JSON, default=list)

@@ -128,6 +128,19 @@ uv run estran planification declencher revue-du-matin # créer la carte maintena
 uv run estran planification signer depot corps.json   # signature pour un essai avec curl
 ```
 
+### Recherche proactive
+
+Quand aucune carte n'attend, un agent peut explorer les thèmes de ses projets déclarés dans
+`config/proactif.yaml` (relu à chaud, ADR 0033) : outils de lecture seuls, budget quotidien
+dédié, arrêt dès qu'une carte arrive. Chaque session laisse un rapport « Terminé » et des
+propositions de cartes « Bloqué » : débloquez une proposition pour l'accepter, annulez-la
+pour la refuser. Livré sans thème, donc inactif.
+
+```sh
+uv run estran proactif verifier                       # valider et voir les thèmes par agent
+uv run estran proactif sessions --agent principal     # dernières sessions, coût du jour
+```
+
 ### Interface web
 
 ```sh

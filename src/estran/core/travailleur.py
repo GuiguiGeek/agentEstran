@@ -13,7 +13,10 @@ Le travailleur appelle :meth:`BoucleAgentique.executer_une_carte` en boucle et :
 - s'arrête proprement : le tour en cours a ``delai_s`` pour finir, sinon il est interrompu,
   ce qui équivaut à un crash dont la boucle sait reprendre (points de reprise, ET-ARC-03) ;
 - mène jusqu'à ``simultanees`` boucles à la fois (EF-PLA-05, 1 par défaut) : chacune prend
-  sa carte par le verrou du kanban, et un rechargement attend qu'aucune ne soit en cours.
+  sa carte par le verrou du kanban, et un rechargement attend qu'aucune ne soit en cours ;
+- quand aucune carte n'est éligible, lance au plus une session de recherche proactive à la
+  fois (EF-PRO-01, ADR 0033) ; toute commande du superviseur (nouvelle carte, message,
+  rechargement, suspension, arrêt) l'interrompt, et elle rend un rapport (EF-PRO-03, 04).
 """
 
 from __future__ import annotations
@@ -29,7 +32,7 @@ from estran.core.evenements import signaler
 from estran.core.liaison import EtatAgent, TypeMessage
 from estran.interfaces.types import StatutBoucle, StatutEvenement
 
-__all__ = ["ExecuteurCartes", "TravailleurAgent"]
+__all__ = ["ExecuteurCartes", "LanceurProactif", "TravailleurAgent"]
 
 
 class ExecuteurCartes(Protocol):
@@ -40,6 +43,19 @@ class ExecuteurCartes(Protocol):
     async def executer_une_carte(self, projet: str | None = None) -> ResultatBoucle | None: ...
 
     async def attendre_curations(self) -> None: ...
+
+
+class LanceurProactif(Protocol):
+    """Ce que le travailleur attend du mode proactif : :class:`RechercheProactive` le fournit.
+
+    ``lancer`` rend ``None`` quand il n'y a pas de session à mener (rien dépensé).
+    """
+
+    async def lancer(self, interruption: asyncio.Event | None = None) -> object | None: ...
+
+    async def carte_eligible(self) -> bool:
+        """Vrai si une carte attend l'agent : la session en cours doit s'arrêter."""
+        ...
 
 
 Envoyer = Callable[..., None]
@@ -57,6 +73,7 @@ class TravailleurAgent:
         *,
         recharger: Callable[[], Awaitable[None]] | None = None,
         simultanees: int = 1,
+        proactif: LanceurProactif | None = None,
     ) -> None:
         if simultanees < 1:
             raise ValueError("Au moins une boucle simultanée.")
@@ -74,11 +91,23 @@ class TravailleurAgent:
         self._recharge_demandee = False
         self._suspendu = False
         self._attente = self.config.attente_min_s
+        self.proactif = proactif
+        self._rien_a_faire = False
+        self._interruption_proactive: asyncio.Event | None = None
+        self._verification: asyncio.Future[None] | None = None
 
     # --- Commandes du superviseur (appelées dans la boucle d'événements) -----------------
 
     def commande(self, message: dict[str, Any]) -> None:
         type_ = message.get("type")
+        if self._interruption_proactive is not None:
+            if type_ == TypeMessage.REVEILLER:
+                # Réveil périodique ou nouvelle carte : la session ne s'arrête que si une
+                # carte est vraiment éligible (EF-PRO-03).
+                self._verification = asyncio.ensure_future(self._verifier_proactif())
+            elif type_ != TypeMessage.REPRENDRE:
+                # Message, rechargement, suspension ou arrêt priment sur la session.
+                self._interruption_proactive.set()
         if type_ == TypeMessage.ARRETER:
             delai = message.get("delai_s")
             if isinstance(delai, int | float) and delai > 0:
@@ -106,6 +135,9 @@ class TravailleurAgent:
     def reveiller(self) -> None:
         """Nouvelle carte arrivée (délégation, kanban partagé) : chercher sans attendre."""
         self._attente = self.config.attente_min_s
+        if self._interruption_proactive is not None:
+            # Une session proactive en cours s'arrête si la carte est éligible (EF-PRO-03).
+            self._verification = asyncio.ensure_future(self._verifier_proactif())
         self._reveil.set()
 
     def arreter(self, delai_s: float | None = None) -> None:
@@ -150,6 +182,8 @@ class TravailleurAgent:
                 await self._patienter(self.config.attente_min_s)
                 continue
             attente = await self._une_carte()
+            if attente > 0 and self._rien_a_faire and await self._session_proactive():
+                attente = 0
             if attente > 0:
                 await self._patienter(attente)
 
@@ -178,11 +212,62 @@ class TravailleurAgent:
         except asyncio.CancelledError:
             return 0
         except Exception as exc:  # une erreur imprévue ne doit pas tuer l'agent
+            self._rien_a_faire = False
             signaler("superviseur.erreur_boucle", statut=StatutEvenement.ERREUR, erreur=repr(exc))
             return self._espacer()
         return self._apres(resultat)
 
+    async def _session_proactive(self) -> bool:
+        """Une session proactive si aucune n'est en cours ; vrai si elle a eu lieu."""
+        if self.proactif is None or self._interruption_proactive is not None:
+            return False
+        if self._suspendu or self._arret.is_set() or self._recharge_demandee:
+            return False
+        interruption = asyncio.Event()
+        self._interruption_proactive = interruption
+        tache = asyncio.create_task(self.proactif.lancer(interruption))
+        arret = asyncio.create_task(self._arret.wait())
+        self._en_cours += 1
+        try:
+            await asyncio.wait({tache, arret}, return_when=asyncio.FIRST_COMPLETED)
+            if not tache.done():
+                # Arrêt : la session a été prévenue par la commande ; délai pour son rapport.
+                interruption.set()
+                await asyncio.wait({tache}, timeout=self._delai_arret)
+                if not tache.done():
+                    tache.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await tache
+                    return False
+        finally:
+            arret.cancel()
+            self._en_cours -= 1
+            self._interruption_proactive = None
+        try:
+            resultat = tache.result()
+        except asyncio.CancelledError:
+            return False
+        except Exception as exc:  # une session ratée ne doit pas tuer l'agent
+            signaler("proactif.erreur", statut=StatutEvenement.ERREUR, erreur=repr(exc))
+            return False
+        if resultat is None:
+            return False
+        self._attente = self.config.attente_min_s
+        return True
+
+    async def _verifier_proactif(self) -> None:
+        interruption = self._interruption_proactive
+        if interruption is None or self.proactif is None:
+            return
+        try:
+            eligible = await self.proactif.carte_eligible()
+        except Exception:  # la vérification de chaque tour prendra le relais
+            return
+        if eligible:
+            interruption.set()
+
     def _apres(self, resultat: ResultatBoucle | None) -> float:
+        self._rien_a_faire = resultat is None
         if resultat is None:
             self._changer(EtatAgent.INACTIF)
             return self._espacer()

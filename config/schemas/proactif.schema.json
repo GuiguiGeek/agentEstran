@@ -1,0 +1,244 @@
+{
+  "$defs": {
+    "AgentProactif": {
+      "additionalProperties": false,
+      "description": "Réglages d'un agent : tout ce qui est absent hérite des valeurs générales.",
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "budget_quotidien": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlafondProactif"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "projets": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Projets"
+        }
+      },
+      "title": "AgentProactif",
+      "type": "object"
+    },
+    "CategorieAction": {
+      "description": "Catégories d'actions soumises aux règles d'approbation (EF-HUM-01).\n\nUn outil déclare les catégories de ses effets (``categories`` dans ``decrire``) ; la\nrègle la plus restrictive de ces catégories s'applique.",
+      "enum": [
+        "lecture",
+        "ecriture",
+        "modification_fichiers",
+        "suppression",
+        "execution",
+        "reseau",
+        "envoi_externe",
+        "publication",
+        "depense",
+        "identifiants"
+      ],
+      "title": "CategorieAction",
+      "type": "string"
+    },
+    "Niveau": {
+      "description": "Niveaux de modèles utilisés par le routeur.",
+      "enum": [
+        "leger",
+        "standard",
+        "expert"
+      ],
+      "title": "Niveau",
+      "type": "string"
+    },
+    "PlafondProactif": {
+      "additionalProperties": false,
+      "properties": {
+        "cout": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cout"
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tokens"
+        }
+      },
+      "title": "PlafondProactif",
+      "type": "object"
+    },
+    "ProjetProactif": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "themes": {
+          "items": {
+            "$ref": "#/$defs/ThemeProactif"
+          },
+          "title": "Themes",
+          "type": "array"
+        },
+        "budget_quotidien": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlafondProactif"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ProjetProactif",
+      "type": "object"
+    },
+    "ThemeProactif": {
+      "additionalProperties": false,
+      "description": "Un thème à explorer pour un projet (EF-PRO-01).",
+      "properties": {
+        "sujet": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Sujet",
+          "type": "string"
+        },
+        "consignes": {
+          "default": "",
+          "title": "Consignes",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sujet"
+      ],
+      "title": "ThemeProactif",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``proactif.yaml``.",
+  "properties": {
+    "version_format": {
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+    },
+    "actif": {
+      "default": true,
+      "title": "Actif",
+      "type": "boolean"
+    },
+    "budget_quotidien": {
+      "$ref": "#/$defs/PlafondProactif"
+    },
+    "intervalle_minutes": {
+      "default": 60,
+      "minimum": 0,
+      "title": "Intervalle Minutes",
+      "type": "integer"
+    },
+    "tours_max": {
+      "default": 8,
+      "maximum": 50,
+      "minimum": 2,
+      "title": "Tours Max",
+      "type": "integer"
+    },
+    "propositions_max": {
+      "default": 5,
+      "maximum": 20,
+      "minimum": 0,
+      "title": "Propositions Max",
+      "type": "integer"
+    },
+    "niveau": {
+      "$ref": "#/$defs/Niveau",
+      "default": "leger"
+    },
+    "categories": {
+      "items": {
+        "$ref": "#/$defs/CategorieAction"
+      },
+      "title": "Categories",
+      "type": "array"
+    },
+    "sans_approbation": {
+      "items": {
+        "$ref": "#/$defs/CategorieAction"
+      },
+      "title": "Sans Approbation",
+      "type": "array"
+    },
+    "liens_connus_seulement": {
+      "default": true,
+      "title": "Liens Connus Seulement",
+      "type": "boolean"
+    },
+    "longueur_resultat_max": {
+      "default": 12000,
+      "minimum": 500,
+      "title": "Longueur Resultat Max",
+      "type": "integer"
+    },
+    "agents": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AgentProactif"
+      },
+      "title": "Agents",
+      "type": "object"
+    },
+    "projets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ProjetProactif"
+      },
+      "title": "Projets",
+      "type": "object"
+    }
+  },
+  "title": "ConfigProactif",
+  "type": "object"
+}

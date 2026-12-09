@@ -70,6 +70,10 @@ _LIBERENT_LE_VERROU = frozenset(
 )  # fmt: skip
 
 
+#: États d'une carte créée par ``consigner`` (rapport fait, proposition à valider).
+_ETATS_CONSIGNABLES = frozenset({EtatCarte.TERMINE, EtatCarte.BLOQUE})
+
+
 def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
     # Le pilote sqlite3 ouvre lui-même des transactions différées : on reprend la main pour
     # émettre BEGIN IMMEDIATE (recette SQLAlchemy « Serializable isolation » pour pysqlite).
@@ -83,7 +87,7 @@ def _debut_immediat(connexion: Any) -> None:
 class KanbanSQLite:
     """Kanban d'un agent, stocké dans son ``agent.db`` (déjà migrée)."""
 
-    __contrats_implementes__: ClassVar[dict[str, str]] = {"Kanban": "0.2.0"}
+    __contrats_implementes__: ClassVar[dict[str, str]] = {"Kanban": "0.3.0"}
 
     def __init__(
         self,
@@ -169,6 +173,12 @@ class KanbanSQLite:
 
     async def liberer(self, id_carte: str, agent: str) -> None:
         await asyncio.to_thread(self._dans_transaction, self._liberer, id_carte, agent)
+
+    async def eligible(self, agent: str, projet: str | None = None) -> bool:
+        return await asyncio.to_thread(self._dans_transaction, self._eligible, agent, projet)
+
+    async def consigner(self, carte: Carte, agent: str) -> str:
+        return await asyncio.to_thread(self._dans_transaction, self._consigner, carte, agent)
 
     # --- Outils internes ------------------------------------------------------------------
 
@@ -321,6 +331,23 @@ class KanbanSQLite:
             self._ajouter_dependance(session, ligne.id, requise)
         return ligne.id
 
+    def _eligible(self, session: Session, agent: str, projet: str | None) -> bool:
+        return session.scalar(self._requete_prochaine(agent, self._horloge(), projet)) is not None
+
+    def _consigner(self, session: Session, carte: Carte, agent: str) -> str:
+        if carte.etat not in _ETATS_CONSIGNABLES:
+            raise TransitionInterdite(
+                "Une carte consignée naît « Terminé » (rapport) ou « Bloqué » (proposition)."
+            )
+        if carte.dependances:
+            raise TransitionInterdite("Une carte consignée ne prend pas de dépendance.")
+        id_carte = self._creer(
+            session, carte.model_copy(update={"etat": EtatCarte.A_FAIRE, "auteur": agent})
+        )
+        ligne = self._ligne(session, id_carte)
+        self._ecrire(session, ligne, etat=carte.etat.value, motif=carte.motif)
+        return id_carte
+
     def _lire(self, session: Session, id_carte: str) -> Carte:
         return self._modele(session, self._ligne(session, id_carte))
 
@@ -421,10 +448,8 @@ class KanbanSQLite:
             valeurs["nb_escalades"] = 0
         return self._modele(session, self._ecrire(session, ligne, **valeurs))
 
-    def _prendre_prochaine(
-        self, session: Session, agent: str, bail_s: int, projet: str | None
-    ) -> Carte | None:
-        a = self._horloge()
+    def _requete_prochaine(self, agent: str, a: datetime, projet: str | None) -> Any:
+        """Carte que ``prendre_prochaine`` prendrait à l'instant ``a`` (requête seule)."""
         requise = aliased(LigneCarte)
         dependances_terminees = ~exists(
             select(Dependance.id)
@@ -465,7 +490,13 @@ class KanbanSQLite:
             requete = requete.join(Projet, Projet.id == LigneCarte.projet_id).where(
                 Projet.nom == projet
             )
-        ligne = session.scalar(requete)
+        return requete
+
+    def _prendre_prochaine(
+        self, session: Session, agent: str, bail_s: int, projet: str | None
+    ) -> Carte | None:
+        a = self._horloge()
+        ligne = session.scalar(self._requete_prochaine(agent, a, projet))
         if ligne is None:
             return None
         valeurs: dict[str, Any] = {

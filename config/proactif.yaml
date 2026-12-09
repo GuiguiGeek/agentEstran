@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=./schemas/proactif.schema.json
+# Recherche proactive en lecture seule (étape 4.7, ADR 0033 ; EF-PRO-01 à 05), relue à chaud.
+# Quand aucune carte n'est éligible, un agent explore un thème de ses projets avec les seuls
+# outils de lecture (recherche web, lecture de pages, fichiers, documents indexés), puis
+# laisse un rapport « Terminé » et des propositions de cartes « Bloqué » : débloquez une
+# proposition pour l'accepter, annulez-la pour la refuser. Sans thème, rien ne se passe.
+# Vérifier : uv run estran proactif verifier ; historique : uv run estran proactif sessions
+
+version_format: 1
+
+actif: true                 # interrupteur général (EF-PRO-05)
+
+# Budget quotidien dédié de chaque agent (jour local), dans la devise de modeles.yaml.
+# Les plafonds de budgets.yaml s'appliquent en plus.
+budget_quotidien:
+  cout: 0.2
+  tokens: null
+
+intervalle_minutes: 60      # délai minimal entre deux sessions d'un agent
+tours_max: 8                # appels de modèle par session, rapport compris
+propositions_max: 5         # cartes proposées par session, au plus
+niveau: leger               # niveau de modèles du registre utilisé par les sessions
+
+# Catégories d'outils permises : lecture et reseau au plus (lecture seule, EF-PRO-02).
+categories: [lecture, reseau]
+# Catégories utilisées sans attendre l'accord du propriétaire même si politique.yaml le
+# demande (une session ne peut pas attendre). [] : un outil soumis à approbation est refusé.
+# Une règle « interdit » de politique.yaml s'applique toujours.
+sans_approbation: [reseau]
+# Une adresse passée à un outil réseau doit déjà être apparue dans la session (résultat de
+# recherche, page lue, sources du thème) : le modèle ne peut pas en fabriquer une.
+liens_connus_seulement: true
+longueur_resultat_max: 12000
+
+# Par agent : actif, budget_quotidien, projets explorés (absent : tous).
+agents: {}
+#  veilleur:
+#    budget_quotidien: {cout: 0.5}
+#    projets: [site-perso]
+#  comptable:
+#    actif: false
+
+# Par projet : thèmes à explorer (EF-PRO-01), budget quotidien propre, interrupteur.
+projets: {}
+#  site-perso:
+#    budget_quotidien: {cout: 0.1}
+#    themes:
+#      - Nouveautés d'Astro et des générateurs de sites statiques
+#      - sujet: Accessibilité RGAA, évolutions de la norme
+#        consignes: Retenir ce qui change pour un site personnel ; ignorer le marketing.
+#        sources: [https://accessibilite.numerique.gouv.fr/]

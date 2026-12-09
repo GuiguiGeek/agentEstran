@@ -550,6 +550,10 @@ class BoucleAgentique:
             n: definition_outil(self._descriptions[n]) for n in sorted(self._outils)
         }
 
+    def outils_inscrits(self) -> list[Outil]:
+        """Outils inscrits, MCP compris (lus par la recherche proactive, ADR 0033)."""
+        return [self._outils[nom] for nom in sorted(self._outils)]
+
     async def attendre_curations(self) -> None:
         """Attend les curations en cours (arrêt propre, tests)."""
         if self._curations:

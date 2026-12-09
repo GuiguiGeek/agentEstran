@@ -7,6 +7,17 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Recherche proactive en lecture seule (lot 4, étape 4.7, ADR 0033) : quand aucune carte
+  n'est éligible, l'agent explore un thème de ses projets (`config/proactif.yaml`, relu à
+  chaud, schéma publié) avec les seuls outils de lecture (`lecture`, `reseau`) que la
+  politique lui permet ; une adresse n'est lue que si elle est déjà apparue dans la session ;
+  budget quotidien dédié par agent et par projet, plafonds de `budgets.yaml`, tours et
+  intervalle bornés ; arrêt dès qu'une carte devient éligible ou qu'une commande arrive ;
+  rapport « Terminé » et propositions de cartes « Bloqué » (filles du rapport) à débloquer
+  ou annuler ; désactivable en général, par agent et par projet. Contrat `Kanban` 0.3.0
+  (`eligible`, `consigner`), nouveau contrat `SessionsProactives` 0.1.0 et module
+  `proactif.sqlite`, migration `0005` de `agent.db`, commande `estran proactif`
+  (EF-PRO-01 à 05).
 - Multi-agents, délégation et kanban partagé (lot 6, ADR 0028) : coordinateur dans chaque
   agent, requête adressée à un agent transformée en carte de son kanban (message balisé
   comme donnée, sans effet sur les permissions), réponse renvoyée à la clôture avec le

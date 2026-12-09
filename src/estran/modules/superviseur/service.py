@@ -117,6 +117,7 @@ def commande_agent(lancement: Lancement, agent: str) -> list[str]:
         "--outils", str(f.outils.resolve()),
         "--routage", str(f.routage.resolve()),
         "--agents", str(f.agents.resolve()),
+        "--proactif", str(f.proactif.resolve()),
     ]  # fmt: skip
     if lancement.fichier_env is not None:
         commande += ["--env", str(lancement.fichier_env.resolve())]
