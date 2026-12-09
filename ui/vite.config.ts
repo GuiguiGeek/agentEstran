@@ -12,6 +12,8 @@ export default defineConfig({
     outDir: fileURLToPath(new URL("../src/estran/api/statique", import.meta.url)),
     emptyOutDir: true,
     sourcemap: false,
+    // ECharts (~560 ko) est isolé dans le morceau des pages à graphiques, chargé à la demande.
+    chunkSizeWarningLimit: 700,
   },
   server: {
     proxy: {

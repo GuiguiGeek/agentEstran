@@ -1,0 +1,484 @@
+{
+  "$defs": {
+    "GraviteAlerte": {
+      "description": "Gravité d'une alerte (EF-ALR-01) ; une alerte critique peut passer les plages de\nsilence.",
+      "enum": [
+        "info",
+        "avertissement",
+        "critique"
+      ],
+      "title": "GraviteAlerte",
+      "type": "string"
+    },
+    "PlageSilence": {
+      "additionalProperties": false,
+      "description": "Plage sans envoi (EF-ALR-02) ; ``fin`` avant ``debut`` : la plage passe minuit.",
+      "properties": {
+        "debut": {
+          "examples": [
+            "22:00"
+          ],
+          "title": "Debut",
+          "type": "string"
+        },
+        "fin": {
+          "examples": [
+            "07:00"
+          ],
+          "title": "Fin",
+          "type": "string"
+        },
+        "jours": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Jours",
+          "type": "array"
+        }
+      },
+      "required": [
+        "debut",
+        "fin"
+      ],
+      "title": "PlageSilence",
+      "type": "object"
+    },
+    "RegleApprobation": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "gravite": {
+          "$ref": "#/$defs/GraviteAlerte",
+          "default": "info"
+        },
+        "canaux": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canaux"
+        },
+        "rappel_minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rappel Minutes"
+        },
+        "delai_minutes": {
+          "default": 30.0,
+          "exclusiveMinimum": 0,
+          "title": "Delai Minutes",
+          "type": "number"
+        }
+      },
+      "title": "RegleApprobation",
+      "type": "object"
+    },
+    "RegleBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "gravite": {
+          "$ref": "#/$defs/GraviteAlerte",
+          "default": "avertissement"
+        },
+        "canaux": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Canaux"
+        },
+        "rappel_minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rappel Minutes"
+        }
+      },
+      "title": "RegleBudget",
+      "type": "object"
+    },
+    "RegleDisque": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "gravite": {
+          "$ref": "#/$defs/GraviteAlerte",
+          "default": "avertissement"
+        },
+        "canaux": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canaux"
+        },
+        "rappel_minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rappel Minutes"
+        },
+        "seuil_pourcent": {
+          "default": 90.0,
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Seuil Pourcent",
+          "type": "number"
+        },
+        "critique_pourcent": {
+          "default": 97.0,
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Critique Pourcent",
+          "type": "number"
+        }
+      },
+      "title": "RegleDisque",
+      "type": "object"
+    },
+    "RegleErreurs": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "gravite": {
+          "$ref": "#/$defs/GraviteAlerte",
+          "default": "avertissement"
+        },
+        "canaux": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canaux"
+        },
+        "rappel_minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rappel Minutes"
+        },
+        "fenetre_minutes": {
+          "default": 10,
+          "maximum": 1440,
+          "minimum": 1,
+          "title": "Fenetre Minutes",
+          "type": "integer"
+        },
+        "taux": {
+          "default": 0.25,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Taux",
+          "type": "number"
+        },
+        "minimum": {
+          "default": 20,
+          "minimum": 1,
+          "title": "Minimum",
+          "type": "integer"
+        }
+      },
+      "title": "RegleErreurs",
+      "type": "object"
+    },
+    "RegleFournisseur": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "gravite": {
+          "$ref": "#/$defs/GraviteAlerte",
+          "default": "avertissement"
+        },
+        "canaux": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canaux"
+        },
+        "rappel_minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rappel Minutes"
+        },
+        "echecs_consecutifs": {
+          "default": 3,
+          "minimum": 1,
+          "title": "Echecs Consecutifs",
+          "type": "integer"
+        }
+      },
+      "title": "RegleFournisseur",
+      "type": "object"
+    },
+    "RegleModuleMuet": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "gravite": {
+          "$ref": "#/$defs/GraviteAlerte",
+          "default": "critique"
+        },
+        "canaux": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canaux"
+        },
+        "rappel_minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rappel Minutes"
+        },
+        "delai_s": {
+          "default": 120.0,
+          "minimum": 10,
+          "title": "Delai S",
+          "type": "number"
+        }
+      },
+      "title": "RegleModuleMuet",
+      "type": "object"
+    },
+    "RegleSansProgres": {
+      "additionalProperties": false,
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "gravite": {
+          "$ref": "#/$defs/GraviteAlerte",
+          "default": "avertissement"
+        },
+        "canaux": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canaux"
+        },
+        "rappel_minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rappel Minutes"
+        }
+      },
+      "title": "RegleSansProgres",
+      "type": "object"
+    },
+    "Regles": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/RegleBudget"
+        },
+        "erreurs": {
+          "$ref": "#/$defs/RegleErreurs"
+        },
+        "sans_progres": {
+          "$ref": "#/$defs/RegleSansProgres"
+        },
+        "module_muet": {
+          "$ref": "#/$defs/RegleModuleMuet"
+        },
+        "disque": {
+          "$ref": "#/$defs/RegleDisque"
+        },
+        "fournisseur": {
+          "$ref": "#/$defs/RegleFournisseur"
+        },
+        "approbation": {
+          "$ref": "#/$defs/RegleApprobation"
+        }
+      },
+      "title": "Regles",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Contenu de ``alertes.yaml`` (EF-ALR-02), relu à chaud par le superviseur.",
+  "properties": {
+    "version_format": {
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+    },
+    "actif": {
+      "default": true,
+      "title": "Actif",
+      "type": "boolean"
+    },
+    "periode_s": {
+      "default": 30.0,
+      "maximum": 3600,
+      "minimum": 5,
+      "title": "Periode S",
+      "type": "number"
+    },
+    "fuseau": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fuseau"
+    },
+    "silence": {
+      "items": {
+        "$ref": "#/$defs/PlageSilence"
+      },
+      "title": "Silence",
+      "type": "array"
+    },
+    "critiques_pendant_silence": {
+      "default": true,
+      "title": "Critiques Pendant Silence",
+      "type": "boolean"
+    },
+    "regles": {
+      "$ref": "#/$defs/Regles"
+    }
+  },
+  "title": "ConfigAlertes",
+  "type": "object"
+}

@@ -10,6 +10,8 @@
   si activé, serveur local des webhooks ;
 - API locale et interface web servies dans le même processus (``api.actif``, étape 1.8),
   adresse publiée dans ``<racine>/interface.json`` ;
+- monitoring (lot 5) : relevés de la machine toutes les 10 s dans ``telemetrie.db`` et
+  moteur d'alertes de ``alertes.yaml``, branché sur le bus (ADR 0034, 0035) ;
 - arrêt propre sur SIGTERM ou Ctrl+C (ET-ARC-03) ; SIGHUP relit la configuration à chaud
   sous Linux et macOS.
 """
@@ -30,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from estran.api import NOM_ADRESSE, ContexteApi, ServeurApi, creer_application, ouvrir_socket
+from estran.core.alertes import ConfigAlertes, MoteurAlertes, charger_alertes
 from estran.core.budgets import ConfigBudgets, GardienBudgets
 from estran.core.config import ConfigEstran
 from estran.core.controle import CentreControle
@@ -47,12 +50,14 @@ from estran.modules.canaux import assembler_canal, lire_secret
 from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.planification import RegistrePlanificationSQLite, ServeurWebhooks
+from estran.modules.plateforme import PlateformeLocale
 from estran.modules.superviseur.agent import FichiersConfig
+from estran.modules.superviseur.alertes import SondesSuperviseur, assembler_alertes
 from estran.modules.superviseur.gestion import GestionAgents
 from estran.modules.superviseur.points_auto import PointsAutomatiques
 from estran.modules.superviseur.processus import LanceurLocal
 from estran.modules.superviseur.verrou import VerrouOccupe, VerrouSuperviseur
-from estran.modules.telemetrie import PuitsSQLite
+from estran.modules.telemetrie import PuitsSQLite, ReleveurMachine
 from estran.persistance import DossierDonnees, initialiser
 from estran.persistance.sauvegarde import PointsSauvegarde
 
@@ -229,6 +234,10 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         asyncio.create_task(controle.centre.executer(arret), name="estran-controle"),
         asyncio.create_task(controle.planificateur.executer(arret), name="estran-planification"),
     ]
+    if controle.releveur is not None:
+        taches.append(asyncio.create_task(controle.releveur.executer(arret), name="estran-machine"))
+    bus().brancher(controle.alertes)
+    taches.append(asyncio.create_task(controle.alertes.executer(arret), name="estran-alertes"))
     # Points de sauvegarde automatiques (EF-SAV-02, ET-CFG-03) : fin de carte, configuration
     # rechargée, et périodiques. Branchés sur le bus, qui reçoit les événements des agents.
     points_auto = PointsAutomatiques(
@@ -241,7 +250,7 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
     )
     bus().brancher(points_auto)
     tache_points = asyncio.create_task(points_auto.executer(arret), name="estran-points")
-    serveur = _serveur_api(lancement, superviseur, controle.planificateur, gestion)
+    serveur = _serveur_api(lancement, superviseur, controle, gestion)
     tache_api = None
     if serveur is not None:
         tache_api = asyncio.create_task(serveur.servir(), name="estran-api")
@@ -264,6 +273,7 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
                 await asyncio.wait_for(tache_api, timeout=5)
         arret.set()
         bus().debrancher(points_auto)
+        bus().debrancher(controle.alertes)
         for tache in taches:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await tache
@@ -277,7 +287,7 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
 def _serveur_api(
     lancement: Lancement,
     superviseur: Superviseur,
-    planificateur: Planificateur | None = None,
+    controle: Controle | None = None,
     gestion: GestionAgents | None = None,
 ) -> ServeurApi | None:
     """Le serveur de l'interface, ou ``None`` s'il est désactivé ou ne peut pas démarrer.
@@ -307,7 +317,9 @@ def _serveur_api(
             lancement.dossier.depot_etat(lancement.config),
             dossier_config=lancement.fichiers.estran.parent,
         ),
-        planification=planificateur,
+        planification=controle.planificateur if controle is not None else None,
+        alertes=controle.alertes if controle is not None else None,
+        budgets=controle.budgets if controle is not None else None,
         gestion=gestion,
     )
     return ServeurApi(
@@ -325,7 +337,10 @@ class Controle:
     centre: CentreControle
     a_fermer: list[Callable[[], Any]]
     planificateur: Planificateur
+    alertes: MoteurAlertes
+    budgets: GardienBudgets
     webhooks: ServeurWebhooks | None = None
+    releveur: ReleveurMachine | None = None
 
     async def fermer(self) -> None:
         for f in reversed(self.a_fermer):
@@ -388,7 +403,45 @@ def assembler_controle(
     a_fermer: list[Callable[[], Any]] = [approbations.fermer, consommation.fermer]
     a_fermer += [registre.fermer, lambda: _fermer_kanbans(kanbans)]
     a_fermer += [c.fermer for c in canaux if hasattr(c, "fermer")]
-    return Controle(centre, a_fermer, planificateur, webhooks)
+    releveur, moteur, registre_alertes = assembler_monitoring(
+        lancement, superviseur, approbations, centre
+    )
+    a_fermer += [registre_alertes.fermer]
+    if releveur is not None:
+        a_fermer.append(releveur.fermer)
+    return Controle(
+        centre, a_fermer, planificateur, moteur, gardien, webhooks=webhooks, releveur=releveur
+    )
+
+
+def assembler_monitoring(
+    lancement: Lancement, superviseur: Superviseur, approbations: RegistreApprobationsSQLite,
+    centre: CentreControle,
+) -> tuple[ReleveurMachine | None, MoteurAlertes, Any]:  # fmt: skip
+    """Relevés de la machine (ADR 0034) et moteur d'alertes (ADR 0035)."""
+    dossier = lancement.dossier
+    telemetrie = lancement.config.telemetrie
+    releveur = None
+    if telemetrie.machine_intervalle_s is not None:
+        plateforme = PlateformeLocale()
+        releveur = ReleveurMachine(
+            dossier.telemetrie_db,
+            lambda: plateforme.mesurer_machine(dossier.racine),
+            intervalle_s=telemetrie.machine_intervalle_s,
+            retention_jours=telemetrie.retention_spans_jours,
+        )
+    try:
+        config = charger_alertes(lancement.fichiers.alertes)
+    except ErreurConfiguration as exc:
+        journal.error("%s", exc)
+        config = ConfigAlertes()
+    sondes = SondesSuperviseur(
+        superviseur.etats_agents, dossier.telemetrie_db, approbations, releveur
+    )
+    moteur, registre = assembler_alertes(
+        lancement.fichiers.alertes, dossier.commun_db, sondes, centre.alerter, config=config
+    )
+    return releveur, moteur, registre
 
 
 def assembler_planification(

@@ -17,10 +17,23 @@ from pathlib import Path
 from typing import Any
 
 from estran.api import ContexteApi, ServeurApi, creer_application, ouvrir_socket
+from estran.core.alertes import ConfigAlertes, MoteurAlertes
+from estran.core.budgets import ConfigBudgets, GardienBudgets
 from estran.core.liaison import TypeMessage
-from estran.interfaces.types import Carte, EtatCarte, Evenement, StatutEvenement
+from estran.core.proactif import PREFIXE_MOTIF_PROPOSITION
+from estran.interfaces.systeme import MesureMachine
+from estran.interfaces.types import (
+    Alerte,
+    Carte,
+    Consommation,
+    EtatCarte,
+    Evenement,
+    GraviteAlerte,
+    StatutEvenement,
+)
+from estran.modules.controle import RegistreAlertesSQLite, RegistreConsommationSQLite
 from estran.modules.kanban import KanbanSQLite
-from estran.modules.telemetrie import PuitsSQLite
+from estran.modules.telemetrie import PuitsSQLite, ReleveurMachine
 from estran.persistance import DossierDonnees, initialiser
 from estran.persistance.sauvegarde import PointsSauvegarde
 
@@ -82,8 +95,19 @@ async def _preparer(dossier: DossierDonnees) -> None:
         await kanban.prendre_prochaine("principal", 300)
         annulee = await kanban.creer(Carte(projet="Maison", titre="Ancienne idée", priorite=5))
         await kanban.transitionner(annulee, EtatCarte.ANNULE)
+        # Recherche proactive (ADR 0033) : un rapport et deux propositions « Bloqué ».
+        rapport = await kanban.creer(Carte(projet="Estran", titre="Veille : polices lisibles"))
+        for titre in ("Proposer Luciole par défaut", "Tester Atkinson sur mobile"):
+            proposition = await kanban.creer(
+                Carte(projet="Estran", titre=titre, parent=rapport,
+                      description="Idée issue de la session proactive.")
+            )  # fmt: skip
+            await kanban.transitionner(
+                proposition, EtatCarte.BLOQUE, motif=f"{PREFIXE_MOTIF_PROPOSITION} à examiner"
+            )
     finally:
         kanban.fermer()
+    await _monitoring(dossier)
     puits = PuitsSQLite(dossier.telemetrie_db, demarrer=False)
     noms = ["superviseur.demarrage", "boucle.tour", "modeles.appel", "outils.lire_fichier"]
     for i in range(12):
@@ -101,6 +125,90 @@ async def _preparer(dossier: DossierDonnees) -> None:
         )
     puits.vider_maintenant()
     puits.fermer()
+
+
+async def _monitoring(dossier: DossierDonnees) -> None:
+    """Relevés de la machine, consommation des modèles et alertes (lot 5)."""
+    instants = iter(MAINTENANT - timedelta(seconds=10 * i) for i in range(360, -1, -1))
+
+    def mesure() -> MesureMachine:
+        instant = next(instants)
+        rang = instant.minute + instant.second / 60
+        return MesureMachine(
+            instant, 20 + (rang * 7) % 50, 55 + (rang % 10), 4400, 8000, 71.5, 118.2,
+            48 + (rang % 6),
+        )  # fmt: skip
+
+    releveur = ReleveurMachine(dossier.telemetrie_db, mesure)
+    for _ in range(361):
+        releveur.relever()
+    releveur.fermer()
+    consommation = RegistreConsommationSQLite(dossier.commun_db)
+    for jour in range(10):
+        for modele, cout in (("claude-standard", 0.12), ("gemini-leger", 0.02)):
+            await consommation.enregistrer(Consommation(
+                date=MAINTENANT - timedelta(days=jour, hours=1), agent="principal",
+                projet="Estran" if jour % 2 else "Maison", modele=modele,
+                tokens_entree=4000 + 100 * jour, tokens_sortie=800, cout=cout * (1 + jour % 3),
+            ))  # fmt: skip
+    consommation.fermer()
+    registre = RegistreAlertesSQLite(dossier.commun_db)
+    for regle, cle, gravite, titre in (
+        ("module_muet", "veilleur", GraviteAlerte.CRITIQUE, "Agent muet : veilleur"),
+        ("budget", "global:jour", GraviteAlerte.AVERTISSEMENT, "Budget à 82 % (global)"),
+        ("approbation", "D1", GraviteAlerte.INFO, "Approbation en attente depuis 42 min"),
+    ):
+        await registre.constater(
+            Alerte(regle=regle, cle=cle, gravite=gravite, titre=titre, agent="veilleur",
+                   detail="Alerte de démonstration."),
+            MAINTENANT - timedelta(minutes=5),
+        )  # fmt: skip
+    ancienne, _ = await registre.constater(
+        Alerte(regle="disque", cle="donnees", titre="Disque presque plein : 91 %"),
+        MAINTENANT - timedelta(days=1),
+    )
+    await registre.resoudre(ancienne.id, MAINTENANT - timedelta(hours=20))
+    registre.fermer()
+
+
+class PlanificationDemo:
+    """Planificateur simulé : deux déclencheurs, déclenchement manuel accepté."""
+
+    async def tableau(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "nom": "revue-quotidienne", "type": "cron", "agent": "principal",
+                "projet": "Estran", "actif": True, "description": "Revue du kanban à 8 h.",
+                "prochaine": _iso(-3600), "derniere": _iso(82800), "declenchements": 12,
+                "ignores": 0, "estimation": {}, "resume_cout": "≈ 0,60 par mois (30 cartes)",
+            },
+            {
+                "nom": "sauvegarde-depot", "type": "intervalle", "agent": "veilleur",
+                "projet": "Maison", "actif": False, "description": "",
+                "prochaine": None, "derniere": None, "declenchements": 0, "ignores": 1,
+                "estimation": {}, "resume_cout": "coût inconnu (aucun historique)",
+            },
+        ]  # fmt: skip
+
+    async def deposer(self, nom: str, source: str, donnees: dict[str, Any]) -> Any:
+        class Entree:
+            id = "E1"
+
+        return Entree()
+
+
+class SondesDemo:
+    def etats_agents(self) -> dict[str, Any]:
+        return {}
+
+    def taux_erreurs(self, depuis: datetime) -> list[tuple[str, int, int]]:
+        return []
+
+    def machine(self) -> None:
+        return None
+
+    async def approbations_en_attente(self) -> list[Any]:
+        return []
 
 
 def main() -> int:
@@ -130,12 +238,21 @@ def main() -> int:
     points.creer("Installation", type="manuel", declencheur="manuel")
     points.creer("fin de carte", type="auto", declencheur="fin_de_carte", agent="principal")
 
+    budgets = ConfigBudgets.model_validate(
+        {"global": {"jour": {"cout": 1.0}, "mois": {"cout": 20.0}}, "agents": {
+            "principal": {"jour": {"tokens": 50000}}}}
+    )  # fmt: skip
     contexte = ContexteApi(
         dossier,
         racine / "interface.yaml",
         etat_superviseur=lambda: ETAT,
         commander=commander,
         points=lambda: points,
+        planification=PlanificationDemo(),
+        alertes=MoteurAlertes(
+            ConfigAlertes(), RegistreAlertesSQLite(dossier.commun_db), SondesDemo()
+        ),
+        budgets=GardienBudgets(budgets, RegistreConsommationSQLite(dossier.commun_db)),
     )
     serveur = ServeurApi(creer_application(contexte), ouvrir_socket("127.0.0.1", args.port))
     print(f"Démonstration : {serveur.url} (données dans {racine})", flush=True)

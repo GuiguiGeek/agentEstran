@@ -86,10 +86,25 @@ class ContexteApi:
     points: Callable[[], PointsSauvegarde] | None = None
     #: Planificateur du superviseur (étape 4.6) ; absent quand l'API tourne seule.
     planification: Any | None = None
+    #: Moteur d'alertes et gardien des budgets du superviseur (lot 5) ; absents quand l'API
+    #: tourne seule (les alertes se lisent alors dans ``commun.db``, sans acquittement).
+    alertes: Any | None = None
+    budgets: Any | None = None
     #: Création, clonage, suspension et suppression d'agents (EF-AGT-05, ADR 0036).
     gestion: Any | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
+    _registre_alertes: Any | None = field(default=None, repr=False)
+
+    def registre_alertes(self) -> Any:
+        """Registre des alertes : celui du moteur, sinon une lecture de ``commun.db``."""
+        if self.alertes is not None:
+            return self.alertes.registre
+        if self._registre_alertes is None:
+            from estran.modules.controle import RegistreAlertesSQLite
+
+            self._registre_alertes = RegistreAlertesSQLite(self.dossier.commun_db)
+        return self._registre_alertes
 
     # --- Superviseur et agents -----------------------------------------------------------
 
@@ -246,6 +261,9 @@ class ContexteApi:
         for kanban in self._kanbans.values():
             kanban.fermer()
         self._kanbans.clear()
+        if self._registre_alertes is not None:
+            self._registre_alertes.fermer()
+            self._registre_alertes = None
 
 
 def _horodatage_sqlite(iso: str) -> str:

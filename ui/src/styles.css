@@ -620,6 +620,7 @@ main {
 }
 
 .compteur {
+  margin-inline-start: 0.35em;
   font-weight: var(--estran-typographie-graisse-texte);
   color: var(--estran-couleur-texte-attenue);
 }
@@ -649,6 +650,8 @@ main {
 
 .defilement {
   overflow-x: auto;
+  /* Contient les textes masqués (positionnés en absolu) des boutons du tableau. */
+  position: relative;
   border-radius: var(--estran-arrondi-moyen);
   background: var(--estran-couleur-surface);
   border: var(--estran-bordure-epaisseur) var(--estran-bordure-style) var(--estran-couleur-separateur);
@@ -711,4 +714,146 @@ main {
   .interrupteur[data-selected] .interrupteur-piste {
     background: Highlight;
   }
+}
+
+/* --- Monitoring (lot 5) : graphiques, jauges, alertes, tableau de bord ------------------- */
+
+.graphique {
+  margin: 0 0 var(--estran-espace-l);
+}
+
+.graphique-titre {
+  font-weight: var(--estran-typographie-graisse-titre);
+  margin-bottom: var(--estran-espace-s);
+}
+
+.graphique-dessin {
+  width: 100%;
+  margin-bottom: var(--estran-espace-s);
+}
+
+.grille-jauges {
+  display: grid;
+  gap: var(--estran-espace-m);
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  margin-bottom: var(--estran-espace-m);
+}
+
+.jauge-entete {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--estran-espace-xs);
+}
+
+.jauge-barre {
+  width: 100%;
+  height: 1rem;
+  border: var(--estran-bordure-epaisseur) var(--estran-bordure-style) var(--estran-couleur-bordure-controle);
+  border-radius: var(--estran-arrondi-petit);
+  background: var(--estran-couleur-surface);
+}
+
+.jauge-barre::-webkit-meter-bar {
+  background: var(--estran-couleur-surface);
+  border: none;
+  border-radius: var(--estran-arrondi-petit);
+}
+
+.jauge-barre.succes::-webkit-meter-optimum-value,
+.jauge-barre.succes::-webkit-meter-suboptimum-value,
+.jauge-barre.succes::-webkit-meter-even-less-good-value {
+  background: var(--estran-couleur-succes);
+}
+
+.jauge-barre.succes::-moz-meter-bar {
+  background: var(--estran-couleur-succes);
+}
+
+.jauge-barre.alerte::-webkit-meter-optimum-value,
+.jauge-barre.alerte::-webkit-meter-suboptimum-value,
+.jauge-barre.alerte::-webkit-meter-even-less-good-value {
+  background: var(--estran-couleur-alerte);
+}
+
+.jauge-barre.alerte::-moz-meter-bar {
+  background: var(--estran-couleur-alerte);
+}
+
+.jauge-barre.erreur::-webkit-meter-optimum-value,
+.jauge-barre.erreur::-webkit-meter-suboptimum-value,
+.jauge-barre.erreur::-webkit-meter-even-less-good-value {
+  background: var(--estran-couleur-erreur);
+}
+
+.jauge-barre.erreur::-moz-meter-bar {
+  background: var(--estran-couleur-erreur);
+}
+
+.jauge-valeur {
+  font-variant-numeric: tabular-nums;
+}
+
+.liste-alertes {
+  display: grid;
+  gap: var(--estran-espace-s);
+  margin-bottom: var(--estran-espace-m);
+}
+
+.fiche-alerte {
+  border: var(--estran-bordure-epaisseur) var(--estran-bordure-style) var(--estran-couleur-separateur);
+  border-inline-start-width: 0.35rem;
+  border-radius: var(--estran-arrondi-moyen);
+  padding: var(--estran-espace-s) var(--estran-espace-m);
+  background: var(--estran-couleur-surface);
+}
+
+.fiche-alerte.erreur {
+  border-inline-start-color: var(--estran-couleur-erreur);
+}
+
+.fiche-alerte.alerte {
+  border-inline-start-color: var(--estran-couleur-alerte);
+}
+
+.fiche-alerte.info {
+  border-inline-start-color: var(--estran-couleur-info);
+}
+
+.fiche-alerte p {
+  margin: var(--estran-espace-xs) 0;
+}
+
+.fiche-alerte-titre {
+  font-size: 1.05em;
+  margin: 0 0 var(--estran-espace-xs);
+}
+
+.tableau-de-bord {
+  display: grid;
+  gap: var(--estran-espace-m);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+}
+
+.liste-simple {
+  padding-inline-start: var(--estran-espace-l);
+}
+
+.liste-propositions {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--estran-espace-m);
+}
+
+.grille-tables {
+  display: grid;
+  gap: var(--estran-espace-m);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+
+.compteur {
+  margin-inline-start: 0.35em;
+  font-weight: var(--estran-typographie-graisse-titre);
 }

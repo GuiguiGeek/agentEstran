@@ -41,6 +41,7 @@ from typing import Any
 from dotenv import load_dotenv
 
 from estran import __version__
+from estran.cli_alertes import ajouter_analyseur as ajouter_analyseur_alertes
 from estran.cli_competences import ajouter_commandes as ajouter_commandes_competences
 from estran.cli_competences import executer as executer_competences
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
@@ -250,6 +251,7 @@ def _analyseur() -> argparse.ArgumentParser:
     superviseur.add_argument(
         "--planification", type=Path, default=Path("config/planification.yaml")
     )
+    superviseur.add_argument("--alertes", type=Path, default=Path("config/alertes.yaml"))
     interface = sous.add_parser(
         "interface",
         help="Servir l'interface web seule (sans le superviseur, donc sans commandes aux agents)",
@@ -313,6 +315,7 @@ def _analyseur() -> argparse.ArgumentParser:
     ajouter_analyseur_planification(sous)
     ajouter_analyseur_proactif(sous)
     ajouter_analyseurs_multi_agents(sous)
+    ajouter_analyseur_alertes(sous)
     return p
 
 
@@ -379,6 +382,7 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
             args.routage, args.agents,
             getattr(args, "planification", Path("config/planification.yaml")),
             outils=args.outils, proactif=args.proactif,
+            alertes=getattr(args, "alertes", Path("config/alertes.yaml")),
         )  # fmt: skip
         if args.commande == "agent":
             return executer_agent(args.nom, dossier, config, fichiers)
@@ -883,6 +887,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_proactif import commande_proactif
 
         return commande_proactif(args)
+    if args.commande == "alertes":
+        from estran.cli_alertes import commande_alertes
+
+        return commande_alertes(args)
     if args.commande in ("agents", "forum"):
         from estran.cli_multi_agents import commande_agents, commande_forum
 
