@@ -9,7 +9,8 @@
    contradictions repérés (EF-CUR-01, EF-CUR-02) ;
 3. chaque élément est rangé : doublon → fusion qui garde les sources ; contradiction ou
    confiance sous le seuil → file de validation, sans rien écraser ; compétence proposée →
-   file de validation ; sinon écriture directe (EF-CUR-03, EF-CUR-04) ;
+   file de validation, puis magasin de compétences une fois acceptée (EF-CMPT-03) ; sinon
+   écriture directe (EF-CUR-03, EF-CUR-04) ;
 4. chaque écriture est tracée et annulable (EF-CUR-05) et émet un événement ;
 5. un échec avant toute écriture garde le delta pour une nouvelle tentative, sans bloquer la
    boucle suivante (EF-CUR-06).
@@ -27,13 +28,15 @@ from collections.abc import Sequence
 from typing import Any, ClassVar
 
 from estran.core.boucle import GenerateurRole
+from estran.core.competences import lire_competence, lire_proposition
 from estran.core.config import ConfigMemoire
 from estran.core.evenements import signaler, span
 from estran.core.registre_modeles import Role
 from estran.interfaces.erreurs import ErreurPermanente
 from estran.interfaces.modeles import Curateur
-from estran.interfaces.stockage import Bible, JournalCuration, Memoire
+from estran.interfaces.stockage import Bible, Competences, JournalCuration, Memoire
 from estran.interfaces.types import (
+    Competence,
     DemandeValidation,
     DestinationCuration,
     EcritureCuration,
@@ -78,8 +81,10 @@ Réponds uniquement par un tableau JSON. Chaque élément :
 alternatives écartées.
 - projet : un fait ou une préférence utile pour ce projet.
 - transprojet : une préférence du propriétaire ou un savoir-faire utile à tous les projets.
-- competence : seulement si une tâche en plusieurs étapes a réussi ; contenu = étapes, \
-règles et exemples en Markdown.
+- competence : seulement si une tâche en plusieurs étapes a réussi et se reproduira ; \
+contenu = un fichier Markdown complet : en-tête YAML entre deux lignes --- avec nom \
+(minuscules et tirets) et description (une phrase : quand s'en servir), puis les sections \
+## Étapes, ## Règles et ## Exemples. Une compétence existante à améliorer garde son nom.
 - Ne garde que ce qui servira plus tard ; rien de ce qui se redéduit facilement. \
 Tableau vide si rien ne mérite d'être gardé.
 - Une confiance faible est honnête : sous 0,6, le propriétaire validera."""
@@ -172,8 +177,10 @@ class Curation:
         config: ConfigMemoire | None = None,
         *,
         agent: str | None = None,
+        competences: Competences | None = None,
     ) -> None:
         self._curateur = curateur
+        self._competences = competences
         self._memoire = memoire
         self._bible = bible
         self._journal = journal
@@ -327,12 +334,27 @@ class Curation:
         if destination is D.RIEN:
             return []
         if destination is D.COMPETENCE:
-            # Le magasin de compétences (étape 2.6) n'existe pas encore : le propriétaire voit
-            # la proposition et la garde à la main.
-            return [await self._soumettre(element, delta, "competence")]
+            return await self._proposer_competence(element, delta)
         if destination is D.BIBLE:
             return await self._ranger_bible(element, delta)
         return await self._ranger_memoire(element, delta)
+
+    async def _proposer_competence(
+        self, element: ElementCuration, delta: dict[str, Any]
+    ) -> list[EcritureCuration]:
+        """Une compétence n'est active qu'après l'accord du propriétaire (EF-CMPT-03)."""
+        try:
+            fichier = lire_proposition(element.contenu, element.justification)
+        except ErreurPermanente as exc:
+            # Le propriétaire la voit quand même et peut la corriger en l'acceptant.
+            signaler("curation.competence_invalide", erreur=str(exc))
+        else:
+            if self._competences is not None:
+                existante = await self._competences.lire(fichier.nom)
+                if existante is not None and existante.contenu == fichier.contenu:
+                    return []  # déjà en service, à l'identique
+            element = element.model_copy(update={"contenu": fichier.contenu})
+        return [await self._soumettre(element, delta, "competence")]
 
     async def _ranger_bible(
         self, element: ElementCuration, delta: dict[str, Any]
@@ -422,12 +444,20 @@ class Curation:
 
     # --- Décisions du propriétaire --------------------------------------------------------
 
-    async def accepter(self, id_demande: str, reponse: str | None = None) -> DemandeValidation:
+    async def accepter(
+        self, id_demande: str, reponse: str | None = None, *, contenu: str | None = None
+    ) -> DemandeValidation:
         """Le propriétaire accepte : l'entrée devient active, celles qu'elle contredit sont
-        remplacées (rien n'est effacé)."""
+        remplacées (rien n'est effacé).
+
+        Pour une compétence, ``contenu`` remplace la proposition par la version corrigée du
+        propriétaire ; elle entre alors au magasin (nouvelle version si le nom existe).
+        """
         demande = await self._demande_en_attente(id_demande)
         element = demande.element
-        if demande.souvenir:
+        if element.destination is D.COMPETENCE:
+            await self._activer_competence(demande, contenu)
+        elif demande.souvenir:
             await self._memoire.modifier(demande.souvenir, {"statut": StatutSouvenir.ACTIF})
             for ancien in await self._existants(demande.concernees):
                 await self._memoire.modifier(
@@ -447,6 +477,31 @@ class Curation:
                 await self._bible.ajouter(entree)
         signaler("curation.acceptee", demande=id_demande, motif=demande.motif)
         return await self._journal.conclure(id_demande, StatutValidation.ACCEPTEE, reponse)
+
+    async def _activer_competence(
+        self, demande: DemandeValidation, contenu: str | None
+    ) -> Competence:
+        if self._competences is None:
+            raise ErreurPermanente("Aucun magasin de compétences n'est branché.")
+        element = demande.element
+        fichier = (
+            lire_competence(contenu)
+            if contenu is not None
+            else lire_proposition(element.contenu, element.justification)
+        )
+        sources = {"demande": demande.id, "boucle": demande.boucle, "projet": demande.projet}
+        competence = await self._competences.enregistrer(
+            Competence(
+                nom=fichier.nom,
+                description=fichier.description,
+                contenu=fichier.contenu,
+                agent=self._agent,
+                origine="curateur",
+                sources={k: v for k, v in sources.items() if v},
+            )
+        )
+        signaler("competences.activee", competence=competence.nom, version=competence.version)
+        return competence
 
     async def rejeter(self, id_demande: str, reponse: str | None = None) -> DemandeValidation:
         """Le propriétaire refuse : l'entrée proposée est annulée, les autres ne bougent pas."""

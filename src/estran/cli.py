@@ -41,6 +41,8 @@ from typing import Any
 from dotenv import load_dotenv
 
 from estran import __version__
+from estran.cli_competences import ajouter_commandes as ajouter_commandes_competences
+from estran.cli_competences import executer as executer_competences
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
 from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
@@ -61,6 +63,7 @@ from estran.interfaces.erreurs import (
     ErreurPermanente,
     ErreurTemporaire,
 )
+from estran.interfaces.types import Niveau
 from estran.modules.plateforme import PlateformeLocale
 from estran.modules.plateforme.demarrage import (
     appliquer,
@@ -279,6 +282,25 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
     ajouter_commandes(sous)
+    ajouter_commandes_competences(sous)
+    compaction = sous.add_parser("compaction", help="Compaction du contexte (lot 2)")
+    sous_compaction = compaction.add_subparsers(dest="action", required=True)
+    c_evaluer = sous_compaction.add_parser(
+        "evaluer", help="Mesurer la perte d'information après compaction (scénarios YAML)"
+    )
+    c_evaluer.add_argument("scenarios", type=Path)
+    c_evaluer.add_argument(
+        "--sans-modele", action="store_true",
+        help="Micro-compaction et troncature seulement, sans mesure d'exactitude",
+    )  # fmt: skip
+    c_evaluer.add_argument(
+        "--niveau", choices=[n.value for n in Niveau], default=Niveau.STANDARD.value,
+        help="Niveau du modèle qui répond aux questions",
+    )  # fmt: skip
+    c_evaluer.add_argument("--json", action="store_true", help="Rapport complet en JSON")
+    c_evaluer.add_argument("--modeles", type=Path, default=Path("config/modeles.yaml"))
+    c_evaluer.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
+    c_evaluer.add_argument("--env", type=Path, default=Path(".env"))
     ajouter_analyseur_controle(sous)
     ajouter_analyseur_outils(sous)
     ajouter_analyseur_planification(sous)
@@ -687,6 +709,56 @@ def _commande_modeles(args: argparse.Namespace) -> int:
     return _tester_modele(config, args.nom, args.env)
 
 
+def _evaluer_compaction(args: argparse.Namespace) -> int:
+    """``estran compaction evaluer`` : perte après compaction (étape 2.7, ADR 0031)."""
+    import asyncio
+
+    from estran.modules.evaluation import charger_scenarios, evaluer_perte
+
+    try:
+        jeu = charger_scenarios(args.scenarios)
+    except (OSError, ValueError) as exc:
+        print(f"Scénarios illisibles : {exc}", file=sys.stderr)
+        return 1
+    niveau = Niveau(args.niveau)
+    appel = None
+    if not args.sans_modele:
+        from estran.core.appel_modeles import AppelModeles
+        from estran.modules.modeles import FournisseurLiteLLM
+
+        if args.env.is_file():
+            load_dotenv(args.env, override=False)
+        try:
+            appel = AppelModeles(charger_config_modeles(args.modeles, args.roles),
+                                 FournisseurLiteLLM)  # fmt: skip
+        except ErreurConfiguration as exc:
+            print(exc, file=sys.stderr)
+            return 1
+    rapport = asyncio.run(
+        evaluer_perte(jeu, compacteur_modele=appel, repondeur=appel, niveau=niveau)
+    )
+    if args.json:
+        print(json.dumps(rapport.vers_dict(), indent=2, ensure_ascii=False, default=str))
+    else:
+        for s in rapport.scenarios:
+            ligne = (
+                f"{s.nom}\t{s.tokens_avant} → {s.tokens_apres} tokens\t"
+                f"rétention {s.retention_contexte:.0%}\trappel {s.retention_rappel:.0%}"
+            )
+            if s.exactitude_avant is not None and s.exactitude_apres is not None:
+                ligne += f"\texactitude {s.exactitude_avant:.0%} → {s.exactitude_apres:.0%}"
+            print(ligne)
+        print(
+            f"Réduction {rapport.reduction:.0%}, rétention dans le contexte "
+            f"{rapport.retention_contexte:.0%} (min {rapport.retention_min:.0%}), "
+            f"retrouvable par rappel {rapport.retention_rappel:.0%}"
+        )
+        if rapport.perte is not None:
+            print(f"Perte d'exactitude {rapport.perte:.0%} (max {rapport.perte_max:.0%})")
+        print("Réussi." if rapport.reussi else "Échec : perte au-delà des seuils.")
+    return 0 if rapport.reussi else 1
+
+
 def _lister_modeles(config: ConfigModeles) -> None:
     for m in config.registre.modeles:
         capacites = ", ".join(sorted(c.value for c in m.capacites)) or "aucune"
@@ -773,6 +845,10 @@ def main(argv: list[str] | None = None) -> int:
         return _commande_rag(args)
     if args.commande in ("memoire", "bible"):
         return executer_memoire(args, _dossier_donnees)
+    if args.commande == "compaction":
+        return _evaluer_compaction(args)
+    if args.commande == "competences":
+        return executer_competences(args, _dossier_donnees)
     if args.commande == "controle":
         from estran.cli_controle import commande_controle
 

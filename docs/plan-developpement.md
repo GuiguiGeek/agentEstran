@@ -63,8 +63,11 @@ Couvre CMP, CUR, MEM, BIB, CMPT.
       `estran memoire` (EF-MEM-01 à 08).
 - [x] 2.5 Curateur de fin de boucle, file de validation des conflits, deltas différés,
       écritures tracées et annulables (EF-CUR-01 à 06).
-- [ ] 2.6 Compétences (le curateur les propose déjà en file de validation).
-- [ ] 2.7 Mesure de perte après compaction dans `evals/`.
+- [x] 2.6 Compétences : format Markdown, magasin partagé et versionné, descriptions dans
+      les consignes, outil `competence`, validation par le propriétaire (EF-CMPT-01 à 04 ;
+      [ADR 0030](adr/0030-competences.md)).
+- [x] 2.7 Mesure de perte après compaction dans `evals/`, commande
+      `estran compaction evaluer` ([ADR 0031](adr/0031-mesure-de-perte-apres-compaction.md)).
 
 ## Lot 3 : RAG
 
