@@ -127,3 +127,28 @@ class AlerteBudget(BaseCommun):
     __tablename__ = "alerte_budget"
 
     cle: Mapped[str] = mapped_column(String(255), unique=True)
+
+
+class Competence(BaseCommun):
+    """Une version d'une compétence (EF-CMPT, étape 2.6, ADR 0030).
+
+    Dans ``commun.db`` : une compétence est partageable entre les agents de la machine
+    (EF-CMPT-04) ; ``agent`` la réserve à son propriétaire tant qu'elle n'est pas partagée.
+    Une ligne par version ; seule la version active d'un nom sert aux boucles.
+    """
+
+    __tablename__ = "competence"
+    __table_args__ = (Index("ix_competence_nom_version", "nom", "version", unique=True),)
+
+    nom: Mapped[str] = mapped_column(String(64), index=True)
+    version: Mapped[int] = mapped_column(default=1)
+    description: Mapped[str] = mapped_column(Text)
+    #: Fichier Markdown complet (en-tête YAML et sections).
+    contenu: Mapped[str] = mapped_column(Text)
+    agent: Mapped[str | None] = mapped_column(String(63), index=True)
+    partagee: Mapped[bool] = mapped_column(default=False)
+    #: active, remplacee ou retiree.
+    statut: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    remplacee_par: Mapped[str | None] = mapped_column(String(26))
+    origine: Mapped[str] = mapped_column(String(32), default="proprietaire")
+    sources: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)

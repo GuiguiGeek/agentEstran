@@ -158,6 +158,14 @@ class ConfigMemoire(Strict):
     reprises_par_curation: int = Field(default=3, ge=0)
 
 
+class ConfigCompetences(Strict):
+    """Compétences (étape 2.6, EF-CMPT, ADR 0030)."""
+
+    #: Budget de tokens des descriptions ajoutées aux consignes de chaque boucle (EF-CMPT-02).
+    #: 0 : aucune compétence présentée.
+    budget_descriptions_tokens: int = Field(default=1500, ge=0)
+
+
 class ConfigSuperviseur(Strict):
     """Supervision des processus d'agents (étape 1.6, ET-ARC-02, ET-ARC-03, ET-CFG-02)."""
 
@@ -209,6 +217,7 @@ class ConfigEstran(Strict):
     boucle: ConfigBoucle = Field(default_factory=ConfigBoucle)
     memoire: ConfigMemoire = Field(default_factory=ConfigMemoire)
     compaction: ConfigCompaction = Field(default_factory=ConfigCompaction)
+    competences: ConfigCompetences = Field(default_factory=ConfigCompetences)
     superviseur: ConfigSuperviseur = Field(default_factory=ConfigSuperviseur)
 
 

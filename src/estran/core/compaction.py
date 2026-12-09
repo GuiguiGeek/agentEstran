@@ -11,7 +11,9 @@ Après chaque tour, :class:`Compaction` mesure le contexte avec le tokenizer du 
 3. si le modèle échoue ou que le seuil reste dépassé, **troncature de secours** déterministe :
    préfixe, consigne, résumé et tours récents gardés, les plus anciens archivés (EF-CMP-10).
 
-Le **préfixe stable** (consignes, bloc projet, bloc carte) n'est jamais touché (EF-CMP-07).
+Le **préfixe stable** (consignes et descriptions des compétences, bloc projet, bloc carte)
+n'est jamais touché, pas plus que les compétences chargées par l'outil ``competence``
+(EF-CMP-07, ADR 0030).
 Un **élément** est un message de l'assistant avec les résultats de ses appels d'outils, ou un
 message du propriétaire : on ne sépare jamais un appel de son résultat, que les fournisseurs
 exigent ensemble. Les raisonnements de l'assistant (son texte entre deux appels) jouent le
@@ -31,6 +33,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from estran.core.boucle import GenerateurRole
+from estran.core.competences import BALISE_COMPETENCE
 from estran.core.config import ConfigCompaction
 from estran.core.evenements import signaler, span
 from estran.core.registre_modeles import Role
@@ -124,6 +127,17 @@ def _est_resume(groupe: Sequence[MessageModele]) -> bool:
     return isinstance(m.contenu, str) and m.contenu.startswith(BALISE_COMPACTION)
 
 
+def _est_competence(m: MessageModele) -> bool:
+    return m.role == "tool" and isinstance(m.contenu, str) and m.contenu.startswith(
+        BALISE_COMPETENCE
+    )
+
+
+def _epingle(groupe: Sequence[MessageModele]) -> bool:
+    """Élément qui charge une compétence : il fait partie du préfixe stable (EF-CMP-07)."""
+    return any(_est_competence(m) for m in groupe)
+
+
 def _rendu(groupe: Sequence[MessageModele]) -> str:
     lignes = []
     for m in groupe:
@@ -215,15 +229,15 @@ async def tronquer(
     debut = debut_variable(messages)
     prefixe, groupes = list(messages[:debut]), grouper(messages[debut:])
     resumes = [g for g in groupes if _est_resume(g)]
-    autres = [g for g in groupes if not _est_resume(g)]
+    # Les compétences chargées restent, comme le préfixe (EF-CMP-07).
+    epingles = [g for g in groupes if not _est_resume(g) and _epingle(g)]
+    autres = [g for g in groupes if not _est_resume(g) and not _epingle(g)]
+    fixes = [*prefixe, *(m for r in resumes for m in r), *(m for e in epingles for m in e)]
     gardes: list[list[MessageModele]] = []
     # La note de troncature compte dans le budget : une référence d'archive a ~40 caractères.
     provisoire = _note_troncature(len(autres), "0" * 26)
     for g in reversed(autres):
-        essai = [
-            *prefixe, *(m for r in resumes for m in r), provisoire,
-            *(m for x in [g, *gardes] for m in x),
-        ]  # fmt: skip
+        essai = [*fixes, provisoire, *(m for x in [g, *gardes] for m in x)]
         if gardes and await compter(essai) > budget:
             break
         gardes.insert(0, g)
@@ -233,7 +247,7 @@ async def tronquer(
     texte = "\n\n".join(_rendu(g) for g in retires)
     ref = await archiver(texte, regles)
     note = _note_troncature(len(retires), ref)
-    nouveaux = [*prefixe, *(m for r in resumes for m in r), note, *(m for g in gardes for m in g)]
+    nouveaux = [*fixes, note, *(m for g in gardes for m in g)]
     return ResultatCompaction(
         messages=nouveaux, archives=[ref] if ref else [], retires=len(retires)
     )
@@ -277,6 +291,7 @@ class CompacteurModele:
                     and m.role == "tool"
                     and texte is not None
                     and not texte.startswith("[résultat archivé")
+                    and not _est_competence(m)
                     and self._compter_texte(texte) > taille
                 ):
                     ref = await self._archiver(texte, regles)
@@ -305,7 +320,9 @@ class CompacteurModele:
         proteges = set(range(max(0, len(autres) - recents), len(autres)))
         assistants = [i for i, g in enumerate(autres) if g[0].role == "assistant"]
         thinkings = set(assistants[max(0, len(assistants) - n_thinkings) :])
-        candidats = [i for i in range(len(autres)) if i not in proteges]
+        candidats = [
+            i for i in range(len(autres)) if i not in proteges and not _epingle(autres[i])
+        ]
         if not candidats:
             return ResultatCompaction(messages=list(contexte))
 

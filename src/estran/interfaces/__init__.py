@@ -38,6 +38,7 @@ from estran.interfaces.rag import (
 )
 from estran.interfaces.stockage import (
     Bible,
+    Competences,
     JournalBoucle,
     JournalCuration,
     Kanban,
@@ -56,6 +57,7 @@ __all__ = [
     "CarteIntrouvable",
     "Coffre",
     "Compacteur",
+    "Competences",
     "ConflitConcurrent",
     "Connecteur",
     "Contrat",
