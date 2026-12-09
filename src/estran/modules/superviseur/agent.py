@@ -19,6 +19,7 @@ import signal
 import sys
 import threading
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -45,7 +46,8 @@ from estran.core.politique import (
     charger_politique,
 )
 from estran.core.proactif import ConfigProactif, RechercheProactive, charger_proactif
-from estran.core.registre_modeles import ConfigModeles, charger_config_modeles
+from estran.core.registre_modeles import ConfigModeles, Fournisseur, charger_config_modeles
+from estran.core.ressources import CPU, EMBEDDING, MODELE_LOCAL
 from estran.core.resume_forum import ResumeurForum
 from estran.core.routage import ConfigRoutage, RouteurRegles, charger_routage
 from estran.core.sous_agents import LanceurSousAgents, OutilSousAgent
@@ -80,6 +82,7 @@ from estran.modules.outils import RessourcesOutils, SourceRag, construire_catalo
 from estran.modules.outils.mcp import ConnexionMcp, demarrer_serveurs_mcp
 from estran.modules.plateforme import detecter_systeme
 from estran.modules.proactif import SessionsProactivesSQLite
+from estran.modules.ressources import FileRessourcesSQLite
 from estran.modules.superviseur.sous_agent import LanceurProcessus, commande_sous_agent
 from estran.persistance import DossierDonnees
 
@@ -338,6 +341,17 @@ def assembler(
 
     # Multi-agents (lot 6) : bus, délégations et kanban partagé dans commun.db.
     agents_actuels = [config_agents or ConfigAgents()]
+    # Ressources partagées de la machine (EF-AGT-04, ADR 0040) : modèle local, CPU, embedding.
+    files = FileRessourcesSQLite(dossier.commun_db, lambda: agents_actuels[0])
+
+    def tour(ressource: str) -> Callable[[], AbstractAsyncContextManager[None]]:
+        return lambda: files.utiliser(ressource, agent)
+
+    appel.tour = lambda entree: (
+        files.utiliser(MODELE_LOCAL, agent)
+        if entree.fournisseur is Fournisseur.COMPATIBLE_OPENAI
+        else None
+    )
     bus_agent = BusSQLite(dossier.commun_db, agent, lambda: agents_actuels[0])
     registre_coordination = RegistreCoordinationSQLite(dossier.commun_db)
     coordinateur = Coordinateur(
@@ -391,7 +405,8 @@ def assembler(
         bac=instrumenter(bac, BacASable),
         kanban=kanban,
         canal=canal,
-        rag=_source_rag(dossier, agent),
+        rag=_source_rag(dossier, agent, tour(EMBEDDING)),
+        file_cpu=tour(CPU),
     )
     boucles: list[BoucleAgentique] = []
     supplementaires = [
@@ -438,7 +453,7 @@ def assembler(
     boucles.append(boucle)
     resumeur = ResumeurForum(
         agent, bus_agent, generateur, dossier.racine, lambda: agents_actuels[0],
-        indexer=_indexeur_forum(dossier, agent),
+        indexer=_indexeur_forum(dossier, agent, tour(EMBEDDING)),
         bloque=lambda: budgets.motif_blocage(agent, None),
     )  # fmt: skip
     # Recherche proactive en lecture seule quand aucune carte n'attend (étape 4.7).
@@ -452,7 +467,7 @@ def assembler(
         boucle, appel,
         [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer,
          memoire_reelle.fermer, bible_reelle.fermer, curation_reelle.fermer,
-         competences_reelles.fermer, bus_agent.fermer, registre_coordination.fermer,
+         competences_reelles.fermer, bus_agent.fermer, registre_coordination.fermer, files.fermer,
          sessions_reelles.fermer],
         politique, budgets, routeur, kanban_reel, boite_outils, coordinateur, agents_actuels,
         proactif, resumeur,
@@ -469,7 +484,11 @@ class BoiteConfigOutils:
         return self.config
 
 
-def _source_rag(dossier: DossierDonnees, agent: str) -> Callable[[], SourceRag] | None:
+def _source_rag(
+    dossier: DossierDonnees,
+    agent: str,
+    file: Callable[[], AbstractAsyncContextManager[Any]] | None = None,
+) -> Callable[[], SourceRag] | None:
     """Moteur RAG de l'agent, ouvert au premier appel, si un index et le modèle existent."""
     base_rag = dossier.dossier_agent(agent) / "rag.db"
     if not base_rag.is_file() or _embedder(dossier) is None:
@@ -484,7 +503,7 @@ def _source_rag(dossier: DossierDonnees, agent: str) -> Callable[[], SourceRag] 
 
             onnx = EmbedderONNX(dossier_modele(dossier.racine, E5_SMALL_INT8))
             onnx.charger()
-            embedder = FileEmbedding.pour_racine(onnx, dossier.racine)
+            embedder = FileEmbedding.pour_racine(onnx, dossier.racine, file)
             moteur.append(MoteurRag(base_rag, embedder))
         return moteur[0]
 
@@ -492,7 +511,9 @@ def _source_rag(dossier: DossierDonnees, agent: str) -> Callable[[], SourceRag] 
 
 
 def _indexeur_forum(
-    dossier: DossierDonnees, agent: str
+    dossier: DossierDonnees,
+    agent: str,
+    file: Callable[[], AbstractAsyncContextManager[Any]] | None = None,
 ) -> Callable[[str, Path], Awaitable[None]] | None:
     """Indexe les résumés du forum dans le RAG de l'agent si l'embedding local est là."""
     if _embedder(dossier) is None:
@@ -509,7 +530,7 @@ def _indexeur_forum(
 
             onnx = EmbedderONNX(dossier_modele(dossier.racine, E5_SMALL_INT8))
             onnx.charger()
-            embedder = FileEmbedding.pour_racine(onnx, dossier.racine)
+            embedder = FileEmbedding.pour_racine(onnx, dossier.racine, file)
             moteur.append(MoteurRag(dossier.dossier_agent(agent) / "rag.db", embedder))
         await moteur[0].indexer(nom, ConnecteurDossier(chemin, exclure=("*.tmp",)))
 

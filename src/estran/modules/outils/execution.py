@@ -106,7 +106,10 @@ class _Execution(OutilBase):
                     cible.parent.mkdir(parents=True, exist_ok=True)
                     cible.write_text(contenu, encoding="utf-8")
                     deposes.append(cible)
-            return await self.bac.executer(id_bac, commande)
+            if self.r.file_cpu is None:
+                return await self.bac.executer(id_bac, commande)
+            async with self.r.file_cpu():  # CPU partagé entre les agents (EF-AGT-04)
+                return await self.bac.executer(id_bac, commande)
         finally:
             for cible in deposes:
                 cible.unlink(missing_ok=True)

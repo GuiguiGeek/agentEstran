@@ -7,6 +7,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Ressources partagées (lot 6, ADR 0040) : files dans `commun.db` (table `jeton_ressource`,
+  migration commune `0008`) pour l'embedding local, le modèle local (`compatible-openai`) et
+  le CPU des exécutions en bac à sable ; capacité par ressource, priorité et quota (secondes
+  par heure) par agent dans `agents.yaml`, agent hors quota servi après les autres ; jetons
+  d'un processus mort écartés au-delà du bail ; commande `estran agents ressources`
+  (EF-AGT-04).
 - Gestion des agents (lot 6, ADR 0036) : `estran agents creer | cloner | suspendre |
   reprendre | supprimer` et routes de l'API locale ; profils écrits dans
   `config/agents.d/<nom>.yaml` (fusionnés avec `agents.yaml`, relus à chaud) ; suspension

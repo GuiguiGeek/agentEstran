@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Protocol
@@ -45,6 +46,8 @@ class RessourcesOutils:
     canal: Canal | None = None
     rag: Callable[[], SourceRag] | None = None
     bus: EnvoiDirect | None = None
+    #: Tour dans la file « cpu » des ressources partagées (EF-AGT-04, ADR 0040).
+    file_cpu: Callable[[], AbstractAsyncContextManager[Any]] | None = None
 
     def dossier_travail(self, projet: str | None) -> Path:
         return self.dossier_agent / "travail" / nom_sur(projet or "general")

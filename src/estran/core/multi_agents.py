@@ -29,6 +29,7 @@ from pydantic import (
     model_validator,
 )
 
+from estran.core.ressources import ConfigRessource, ressources_par_defaut
 from estran.core.yaml_source import lire_yaml, valider
 from estran.interfaces.erreurs import ErreurConfiguration
 from estran.interfaces.types import (
@@ -114,6 +115,10 @@ class ProfilAgent(_Strict):
     sous_agents: bool = True
     #: Suspendu par la configuration : le superviseur ne le lance pas (EF-AGT-05, ADR 0036).
     suspendu: bool = False
+    #: Priorité dans les files des ressources partagées, 1 la plus haute (EF-AGT-04).
+    priorite: int = Field(default=3, ge=1, le=5)
+    #: Quota par ressource partagée, en secondes d'usage par heure glissante.
+    quotas: dict[str, int] = Field(default_factory=dict)
 
 
 class ConfigSousAgents(_Strict):
@@ -171,6 +176,8 @@ class ConfigAgents(_Strict):
     limites: LimitesBus = Field(default_factory=LimitesBus)
     sous_agents: ConfigSousAgents = Field(default_factory=ConfigSousAgents)
     resumes: ConfigResumes = Field(default_factory=ConfigResumes)
+    #: Ressources partagées de la machine et leur capacité (EF-AGT-04, ADR 0040).
+    ressources: dict[str, ConfigRessource] = Field(default_factory=ressources_par_defaut)
     agents: dict[str, ProfilAgent] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -183,6 +190,9 @@ class ConfigAgents(_Strict):
             inconnus = sorted(set(profil.abonnements.salons) - connus)
             if inconnus:
                 raise ValueError(f"agents.{nom}.abonnements : salon inconnu {', '.join(inconnus)}")
+            sans_file = sorted(set(profil.quotas) - set(self.ressources))
+            if sans_file:
+                raise ValueError(f"agents.{nom}.quotas : ressource inconnue {', '.join(sans_file)}")
         return self
 
     def profil(self, agent: str) -> ProfilAgent:
