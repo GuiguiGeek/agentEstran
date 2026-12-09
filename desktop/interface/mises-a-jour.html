@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mises à jour d'Estran</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="mises-a-jour.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1><img src="estran.svg" alt="" /> Mises à jour</h1>
+      <p>Version installée : <strong id="version">inconnue</strong>.</p>
+      <p class="attenue">
+        Chaque mise à jour est signée : sa signature est vérifiée avant l'installation. Un point
+        de sauvegarde de vos données est créé juste avant, pour pouvoir revenir en arrière.
+      </p>
+      <div class="actions">
+        <button type="button" class="principal" id="rechercher">Rechercher une mise à jour</button>
+      </div>
+      <p class="message" id="etat" role="status" aria-live="polite"></p>
+
+      <section class="carte" id="disponible" aria-labelledby="titre-disponible" hidden>
+        <h2 id="titre-disponible">Nouvelle version</h2>
+        <p class="notes" id="notes"></p>
+        <p>
+          À l'installation, Estran crée un point de sauvegarde, arrête ses agents proprement,
+          installe la nouvelle version puis redémarre.
+        </p>
+        <div class="actions">
+          <button type="button" class="principal" id="installer">Installer et redémarrer</button>
+        </div>
+      </section>
+
+      <div id="avancement" hidden>
+        <label for="progression" class="attenue" id="etape">Téléchargement…</label>
+        <progress id="progression" max="100"></progress>
+      </div>
+
+      <section class="carte" id="retour" aria-labelledby="titre-retour" hidden>
+        <h2 id="titre-retour">Revenir à la version précédente</h2>
+        <p id="texte-retour"></p>
+        <div class="actions" id="actions-retour">
+          <button type="button" id="revenir">Revenir à la version précédente…</button>
+        </div>
+        <div id="confirmation" hidden>
+          <p class="erreur" id="avertissement-retour" tabindex="-1"></p>
+          <div class="actions">
+            <button type="button" class="danger" id="confirmer-retour">Confirmer le retour</button>
+            <button type="button" id="annuler-retour">Annuler</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

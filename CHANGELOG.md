@@ -7,6 +7,17 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Application de bureau et installateurs (lot 5, ADR 0044 et 0045) : application Tauri 2
+  (`desktop/`) qui lance le cœur gelé par PyInstaller comme processus compagnon, le relance
+  après un crash et affiche un état clair s'il ne répond pas ; icône de barre système avec
+  état des agents, approbations en attente et alertes, notification des nouvelles
+  approbations ; jeton `<racine>/bureau.jeton` et routes `/api/bureau/*` (résumé, point de
+  sauvegarde avant mise à jour, arrêt propre) ; commandes `estran bureau preparer` et
+  `estran bureau exporter` ; mises à jour signées (minisign) avec point de sauvegarde
+  préalable et retour à la version précédente ; désinstallation qui conserve ou exporte les
+  données ; workflow manuel « Installateurs » (NSIS, DMG, AppImage, .deb, .rpm, .deb arm64,
+  `latest.json`, `SHA256SUMS`) et workflow « Application de bureau » (clippy, tests, axe-core)
+  (EF-GUI-01, EF-INS-01, 02, 07, 08, ET-PLT-01, 02, 05, ET-ACC-06).
 - Migration entre machines, lot 5 (ADR 0041, 0042) : coffre des secrets (trousseau du
   système par `keyring`, repli `<données>/coffre.json` en 0600) ; dépôt d'état relié à un
   dépôt GitHub privé ou à un dossier, depuis la page Sauvegardes ou `estran depot`, avec

@@ -60,6 +60,12 @@ from starlette.staticfiles import StaticFiles
 from estran import __version__
 from estran.api import vues
 from estran.api.authentification import COOKIE, MotDePasseFaible, TropDEssais
+from estran.api.bureau import (
+    EN_TETE_BUREAU,
+    PREFIXE_BUREAU,
+    ajouter_routes_bureau,
+    jeton_valide,
+)
 from estran.api.donnees import LIBELLES_ETATS, ContexteApi, carte_vers_dict
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
 from estran.core.liaison import TypeMessage
@@ -200,7 +206,11 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
                 return _erreur(403, "Requête refusée : origine étrangère.")
         acces = contexte.acces
         chemin = request.url.path
-        if (
+        if chemin.startswith(PREFIXE_BUREAU):
+            # Application de bureau : jeton de <racine>/bureau.jeton, jamais de cookie (ADR 0044).
+            if not jeton_valide(contexte.jeton_bureau, request.headers.get(EN_TETE_BUREAU)):
+                return _erreur(401, "Jeton de l'application de bureau requis.")
+        elif (
             acces is not None
             and chemin.startswith("/api/")
             and chemin not in CHEMINS_PUBLICS
@@ -774,6 +784,8 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         if index.is_file():
             return FileResponse(index, headers={"Cache-Control": "no-cache"})
         return HTMLResponse(PAGE_NON_CONSTRUITE, status_code=503)
+
+    ajouter_routes_bureau(app, contexte)
 
     @app.get("/api/{reste:path}", include_in_schema=False)
     async def api_inconnue(reste: str) -> Response:

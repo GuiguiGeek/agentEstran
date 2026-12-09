@@ -49,3 +49,10 @@ ui/node_modules/
 ui/test-results/
 ui/playwright-report/
 src/estran/api/statique/
+
+# Application de bureau : cœur gelé copié avant « tauri build », schémas générés.
+desktop/src-tauri/coeur/
+desktop/src-tauri/gen/
+desktop/test-results/
+desktop/playwright-report/
+desktop/src-tauri/surcharge.json

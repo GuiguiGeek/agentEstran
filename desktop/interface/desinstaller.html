@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Désinstaller Estran</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="desinstaller.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1><img src="estran.svg" alt="" /> Désinstaller Estran</h1>
+      <p>
+        La désinstallation retire l'application. <strong>Vos données restent sur cette
+        machine</strong> (agents, mémoire, kanban, points de sauvegarde) : une nouvelle
+        installation les retrouvera.
+      </p>
+      <p id="emplacement" class="attenue" hidden>
+        Dossier des données : <code id="donnees"></code>
+      </p>
+
+      <form id="formulaire" novalidate>
+        <fieldset>
+          <legend>Que faire de vos données ?</legend>
+          <label>
+            <input type="radio" name="donnees" value="conserver" checked />
+            <span>Les conserver ici, sans rien faire de plus (recommandé).</span>
+          </label>
+          <label>
+            <input type="radio" name="donnees" value="exporter" aria-describedby="aide-export" />
+            <span>Les exporter aussi dans une archive, pour les garder ailleurs ou les installer
+              sur une autre machine.</span>
+          </label>
+          <p class="attenue" id="aide-export">
+            L'archive ne contient aucun secret (clés d'API, mots de passe) ; elle se réimporte
+            avec l'assistant de premier lancement.
+          </p>
+          <div id="choix-export" hidden>
+            <button type="button" id="choisir">Choisir le dossier de l'archive…</button>
+            <p id="dossier-choisi" class="attenue">Aucun dossier choisi.</p>
+          </div>
+        </fieldset>
+
+        <p class="message" id="etat" role="status" aria-live="polite"></p>
+        <p id="manuel" hidden>Commande à lancer dans un terminal : <code id="commande"></code></p>
+
+        <div class="actions">
+          <button type="submit" class="danger" id="desinstaller">Désinstaller Estran</button>
+          <button type="button" id="annuler">Annuler</button>
+        </div>
+      </form>
+    </main>
+  </body>
+</html>

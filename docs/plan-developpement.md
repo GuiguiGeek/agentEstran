@@ -171,8 +171,14 @@ Monitoring, en deux pull requests :
       [ADR 0042](adr/0042-migration-entre-machines.md)).
 - [ ] 5.4 Assistant de premier lancement web, y compris « Restaurer depuis un dépôt » et
       installation sans écran (EF-INS-03 à 06, 09, EF-THM-11, ET-PLT-06 ; ADR 0043).
-- [ ] 5.5 Application de bureau Tauri et installateurs natifs (EF-GUI-01, EF-INS-01, 02, 07,
-      08 ; ET-PLT-01, 02, 05 ; ADR 0044-0045), fil séparé.
+- [x] 5.5 Application de bureau Tauri (fenêtre, barre système, cœur gelé en processus compagnon
+      surveillé), installateurs NSIS, DMG, AppImage, .deb, .rpm et .deb arm64 par workflow
+      manuel, signatures minisign et empreintes, mises à jour avec point de sauvegarde et
+      retour arrière, désinstallation qui conserve ou exporte les données (EF-GUI-01,
+      EF-INS-01, 02, 07, 08, ET-PLT-01, 02, 05, ET-ACC-06 ;
+      [ADR 0044](adr/0044-application-de-bureau.md),
+      [ADR 0045](adr/0045-installateurs-et-mises-a-jour.md)). Sans certificat payant : pas
+      de notarisation macOS ni de signature Authenticode.
 - [ ] Réglages d'adaptation au premier écran de l'installateur (EF-THM-11).
 
 ## Lot 6 : multi-agents
