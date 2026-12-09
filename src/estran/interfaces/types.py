@@ -354,6 +354,9 @@ class Recu(BaseModel):
     #: Délégations envoyées depuis la carte, ou dont la carte reçoit la réponse, avec leur
     #: coût imputé à l'agent (EF-COO-05).
     delegations: list[dict[str, Any]] = Field(default_factory=list)
+    #: Sous-agents lancés depuis la carte : épisode résumé et coût, compris dans ``cout``
+    #: (EF-COO-02, ADR 0029).
+    sous_agents: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class EspaceMessage(StrEnum):

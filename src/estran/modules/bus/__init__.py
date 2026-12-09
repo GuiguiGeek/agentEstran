@@ -66,6 +66,10 @@ def _debut_immediat(connexion: Any) -> None:
     connexion.exec_driver_sql("BEGIN IMMEDIATE")
 
 
+#: Curseur d'un salon pour ses résumés : rang du dernier message résumé, date du résumé.
+PREFIXE_CURSEUR_RESUME = "resume:"
+
+
 def _vers_modele(ligne: Message) -> MessageBus:
     return MessageBus(
         id=ligne.id,
@@ -289,6 +293,57 @@ class BusSQLite:
 
     async def abonnements(self, identite: str | None = None) -> dict[str, list[str]]:
         return await self._executer(self._abonnements, identite or self._identite)
+
+    # --- Résumés du forum (EF-FOR-05, ADR 0029) --------------------------------------------
+
+    async def reserver_resume(
+        self, salon: str, intervalle: timedelta, minimum: int, maximum: int
+    ) -> tuple[int, list[MessageBus]] | None:
+        """Réserve le résumé des nouveaux messages d'un salon, pour un seul agent de la
+        machine : rend le rang de départ et les messages à résumer, ou ``None`` (trop tôt,
+        trop peu de messages, ou un autre agent vient de le faire)."""
+        return await self._executer(self._reserver_resume, salon, intervalle, minimum, maximum)
+
+    async def liberer_resume(self, salon: str, depart: int, fin: int) -> None:
+        """Rend un résumé réservé qui a échoué : un prochain passage le refera."""
+        await self._executer(self._liberer_resume, salon, depart, fin)
+
+    def _reserver_resume(
+        self, session: Session, salon: str, intervalle: timedelta, minimum: int, maximum: int
+    ) -> tuple[int, list[MessageBus]] | None:
+        maintenant_ = self._horloge()
+        cle = PREFIXE_CURSEUR_RESUME + salon
+        curseur = session.scalar(select(Curseur).where(Curseur.identite == cle))
+        if curseur is not None and curseur.modifie_le + intervalle > maintenant_:
+            return None
+        depart = curseur.rang if curseur is not None else 0
+        lignes = list(
+            session.scalars(
+                select(Message)
+                .where(
+                    Message.espace == EspaceMessage.FORUM.value, Message.canal == salon,
+                    Message.rang > depart, Message.modere.is_(None),
+                )
+                .order_by(Message.rang.desc())
+                .limit(maximum)
+            )
+        )  # fmt: skip
+        if len(lignes) < minimum:
+            return None
+        fin = lignes[0].rang
+        if curseur is None:
+            session.add(Curseur(identite=cle, rang=fin, modifie_le=maintenant_))
+        else:
+            curseur.rang = fin
+            curseur.modifie_le = maintenant_
+        return depart, [_vers_modele(ligne) for ligne in reversed(lignes)]
+
+    def _liberer_resume(self, session: Session, salon: str, depart: int, fin: int) -> None:
+        session.execute(
+            update(Curseur)
+            .where(Curseur.identite == PREFIXE_CURSEUR_RESUME + salon, Curseur.rang == fin)
+            .values(rang=depart, modifie_le=self._horloge() - timedelta(days=3650))
+        )
 
     def _exiger_proprietaire(self, action: str) -> None:
         if not self.proprietaire:

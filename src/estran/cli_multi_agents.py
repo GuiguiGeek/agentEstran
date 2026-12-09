@@ -98,6 +98,9 @@ def ajouter_analyseurs(sous: Any) -> None:
     moderer.add_argument("motif", nargs="*", help="Motif ; vide avec --retablir")
     moderer.add_argument("--retablir", action="store_true", help="Rendre le message visible")
     actions.add_parser("canaux", help="Lister les canaux directs")
+    resumes = actions.add_parser("resumes", help="Derniers résumés des salons (EF-FOR-05)")
+    resumes.add_argument("--salon", help="Un salon du forum")
+    resumes.add_argument("--nombre", type=int, default=3, help="Nombre de résumés affichés")
 
 
 def _liste(texte: str) -> list[str]:
@@ -148,6 +151,15 @@ def commande_forum(args: argparse.Namespace) -> int:
         if args.action == "salons":
             for salon in config.salons:
                 print(f"{salon.nom}\t{salon.description}")
+            return 0
+        if args.action == "resumes":
+            from estran.core.resume_forum import lire_resumes
+
+            fichiers = lire_resumes(_dossier(args).racine, args.salon, args.nombre)
+            if not fichiers:
+                print("Aucun résumé pour l'instant.")
+            for fichier in fichiers:
+                print(fichier.read_text(encoding="utf-8"))
             return 0
         return asyncio.run(_forum(_dossier(args), config, args))
     except ErreurEstran as exc:

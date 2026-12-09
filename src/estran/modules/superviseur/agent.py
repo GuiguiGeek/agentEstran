@@ -18,7 +18,7 @@ import queue
 import signal
 import sys
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -44,7 +44,9 @@ from estran.core.politique import (
     charger_politique,
 )
 from estran.core.registre_modeles import ConfigModeles, charger_config_modeles
+from estran.core.resume_forum import ResumeurForum
 from estran.core.routage import ConfigRoutage, RouteurRegles, charger_routage
+from estran.core.sous_agents import LanceurSousAgents, OutilSousAgent
 from estran.core.travailleur import TravailleurAgent
 from estran.interfaces.modeles import Compacteur, Curateur
 from estran.interfaces.outils import BacASable
@@ -74,6 +76,7 @@ from estran.modules.modeles.fournisseur_litellm import secret_depuis_environneme
 from estran.modules.outils import RessourcesOutils, SourceRag, construire_catalogue
 from estran.modules.outils.mcp import ConnexionMcp, demarrer_serveurs_mcp
 from estran.modules.plateforme import detecter_systeme
+from estran.modules.superviseur.sous_agent import LanceurProcessus, commande_sous_agent
 from estran.persistance import DossierDonnees
 
 #: Messages en attente d'écriture au-delà desquels les spans sont écartés (jamais les
@@ -256,6 +259,8 @@ class AgentAssemble:
     #: Coordination avec les autres agents (lot 6) et sa configuration relue à chaud.
     coordinateur: Coordinateur | None = None
     config_agents: list[ConfigAgents] = field(default_factory=list)
+    #: Résumés périodiques des salons du forum (EF-FOR-05, ADR 0029).
+    resumeur: ResumeurForum | None = None
 
     def fermer(self) -> None:
         for f in reversed(self.a_fermer):
@@ -274,6 +279,7 @@ def assembler(
     config_agents: ConfigAgents | None = None,
     config_outils: ConfigOutils | None = None,
     bacs_disponibles: list[str] | None = None,
+    lanceur_sous_agents: LanceurSousAgents | None = None,
 ) -> AgentAssemble:
     """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01).
 
@@ -288,6 +294,9 @@ def assembler(
     Outils (étape 4.5) : catalogue des outils de base et des plugins, bac à sable du meilleur
     mécanisme disponible (``bacs_disponibles`` : détection faite si absent). Les outils MCP
     s'ajoutent au démarrage, dans la boucle d'événements (:func:`demarrer_mcp`).
+
+    Sous-agents (lot 6, ADR 0029) : avec ``lanceur_sous_agents``, l'outil ``sous_agent``
+    confie des missions courtes à des processus enfants à contexte neuf.
     """
     routage = config_routage or ConfigRoutage()
     base = dossier.agent_db(agent)
@@ -369,14 +378,25 @@ def assembler(
         canal=canal,
         rag=_source_rag(dossier, agent),
     )
-    catalogue = construire_catalogue(
-        ressources,
-        [
-            OutilRappel(memoire, bible),
-            OutilCompetence(competences, agent),
-            *outils_coordination(coordinateur, bus_agent),
-        ],
-    )
+    boucles: list[BoucleAgentique] = []
+    supplementaires = [
+        OutilRappel(memoire, bible),
+        OutilCompetence(competences, agent),
+        *outils_coordination(coordinateur, bus_agent),
+    ]
+    if lanceur_sous_agents is not None:
+        supplementaires.append(
+            OutilSousAgent(
+                agent,
+                lanceur_sous_agents,
+                lambda: agents_actuels[0],
+                lambda: boucles[0].noms_outils() if boucles else [],
+                kanban=kanban,
+                budgets=budgets,
+                imputation=coordinateur.imputation,
+            )
+        )
+    catalogue = construire_catalogue(ressources, supplementaires)
 
     boucle = BoucleAgentique(
         agent=agent,
@@ -400,12 +420,19 @@ def assembler(
         routeur=routeur,
         coordination=coordinateur,
     )
+    boucles.append(boucle)
+    resumeur = ResumeurForum(
+        agent, bus_agent, generateur, dossier.racine, lambda: agents_actuels[0],
+        indexer=_indexeur_forum(dossier, agent),
+        bloque=lambda: budgets.motif_blocage(agent, None),
+    )  # fmt: skip
     return AgentAssemble(
         boucle, appel,
         [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer,
          memoire_reelle.fermer, bible_reelle.fermer, curation_reelle.fermer,
          competences_reelles.fermer, bus_agent.fermer, registre_coordination.fermer],
         politique, budgets, routeur, kanban_reel, boite_outils, coordinateur, agents_actuels,
+        resumeur,
     )  # fmt: skip
 
 
@@ -439,6 +466,31 @@ def _source_rag(dossier: DossierDonnees, agent: str) -> Callable[[], SourceRag] 
         return moteur[0]
 
     return ouvrir
+
+
+def _indexeur_forum(
+    dossier: DossierDonnees, agent: str
+) -> Callable[[str, Path], Awaitable[None]] | None:
+    """Indexe les résumés du forum dans le RAG de l'agent si l'embedding local est là."""
+    if _embedder(dossier) is None:
+        return None
+    moteur: list[Any] = []
+
+    async def indexer(nom: str, chemin: Path) -> None:
+        from estran.modules.rag.connecteurs import ConnecteurDossier
+
+        if not moteur:
+            from estran.modules.rag.embedding import E5_SMALL_INT8, EmbedderONNX, dossier_modele
+            from estran.modules.rag.file_embedding import FileEmbedding
+            from estran.modules.rag.pipeline import MoteurRag
+
+            onnx = EmbedderONNX(dossier_modele(dossier.racine, E5_SMALL_INT8))
+            onnx.charger()
+            embedder = FileEmbedding.pour_racine(onnx, dossier.racine)
+            moteur.append(MoteurRag(dossier.dossier_agent(agent) / "rag.db", embedder))
+        await moteur[0].indexer(nom, ConnecteurDossier(chemin, exclure=("*.tmp",)))
+
+    return indexer
 
 
 async def demarrer_mcp(
@@ -491,6 +543,9 @@ def executer_agent(
             agent, dossier, config, fichiers.charger_modeles(), fichiers.charger_politique(),
             fichiers.charger_budgets(), fichiers.charger_routage(),
             config_outils=fichiers.charger_outils(), config_agents=fichiers.charger_agents(),
+            lanceur_sous_agents=LanceurProcessus(
+                commande_sous_agent(dossier.racine, fichiers), dossier
+            ),
         )  # fmt: skip
     except Exception as exc:
         print(f"Agent {agent} : assemblage impossible : {exc}", file=sys.stderr)
@@ -531,6 +586,11 @@ def executer_agent(
         connexions = await demarrer_mcp(assemble)
         arret = asyncio.Event()
         coordination: asyncio.Task[None] | None = None
+        resumes: asyncio.Task[None] | None = None
+        if assemble.resumeur is not None:
+            resumes = asyncio.create_task(
+                assemble.resumeur.executer(arret), name="estran-resumes-forum"
+            )
         if assemble.coordinateur is not None:
             assemble.coordinateur.definir_reveil(travailleur.reveiller)
             coordination = asyncio.create_task(
@@ -540,9 +600,10 @@ def executer_agent(
             await travailleur.executer()
         finally:
             arret.set()
-            if coordination is not None:
-                with contextlib.suppress(Exception):
-                    await coordination
+            for tache in (coordination, resumes):
+                if tache is not None:
+                    with contextlib.suppress(Exception):
+                        await tache
             for connexion in connexions:
                 await connexion.arreter()
 

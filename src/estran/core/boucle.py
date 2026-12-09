@@ -329,6 +329,17 @@ def _texte(valeur: Any) -> str:
         return str(valeur)
 
 
+def _cout_annexe(etat: _Etat, ctx: Mapping[str, Any]) -> None:
+    """Coût engagé par un outil hors des appels de la boucle (sous-agent, ADR 0029) : il
+    s'ajoute au coût de la carte, donc à son plafond et à son reçu."""
+    cout = ctx.get("cout_annexe")
+    if isinstance(cout, int | float) and cout > 0:
+        etat.cout += float(cout)
+    episode = ctx.get("episode")
+    if isinstance(episode, Mapping):
+        etat.sous_agents.append(dict(episode))
+
+
 def _tronquer(texte: str, maximum: int, action: str | None = None) -> str:
     """Coupe un résultat pour le contexte ; le journal garde le texte entier (EF-OUT-06)."""
     if len(texte) <= maximum:
@@ -425,6 +436,8 @@ class _Etat:
     attente: dict[str, Any] | None = None
     verdict: dict[str, Any] | None = None
     conclue: bool = False
+    #: Épisodes des sous-agents lancés depuis la carte (EF-COO-02, ADR 0029).
+    sous_agents: list[dict[str, Any]] = field(default_factory=list)
 
     def vers_dict(self) -> dict[str, Any]:
         return {
@@ -448,6 +461,7 @@ class _Etat:
             "attente": self.attente,
             "verdict": self.verdict,
             "conclue": self.conclue,
+            "sous_agents": list(self.sous_agents),
         }
 
     @classmethod
@@ -473,6 +487,7 @@ class _Etat:
             attente=d.get("attente"),
             verdict=d.get("verdict"),
             conclue=bool(d.get("conclue", False)),
+            sous_agents=list(d.get("sous_agents", [])),
         )
 
 
@@ -549,6 +564,10 @@ class BoucleAgentique:
         self._definitions = {
             n: definition_outil(self._descriptions[n]) for n in sorted(self._outils)
         }
+
+    def noms_outils(self) -> list[str]:
+        """Noms des outils inscrits (ceux qu'un sous-agent peut hériter, ADR 0029)."""
+        return sorted(self._outils)
 
     async def attendre_curations(self) -> None:
         """Attend les curations en cours (arrêt propre, tests)."""
@@ -1106,6 +1125,7 @@ class BoucleAgentique:
                 etat.erreurs_outils += 1
                 return "Erreur : " + _tronquer(texte, maximum)
             etat.erreurs_outils = 0
+            _cout_annexe(etat, ctx)
             texte = _texte(brut)
             await self._journal.marquer_action(action.id, StatutAction.FAITE, texte)
             s.definir(statut_action=StatutAction.FAITE.value)
@@ -1232,6 +1252,7 @@ class BoucleAgentique:
             ],
             verdict=verdict,
             routage=etat.routage,
+            sous_agents=list(etat.sous_agents),
         )
         if self._coordination is not None:
             try:

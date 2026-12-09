@@ -7,6 +7,15 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Sous-agents et résumés du forum (lot 6, ADR 0029) : outil `sous_agent` qui confie une
+  mission courte à un processus enfant éphémère (`python -m estran sous-agent`), à contexte
+  neuf effacé à la fin, avec les outils du parent restreints (jamais élargis, ni
+  coordination, ni mémoire, ni sous-agents), sans attente d'approbation, plafonné par la
+  config et par le reste du budget de la carte du parent, à laquelle son coût est rattaché ;
+  épisode structuré (résultat, décisions, actions, coût) et `Recu.sous_agents`. Résumés
+  périodiques de chaque salon par le modèle du rôle `resume_forum`, réservés par un seul
+  agent, écrits dans `forum/resumes/<salon>/` et indexés dans le RAG de chaque abonné ;
+  commande `estran forum resumes` (EF-COO-02, EF-FOR-05, ET-BUS-08, ET-BUS-10).
 - Multi-agents, délégation et kanban partagé (lot 6, ADR 0028) : coordinateur dans chaque
   agent, requête adressée à un agent transformée en carte de son kanban (message balisé
   comme donnée, sans effet sur les permissions), réponse renvoyée à la clôture avec le
