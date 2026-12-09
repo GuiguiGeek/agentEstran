@@ -7,7 +7,11 @@
 - ``annuaire`` : agents, rôles et compétences publiées (EF-AGT-06), après report des
   profils dans ``commun.db`` ;
 - ``delegations`` : les délégations entre agents, leur état et leur coût (EF-COO-04, 05) ;
-- ``partager`` / ``partagees`` / ``retirer`` : le kanban partagé (EF-COO-01).
+- ``partager`` / ``partagees`` / ``retirer`` : le kanban partagé (EF-COO-01) ;
+- ``ressources`` : files des ressources partagées (EF-AGT-04, ADR 0040) ;
+- ``creer`` / ``cloner`` / ``suspendre`` / ``reprendre`` / ``supprimer`` : gérer les agents
+  (EF-AGT-05, ADR 0036) ; le superviseur en marche applique le changement en quelques
+  secondes.
 
 ``estran forum`` (le propriétaire, EF-FOR-06, EF-DIR-05) :
 
@@ -67,6 +71,30 @@ def ajouter_analyseurs(sous: Any) -> None:
     actions.add_parser("partagees", help="Lister le kanban partagé")
     retirer = actions.add_parser("retirer", help="Retirer une carte du kanban partagé")
     retirer.add_argument("carte")
+    creer = actions.add_parser("creer", help="Créer un agent (données et profil)")
+    creer.add_argument("nom")
+    creer.add_argument("--titre", default="")
+    creer.add_argument("--role", default="generaliste")
+    creer.add_argument("--description", default="")
+    creer.add_argument("--competences", default="", help="Séparées par des virgules")
+    creer.add_argument("--projets", default="", help="Séparés par des virgules")
+    creer.add_argument("--salons", default="", help="Abonnements, séparés par des virgules")
+    cloner = actions.add_parser("cloner", help="Créer un agent au profil d'un autre")
+    cloner.add_argument("source")
+    cloner.add_argument("nom")
+    cloner.add_argument("--avec-rag", action="store_true", help="Copier aussi l'index RAG")
+    suspendre = actions.add_parser("suspendre", help="Suspendre un agent jusqu'à sa reprise")
+    suspendre.add_argument("nom")
+    suspendre.add_argument("motif", nargs="*")
+    reprendre = actions.add_parser("reprendre", help="Reprendre un agent suspendu")
+    reprendre.add_argument("nom")
+    supprimer = actions.add_parser(
+        "supprimer", help="Mettre un agent suspendu à la corbeille (données et profil)"
+    )
+    supprimer.add_argument("nom")
+    actions.add_parser(
+        "ressources", help="Files des ressources partagées : en cours, en attente, usage"
+    )
 
     forum = sous.add_parser("forum", help="Forum et canaux directs entre agents (lot 6)")
     _options_communes(forum)
@@ -127,6 +155,10 @@ def commande_agents(args: argparse.Namespace) -> int:
         from estran.modules.bus import synchroniser_annuaire
 
         dossier = _dossier(args)
+        if args.action in ("creer", "cloner", "suspendre", "reprendre", "supprimer"):
+            return _gerer(dossier, args)
+        if args.action == "ressources":
+            return asyncio.run(_ressources(dossier, config))
         if args.action != "annuaire":
             return asyncio.run(_coordination(dossier, args))
         fiches = synchroniser_annuaire(dossier.commun_db, config, dossier.agents_existants())
@@ -143,6 +175,51 @@ def commande_agents(args: argparse.Namespace) -> int:
     except ErreurEstran as exc:
         print(exc, file=sys.stderr)
         return 1
+
+
+async def _ressources(dossier: DossierDonnees, config: ConfigAgents) -> int:
+    from estran.modules.ressources import FileRessourcesSQLite
+
+    files = FileRessourcesSQLite(dossier.commun_db, lambda: config)
+    try:
+        for e in await files.etats():
+            usage = ", ".join(f"{a} {round(s)} s" for a, s in sorted(e.usage_s.items()))
+            print(f"{e.ressource} (capacité {e.capacite}) : "
+                  f"en cours {', '.join(e.accordes) or 'aucun'} ; "
+                  f"en attente {', '.join(e.en_attente) or 'aucun'} ; "
+                  f"usage sur une heure : {usage or 'aucun'}")  # fmt: skip
+    finally:
+        files.fermer()
+    return 0
+
+
+def _gerer(dossier: DossierDonnees, args: argparse.Namespace) -> int:
+    from estran.core.multi_agents import Abonnements, ProfilAgent
+    from estran.modules.superviseur import lire_etat
+    from estran.modules.superviseur.gestion import GestionAgents
+
+    gestion = GestionAgents(dossier, args.agents, etat_superviseur=lambda: lire_etat(dossier)[1])
+    if args.action == "creer":
+        profil = ProfilAgent(
+            titre=args.titre, role=args.role, description=args.description,
+            competences=_liste(args.competences), projets=_liste(args.projets),
+            abonnements=Abonnements(salons=_liste(args.salons) or ["general"]),
+        )  # fmt: skip
+        gestion.creer(args.nom, profil)
+        print(f"Agent « {args.nom} » créé ; le superviseur le lancera.")
+    elif args.action == "cloner":
+        gestion.cloner(args.source, args.nom, avec_rag=args.avec_rag)
+        print(f"Agent « {args.nom} » créé au profil de « {args.source} ».")
+    elif args.action == "suspendre":
+        gestion.suspendre(args.nom, " ".join(args.motif))
+        print(f"Agent « {args.nom} » suspendu ; le superviseur l'arrête.")
+    elif args.action == "reprendre":
+        gestion.reprendre(args.nom)
+        print(f"Agent « {args.nom} » repris ; le superviseur le relance.")
+    else:
+        corbeille = gestion.supprimer(args.nom)
+        print(f"Agent « {args.nom} » mis à la corbeille : {corbeille}")
+    return 0
 
 
 def commande_forum(args: argparse.Namespace) -> int:

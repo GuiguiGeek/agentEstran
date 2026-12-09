@@ -308,3 +308,41 @@ def test_lancement_impossible_relance_plus_tard() -> None:
 
     suivi = asyncio.run(scenario()).etat.agents["alpha"]
     assert suivi.redemarrages == 1 and "introuvable" in (suivi.derniere_erreur or "")
+
+
+def test_agents_crees_suspendus_et_retires_a_chaud() -> None:
+    """EF-AGT-05 : le superviseur suit la liste des agents sans toucher aux autres."""
+    voulus: dict[str, Any] = {"agents": ["alpha"], "suspendus": {}}
+
+    async def scenario() -> tuple[Superviseur, FauxLanceur]:
+        lanceur = FauxLanceur()
+        sup = Superviseur(
+            ["alpha", "gamma"], lanceur, RAPIDE, periode_verification_s=0.01,
+            agents_voulus=lambda: (list(voulus["agents"]), dict(voulus["suspendus"])),
+        )  # fmt: skip
+        tache = demarrer(sup)
+        await jusqu_a(lambda: sup.etat.agents.get("alpha") is not None
+                      and sup.etat.agents["alpha"].etat is EtatAgent.INACTIF)  # fmt: skip
+        assert "gamma" not in sup.etat.agents  # ni voulu ni suspendu : retiré de l'état
+        premier = lanceur.lances[0]
+
+        voulus["agents"] = ["alpha", "beta"]
+        await jusqu_a(lambda: "beta" in sup.etat.agents
+                      and sup.etat.agents["beta"].etat is EtatAgent.INACTIF)  # fmt: skip
+
+        voulus["agents"] = ["beta"]
+        voulus["suspendus"] = {"alpha": "Vacances"}
+        await jusqu_a(lambda: sup.etat.agents["alpha"].etat is EtatAgent.SUSPENDU)
+        assert sup.etat.agents["alpha"].motif_suspension == "Vacances"
+        assert {"type": "arreter", "delai_s": RAPIDE.delai_arret_s} in premier.recus
+        assert sup.etat.agents["beta"].etat is EtatAgent.INACTIF  # pas touché (EF-AGT-03)
+
+        voulus["agents"] = ["alpha", "beta"]
+        voulus["suspendus"] = {}
+        await jusqu_a(lambda: sup.etat.agents["alpha"].etat is EtatAgent.INACTIF)
+        sup.arreter()
+        await tache
+        return sup, lanceur
+
+    _sup, lanceur = asyncio.run(scenario())
+    assert len(lanceur.lances) == 3  # alpha, beta, puis alpha repris

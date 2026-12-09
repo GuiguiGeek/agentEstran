@@ -7,6 +7,18 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Ressources partagées (lot 6, ADR 0040) : files dans `commun.db` (table `jeton_ressource`,
+  migration commune `0008`) pour l'embedding local, le modèle local (`compatible-openai`) et
+  le CPU des exécutions en bac à sable ; capacité par ressource, priorité et quota (secondes
+  par heure) par agent dans `agents.yaml`, agent hors quota servi après les autres ; jetons
+  d'un processus mort écartés au-delà du bail ; commande `estran agents ressources`
+  (EF-AGT-04).
+- Gestion des agents (lot 6, ADR 0036) : `estran agents creer | cloner | suspendre |
+  reprendre | supprimer` et routes de l'API locale ; profils écrits dans
+  `config/agents.d/<nom>.yaml` (fusionnés avec `agents.yaml`, relus à chaud) ; suspension
+  durable par marqueur dans les données ou `suspendu: true` dans le profil ; suppression vers
+  la corbeille ; clonage du profil et, sur demande, de l'index RAG ; le superviseur lance et
+  arrête les agents à chaud, un par un, sans toucher aux autres (EF-AGT-05, EF-AGT-03).
 - Monitoring, première partie du lot 5 (ADR 0034, 0035) : relevés de la machine toutes les
   10 s par psutil (contrat `Plateforme` 0.3.0, `mesurer_machine`, table `mesure_machine` de
   `telemetrie.db`, migration télémétrie `0002`) ; moteur d'alertes du superviseur

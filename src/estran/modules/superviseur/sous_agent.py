@@ -29,9 +29,11 @@ from estran.core.boucle import BoucleAgentique, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete
 from estran.core.config import ConfigEstran
 from estran.core.evenements import BusEvenements, definir_bus, instrumenter
+from estran.core.multi_agents import ConfigAgents
 from estran.core.outils import ConfigOutils
 from estran.core.politique import ConfigPolitique, ControleurIndependant, PolitiqueConfigurable
-from estran.core.registre_modeles import ConfigModeles
+from estran.core.registre_modeles import ConfigModeles, Fournisseur
+from estran.core.ressources import CPU, EMBEDDING, MODELE_LOCAL
 from estran.core.sous_agents import (
     Episode,
     Mission,
@@ -50,6 +52,7 @@ from estran.modules.kanban import KanbanSQLite
 from estran.modules.modeles import FournisseurLiteLLM
 from estran.modules.outils import RessourcesOutils, construire_catalogue
 from estran.modules.plateforme import detecter_systeme
+from estran.modules.ressources import FileRessourcesSQLite
 from estran.persistance import DossierDonnees
 from estran.persistance.migration import Base, migrer
 
@@ -106,6 +109,7 @@ async def executer_mission(
     *,
     fournisseur: Callable[..., Any] = FournisseurLiteLLM,
     horloge: Callable[[], float] = time.monotonic,
+    config_agents: ConfigAgents | None = None,
 ) -> Episode:
     """Traite la mission dans un contexte neuf, rend l'épisode et efface ce contexte."""
     debut = horloge()
@@ -122,6 +126,14 @@ async def executer_mission(
         consommation = RegistreConsommationSQLite(dossier.commun_db)
         a_fermer += [kanban_reel.fermer, journal_reel.fermer, consommation.fermer]
         appel = AppelModeles(config_modeles, fournisseur)
+        # Mêmes files de ressources partagées que le parent, sous son nom (ADR 0040).
+        files = FileRessourcesSQLite(dossier.commun_db, lambda: config_agents or ConfigAgents())
+        a_fermer.append(files.fermer)
+        appel.tour = lambda entree: (
+            files.utiliser(MODELE_LOCAL, mission.parent)
+            if entree.fournisseur is Fournisseur.COMPATIBLE_OPENAI
+            else None
+        )
         # Pas de confirmation de démarrage : la mission est déjà plafonnée par le parent.
         budgets = GardienBudgets(
             config_budgets.model_copy(update={"confirmation_au_dela": None}),
@@ -139,7 +151,10 @@ async def executer_mission(
         ressources = RessourcesOutils(
             agent=mission.parent, dossier_agent=dossier_parent, config=lambda: config_outils,
             systeme=systeme, bac=instrumenter(bac, BacASable),
-            rag=_source_rag(dossier, mission.parent),
+            rag=_source_rag(
+                dossier, mission.parent, lambda: files.utiliser(EMBEDDING, mission.parent)
+            ),
+            file_cpu=lambda: files.utiliser(CPU, mission.parent),
         )  # fmt: skip
         catalogue = construire_catalogue(ressources)
         outils_catalogue = catalogue.outils()
@@ -261,7 +276,7 @@ def executer_sous_agent(
             executer_mission(
                 mission, dossier, config, fichiers.charger_modeles(),
                 fichiers.charger_politique(), fichiers.charger_budgets(),
-                fichiers.charger_outils(),
+                fichiers.charger_outils(), config_agents=fichiers.charger_agents(),
             )
         )  # fmt: skip
     except Exception as exc:

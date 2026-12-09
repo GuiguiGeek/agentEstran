@@ -20,9 +20,18 @@ import unicodedata
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
+from estran.core.ressources import ConfigRessource, ressources_par_defaut
 from estran.core.yaml_source import lire_yaml, valider
+from estran.interfaces.erreurs import ErreurConfiguration
 from estran.interfaces.types import (
     AUTEUR_PROPRIETAIRE,
     EspaceMessage,
@@ -43,6 +52,8 @@ __all__ = [
     "charger_agents",
     "cle_canal",
     "concerne",
+    "dossier_profils",
+    "fichiers_profils",
     "normaliser_mot",
 ]
 
@@ -102,6 +113,12 @@ class ProfilAgent(_Strict):
     accepte_delegations: bool = True
     #: L'agent peut lancer des sous-agents à contexte neuf (EF-COO-02, ADR 0029).
     sous_agents: bool = True
+    #: Suspendu par la configuration : le superviseur ne le lance pas (EF-AGT-05, ADR 0036).
+    suspendu: bool = False
+    #: Priorité dans les files des ressources partagées, 1 la plus haute (EF-AGT-04).
+    priorite: int = Field(default=3, ge=1, le=5)
+    #: Quota par ressource partagée, en secondes d'usage par heure glissante.
+    quotas: dict[str, int] = Field(default_factory=dict)
 
 
 class ConfigSousAgents(_Strict):
@@ -159,6 +176,8 @@ class ConfigAgents(_Strict):
     limites: LimitesBus = Field(default_factory=LimitesBus)
     sous_agents: ConfigSousAgents = Field(default_factory=ConfigSousAgents)
     resumes: ConfigResumes = Field(default_factory=ConfigResumes)
+    #: Ressources partagées de la machine et leur capacité (EF-AGT-04, ADR 0040).
+    ressources: dict[str, ConfigRessource] = Field(default_factory=ressources_par_defaut)
     agents: dict[str, ProfilAgent] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -171,6 +190,9 @@ class ConfigAgents(_Strict):
             inconnus = sorted(set(profil.abonnements.salons) - connus)
             if inconnus:
                 raise ValueError(f"agents.{nom}.abonnements : salon inconnu {', '.join(inconnus)}")
+            sans_file = sorted(set(profil.quotas) - set(self.ressources))
+            if sans_file:
+                raise ValueError(f"agents.{nom}.quotas : ressource inconnue {', '.join(sans_file)}")
         return self
 
     def profil(self, agent: str) -> ProfilAgent:
@@ -181,11 +203,38 @@ class ConfigAgents(_Strict):
         return any(s.nom == nom for s in self.salons)
 
 
+def dossier_profils(fichier: Path) -> Path:
+    """Dossier ``agents.d`` à côté d'``agents.yaml`` : un profil par fichier ``<nom>.yaml``,
+    écrit par ``estran agents creer`` ou le tableau de bord (EF-AGT-05, ADR 0036)."""
+    return fichier.parent / "agents.d"
+
+
+def fichiers_profils(fichier: Path) -> list[Path]:
+    dossier = dossier_profils(fichier)
+    return sorted(dossier.glob("*.yaml")) if dossier.is_dir() else []
+
+
 def charger_agents(fichier: Path) -> ConfigAgents:
-    """Charge ``agents.yaml`` ; absent, un salon « general » et des profils par défaut."""
-    if not fichier.is_file():
-        return ConfigAgents()
-    return valider(lire_yaml(fichier), ConfigAgents)
+    """Charge ``agents.yaml`` et les profils d'``agents.d/`` ; absent, un salon « general »
+    et des profils par défaut. Un même agent ne peut pas être décrit aux deux endroits."""
+    config = valider(lire_yaml(fichier), ConfigAgents) if fichier.is_file() else ConfigAgents()
+    ajouts: dict[str, ProfilAgent] = {}
+    for chemin in fichiers_profils(fichier):
+        nom = chemin.stem
+        if nom in config.agents:
+            raise ErreurConfiguration(
+                f"{chemin} : l'agent « {nom} » est déjà décrit dans {fichier.name} ; "
+                "garder un seul des deux profils."
+            )
+        ajouts[nom] = valider(lire_yaml(chemin), ProfilAgent)
+    if not ajouts:
+        return config
+    donnees = config.model_dump()
+    donnees["agents"] = {**donnees["agents"], **{n: p.model_dump() for n, p in ajouts.items()}}
+    try:
+        return ConfigAgents.model_validate(donnees)
+    except ValidationError as exc:
+        raise ErreurConfiguration(f"{dossier_profils(fichier)} : {exc}") from exc
 
 
 def cle_canal(membres: Iterable[str]) -> str:

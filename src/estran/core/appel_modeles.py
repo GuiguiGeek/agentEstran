@@ -17,8 +17,10 @@ Le noyau ne connaît pas les implémentations : une fabrique injectée crée le
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import random
 from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -85,6 +87,9 @@ class AppelModeles:
     _fournisseurs: dict[str, tuple[EntreeModele, FournisseurModele]] = field(
         default_factory=dict, init=False, repr=False
     )
+    #: Tour d'un modèle partagé entre les agents (modèle local, EF-AGT-04, ADR 0040) ;
+    #: ``None`` pour un modèle sans file. L'attente ne compte pas dans le délai de l'appel.
+    tour: Callable[[EntreeModele], AbstractAsyncContextManager[Any] | None] | None = None
 
     def remplacer_config(self, config: ConfigModeles) -> None:
         """Applique une nouvelle configuration déjà validée (EF-MOD-07)."""
@@ -167,7 +172,24 @@ class AppelModeles:
         outils: Sequence[dict[str, Any]],
         parametres: dict[str, Any] | None,
     ) -> ReponseModele:
-        """Un essai d'un modèle, dans un span enfant aux attributs GenAI (EF-MON-01)."""
+        """Un essai d'un modèle, dans un span enfant aux attributs GenAI (EF-MON-01).
+
+        Un modèle partagé attend d'abord son tour (``tour``), hors du span et du délai."""
+        tour = self.tour(entree) if self.tour is not None else None
+        async with tour if tour is not None else contextlib.nullcontext():
+            return await self._generer_un_tour(
+                entree, essai, fournisseur, messages, outils, parametres
+            )
+
+    async def _generer_un_tour(
+        self,
+        entree: EntreeModele,
+        essai: int,
+        fournisseur: FournisseurModele,
+        messages: Sequence[MessageModele],
+        outils: Sequence[dict[str, Any]],
+        parametres: dict[str, Any] | None,
+    ) -> ReponseModele:
         with span(
             "modeles.generer",
             modele=entree.nom,

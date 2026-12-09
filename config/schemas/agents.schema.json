@@ -22,6 +22,28 @@
       "title": "Abonnements",
       "type": "object"
     },
+    "ConfigRessource": {
+      "additionalProperties": false,
+      "description": "Une ressource partagée.",
+      "properties": {
+        "capacite": {
+          "default": 1,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Capacite",
+          "type": "integer"
+        },
+        "bail_s": {
+          "default": 60,
+          "maximum": 3600,
+          "minimum": 5,
+          "title": "Bail S",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigRessource",
+      "type": "object"
+    },
     "ConfigResumes": {
       "additionalProperties": false,
       "description": "Résumés périodiques du forum par le modèle du rôle « resume_forum » (EF-FOR-05).",
@@ -224,6 +246,25 @@
           "default": true,
           "title": "Sous Agents",
           "type": "boolean"
+        },
+        "suspendu": {
+          "default": false,
+          "title": "Suspendu",
+          "type": "boolean"
+        },
+        "priorite": {
+          "default": 3,
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Priorite",
+          "type": "integer"
+        },
+        "quotas": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Quotas",
+          "type": "object"
         }
       },
       "title": "ProfilAgent",
@@ -273,6 +314,13 @@
     },
     "resumes": {
       "$ref": "#/$defs/ConfigResumes"
+    },
+    "ressources": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ConfigRessource"
+      },
+      "title": "Ressources",
+      "type": "object"
     },
     "agents": {
       "additionalProperties": {

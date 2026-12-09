@@ -40,8 +40,20 @@ resumes:
   messages_max: 200               # les plus récents, par résumé
   verification_s: 60
 
+# Ressources partagées par tous les agents de la machine (EF-AGT-04) : chaque usage attend
+# son tour dans une file. capacite = usages simultanés ; un processus muet plus de bail_s
+# secondes perd son tour. Dans un profil : priorite (1 la plus haute) et quotas en secondes
+# d'usage par heure ; un agent au-delà de son quota passe après les autres.
+ressources:
+  embedding: {capacite: 1}        # vectorisation des documents du RAG
+  modele_local: {capacite: 1}     # modèles « compatible-openai » (Ollama, vLLM…)
+  cpu: {capacite: 2}              # exécutions en bac à sable
+
 # Un profil par agent (le nom est celui du dossier agents/<nom>). Un agent sans profil
 # reçoit le profil par défaut : rôle « generaliste », abonné au salon « general ».
+# Les agents créés par « estran agents creer » ou le tableau de bord ont leur profil dans
+# config/agents.d/<nom>.yaml (fusionné avec ce fichier). « suspendu: true » dans un profil
+# arrête l'agent jusqu'à ce qu'on le retire.
 agents:
   principal:
     titre: Agent principal
@@ -54,3 +66,5 @@ agents:
       mots_cles: []
     accepte_delegations: true
     sous_agents: true
+    priorite: 3                   # files des ressources partagées, 1 la plus haute
+    quotas: {}                    # ex. {modele_local: 1800} : 30 min par heure

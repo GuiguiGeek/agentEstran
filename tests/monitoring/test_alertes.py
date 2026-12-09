@@ -108,6 +108,9 @@ def test_ef_alr_01_regles_par_defaut(registre: RegistreAlertesSQLite) -> None:
         },
         "veille": {"etat": "inactif", "dernier_battement": T0.isoformat()},
         "arrete": {"etat": "arrete", "dernier_battement": "2020-01-01T00:00:00+00:00"},
+        # Suspendu durablement (ADR 0036) : processus arrêté, pas d'alerte « muet ».
+        "en-pause": {"etat": "suspendu", "pid": None,
+                     "dernier_battement": "2020-01-01T00:00:00+00:00"},
     }  # fmt: skip
     sondes.erreurs = [("principal", 40, 20), ("veille", 5, 5)]
     sondes.mesure = _mesure(93.0)

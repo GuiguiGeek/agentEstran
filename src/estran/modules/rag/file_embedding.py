@@ -12,6 +12,10 @@ règle cela sans service supplémentaire :
 - les lots d'indexation sont petits (16 textes) : le verrou change souvent de main, et une
   requête n'attend jamais plus d'un lot.
 
+Avec une file de ressources partagées (``file``, EF-AGT-04, ADR 0040), chaque lot
+d'indexation passe par la file ``embedding`` de ``commun.db`` au lieu du verrou de
+fichier : priorité et quota de l'agent s'appliquent alors entre les agents.
+
 Le verrou repose sur ``fcntl.flock`` (Linux, macOS) ou ``msvcrt.locking`` (Windows) : le
 système le libère si le processus meurt, il n'y a donc jamais de verrou orphelin.
 """
@@ -20,10 +24,11 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 from types import TracebackType
-from typing import IO, ClassVar
+from typing import IO, Any, ClassVar
 
 from estran.interfaces.rag import Embedder
 
@@ -104,8 +109,10 @@ class FileEmbedding:
         chemin_verrou: Path,
         taille_lot_fond: int = TAILLE_LOT_FOND,
         attente: float = ATTENTE_VERROU,
+        file: Callable[[], AbstractAsyncContextManager[Any]] | None = None,
     ) -> None:
         self.embedder = embedder
+        self.file = file
         self.chemin_verrou = Path(chemin_verrou)
         self.taille_lot_fond = max(1, taille_lot_fond)
         self.attente = attente
@@ -114,8 +121,13 @@ class FileEmbedding:
         self.lots_fond = 0
 
     @classmethod
-    def pour_racine(cls, embedder: Embedder, racine: Path) -> FileEmbedding:
-        return cls(embedder, racine / "verrous" / "embedding.lock")
+    def pour_racine(
+        cls,
+        embedder: Embedder,
+        racine: Path,
+        file: Callable[[], AbstractAsyncContextManager[Any]] | None = None,
+    ) -> FileEmbedding:
+        return cls(embedder, racine / "verrous" / "embedding.lock", file=file)
 
     @property
     def dimension(self) -> int:
@@ -136,7 +148,8 @@ class FileEmbedding:
         resultat: list[list[float]] = []
         for debut in range(0, len(textes), self.taille_lot_fond):
             lot = textes[debut : debut + self.taille_lot_fond]
-            async with VerrouFichier(self.chemin_verrou):
+            tour = self.file() if self.file is not None else VerrouFichier(self.chemin_verrou)
+            async with tour:
                 while self._requetes:  # une requête en attente passe devant
                     await asyncio.sleep(self.attente)
                 async with self._calcul:

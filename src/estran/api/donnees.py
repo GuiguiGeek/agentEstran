@@ -93,6 +93,8 @@ class ContexteApi:
     budgets: Any | None = None
     #: Authentification (EF-TDB-07, ADR 0038) ; ``None`` : interface ouverte (tests, démo).
     acces: GardienAcces | None = None
+    #: Création, clonage, suspension et suppression d'agents (EF-AGT-05, ADR 0036).
+    gestion: Any | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
     _registre_alertes: Any | None = field(default=None, repr=False)
