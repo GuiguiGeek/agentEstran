@@ -1,4 +1,4 @@
-"""Contrats de stockage métier : mémoire, bible, curation et kanban."""
+"""Contrats de stockage métier : mémoire, bible, curation, compétences et kanban."""
 
 from collections.abc import Sequence
 from datetime import datetime
@@ -9,6 +9,7 @@ from estran.interfaces.types import (
     Acteur,
     ActionJournal,
     Carte,
+    Competence,
     Consommation,
     Declenchement,
     DemandeApprobation,
@@ -27,6 +28,7 @@ from estran.interfaces.types import (
     SouvenirTrouve,
     StatutAction,
     StatutBoucle,
+    StatutCompetence,
     StatutEntree,
     StatutEntreeBible,
     StatutSouvenir,
@@ -167,6 +169,48 @@ class JournalCuration(Protocol):
     ) -> list[EcritureCuration]: ...
 
     async def marquer_annulee(self, id_ecriture: str) -> EcritureCuration: ...
+
+
+@runtime_checkable
+@contrat("Competences", "0.1.0")
+class Competences(Protocol):
+    """Magasin des compétences d'une installation (EF-CMPT, ADR 0030).
+
+    Partagé par les agents d'une machine : une compétence appartient à un agent (ou au
+    propriétaire) et n'est visible que de lui, sauf si elle est partagée (EF-CMPT-04). Le
+    magasin ne contient que des compétences approuvées : les propositions du curateur
+    attendent dans la file de validation de l'agent (EF-CMPT-03). Rien n'est effacé :
+    modifier crée une version, l'ancienne passe « remplacée ».
+    """
+
+    async def enregistrer(self, competence: Competence) -> Competence:
+        """Nouvelle compétence, ou nouvelle version si ``nom`` existe déjà (la version
+        active passe « remplacée »). Lève ``ErreurPermanente`` si un autre agent possède ce
+        nom."""
+        ...
+
+    async def lire(self, nom: str, version: int | None = None) -> Competence | None:
+        """Version active (ou la dernière) de ``nom``, ou la version demandée."""
+        ...
+
+    async def lister(
+        self,
+        agent: str | None = None,
+        statuts: Sequence[StatutCompetence] | None = (StatutCompetence.ACTIVE,),
+        avec_partagees: bool = True,
+    ) -> list[Competence]:
+        """Compétences visibles de ``agent`` (les siennes, celles du propriétaire et, si
+        demandé, les partagées), triées par nom. ``agent=None`` : toutes."""
+        ...
+
+    async def historique(self, nom: str) -> list[Competence]:
+        """Toutes les versions de ``nom``, de la plus ancienne à la plus récente."""
+        ...
+
+    async def modifier(self, nom: str, changements: dict[str, Any]) -> Competence:
+        """Change ``statut`` (retirer, réactiver) ou ``partagee`` de la version active ou
+        dernière, sans créer de version."""
+        ...
 
 
 @runtime_checkable

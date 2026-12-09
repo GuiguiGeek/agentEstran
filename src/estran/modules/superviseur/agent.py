@@ -28,6 +28,7 @@ from estran.core.appel_modeles import AppelModeles
 from estran.core.boucle import BoucleAgentique, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete, charger_budgets
 from estran.core.compaction import ArchiveMemoire, CompacteurModele, Compaction
+from estran.core.competences import CatalogueCompetences, OutilCompetence
 from estran.core.config import ConfigEstran
 from estran.core.coordination import Coordinateur, outils_coordination
 from estran.core.curation import CurateurModele, Curation
@@ -48,6 +49,7 @@ from estran.interfaces.modeles import Compacteur, Curateur
 from estran.interfaces.rag import Embedder
 from estran.interfaces.stockage import (
     Bible,
+    Competences,
     JournalBoucle,
     JournalCuration,
     Kanban,
@@ -59,6 +61,7 @@ from estran.interfaces.types import Evenement, MessageModele, Niveau
 from estran.modules.bus import BusSQLite
 from estran.modules.bus.coordination import RegistreCoordinationSQLite
 from estran.modules.canaux import CanalSecours, assembler_canal
+from estran.modules.competences import CompetencesSQLite
 from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
@@ -248,7 +251,8 @@ def assembler(
     """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01).
 
     Mémoire et compaction (lot 2) : bloc projet injecté, outil ``rappel``, curateur de fin de
-    boucle et compaction du contexte, avec les appels de modèles comptés dans les budgets.
+    boucle, compétences (descriptions dans les consignes, outil ``competence``) et compaction
+    du contexte, avec les appels de modèles comptés dans les budgets.
 
     Contrôle (lot 4) : chaque appel de modèle est comptabilisé dans ``commun.db`` et soumis
     aux plafonds ; les actions passent par la politique configurable et le contrôleur
@@ -263,6 +267,8 @@ def assembler(
     curation_reelle = JournalCurationSQLite(base)
     memoire = instrumenter(memoire_reelle, Memoire)
     bible = instrumenter(bible_reelle, Bible)
+    competences_reelles = CompetencesSQLite(dossier.commun_db)
+    competences = instrumenter(competences_reelles, Competences)
     approbations = RegistreApprobationsSQLite(dossier.commun_db)
     consommation = RegistreConsommationSQLite(dossier.commun_db)
     appel = AppelModeles(config_modeles, FournisseurLiteLLM)
@@ -300,6 +306,7 @@ def assembler(
         instrumenter(curation_reelle, JournalCuration),
         config.memoire,
         agent=agent,
+        competences=competences,
     )
     archive = ArchiveMemoire(memoire)
 
@@ -320,11 +327,18 @@ def assembler(
         journal=instrumenter(journal_reel, JournalBoucle),
         generateur=generateur,
         validateur=ValidateurModele(generateur, agent),
-        outils=[OutilRappel(memoire, bible), *outils_coordination(coordinateur, bus_agent)],
+        outils=[
+            OutilRappel(memoire, bible),
+            OutilCompetence(competences, agent),
+            *outils_coordination(coordinateur, bus_agent),
+        ],
         config=config.boucle,
         curation=curation,
         compaction=compaction,
         contexte_projet=InjecteurContexte(memoire, bible, config.memoire),
+        competences=CatalogueCompetences(
+            competences, agent, budget_tokens=config.competences.budget_descriptions_tokens
+        ),
         politique=politique,
         canal=canal,
         budgets=budgets,
@@ -337,7 +351,7 @@ def assembler(
         boucle, appel,
         [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer,
          memoire_reelle.fermer, bible_reelle.fermer, curation_reelle.fermer,
-         bus_agent.fermer, registre_coordination.fermer],
+         competences_reelles.fermer, bus_agent.fermer, registre_coordination.fermer],
         politique, budgets, routeur, kanban_reel, coordinateur, agents_actuels,
     )  # fmt: skip
 

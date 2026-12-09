@@ -707,3 +707,27 @@ def test_coordination_avertie_a_la_cloture_et_reçu_avec_delegations(banc: Banc)
     assert resultat is not None and resultat.recu is not None
     assert resultat.recu.delegations == [{"requete": "r1", "destinataire": "beta", "cout": 0.5}]
     assert coordination.closes == [(id_carte, resultat.boucle, "Fait.")]
+
+
+def test_ef_cmpt_02_descriptions_des_competences_dans_les_consignes(banc: Banc) -> None:
+    async def competences() -> str:
+        return "<competences>\n- publier : quand publier une version\n</competences>"
+
+    modele = FauxModele([finale("Fini.")])
+    banc.carte()
+    boucle = banc.boucle(modele, competences=competences)
+    run(boucle.executer_une_carte())
+    systeme = modele.recus[0][0]
+    assert systeme.role == "system"
+    assert systeme.contenu.endswith("- publier : quand publier une version\n</competences>")
+
+
+def test_des_competences_indisponibles_ne_cassent_pas_la_boucle(banc: Banc) -> None:
+    async def competences() -> str:
+        raise RuntimeError("commun.db verrouillée")
+
+    modele = FauxModele([finale("Fini.")])
+    banc.carte()
+    resultat = run(banc.boucle(modele, competences=competences).executer_une_carte())
+    assert resultat is not None and resultat.statut is StatutBoucle.TERMINEE
+    assert "<competences>" not in str(modele.recus[0][0].contenu)

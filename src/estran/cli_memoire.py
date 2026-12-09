@@ -123,6 +123,7 @@ def executer(
 ) -> int:
     # Imports tardifs : la ligne de commande reste rapide pour les autres sous-commandes.
     from estran.core.curation import Curation
+    from estran.modules.competences import CompetencesSQLite
     from estran.modules.memoire import BibleSQLite, JournalCurationSQLite, MemoireSQLite
     from estran.persistance.installation import initialiser
 
@@ -132,15 +133,19 @@ def executer(
         chemin = dossier.agent_db(args.agent)
         memoire, bible = MemoireSQLite(chemin), BibleSQLite(chemin)
         journal = JournalCurationSQLite(chemin)
+        competences = CompetencesSQLite(dossier.commun_db)
         try:
-            curation = Curation(_SansCurateur(), memoire, bible, journal, agent=args.agent)
+            curation = Curation(
+                _SansCurateur(), memoire, bible, journal, agent=args.agent,
+                competences=competences,
+            )  # fmt: skip
             if args.commande == "memoire":
                 travail = _memoire(args, memoire, journal, curation)
             else:
                 travail = _bible(args, bible)
             return asyncio.run(travail)
         finally:
-            for magasin in (memoire, bible, journal):
+            for magasin in (memoire, bible, journal, competences):
                 magasin.fermer()
     except (ErreurEstran, ValueError) as exc:
         print(exc, file=sys.stderr)

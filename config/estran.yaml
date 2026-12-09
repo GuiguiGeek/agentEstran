@@ -96,6 +96,11 @@ compaction:
   thinkings_conserves: 10           # derniers raisonnements gardés tels quels
   tours_recents: 2                  # derniers tours jamais compactés
 
+# Compétences approuvées (étape 2.6) : seules leurs descriptions sont dans les consignes,
+# l'agent charge le contenu complet avec l'outil « competence ».
+competences:
+  budget_descriptions_tokens: 1500  # 0 : aucune compétence présentée aux boucles
+
 # Superviseur (« estran superviseur ») : un processus par agent, relancé après un crash.
 # modeles.yaml et roles.yaml sont relus à chaud ; ce fichier-ci demande un redémarrage.
 superviseur:
