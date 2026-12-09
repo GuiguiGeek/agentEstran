@@ -865,6 +865,29 @@ class Planificateur:
                     "lister »."
                 )
 
+    async def tableau(self) -> list[dict[str, Any]]:
+        """Déclencheurs, échéances, compteurs et coût mensuel estimé (CLI, API, EF-BUD-05)."""
+        maintenant = self._horloge()
+        lignes: list[dict[str, Any]] = []
+        for nom, d in self.config.declencheurs.items():
+            etat = await self._registre.lire_etat(nom)
+            prochaine = etat.prochaine if etat is not None else None
+            if prochaine is None and d.actif and d.type in (
+                TypeDeclencheur.CRON, TypeDeclencheur.INTERVALLE
+            ):  # fmt: skip
+                prochaine = self._suivante(d, maintenant)
+            estimation = await self.estimer(nom)
+            lignes.append({
+                "nom": nom, "type": d.type.value, "agent": d.agent, "projet": d.carte.projet,
+                "actif": d.actif, "description": d.description,
+                "prochaine": prochaine.isoformat() if prochaine and d.actif else None,
+                "derniere": etat.derniere.isoformat() if etat and etat.derniere else None,
+                "declenchements": etat.nb_declenchements if etat else 0,
+                "ignores": etat.nb_ignores if etat else 0,
+                "estimation": estimation.vers_dict(), "resume_cout": estimation.decrire(),
+            })  # fmt: skip
+        return lignes
+
     async def resume(self) -> str:
         """Liste lisible des déclencheurs, prochaines échéances et coûts (commande Telegram)."""
         if not self.config.declencheurs:

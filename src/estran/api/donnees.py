@@ -81,6 +81,8 @@ class ContexteApi:
     fichier_interface: Path
     etat_superviseur: Callable[[], Mapping[str, Any]] | None = None
     commander: Commander | None = None
+    #: Planificateur du superviseur (étape 4.6) ; absent quand l'API tourne seule.
+    planification: Any | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
 

@@ -193,7 +193,7 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         asyncio.create_task(controle.centre.executer(arret), name="estran-controle"),
         asyncio.create_task(controle.planificateur.executer(arret), name="estran-planification"),
     ]
-    serveur = _serveur_api(lancement, superviseur)
+    serveur = _serveur_api(lancement, superviseur, controle.planificateur)
     tache_api = None
     if serveur is not None:
         tache_api = asyncio.create_task(serveur.servir(), name="estran-api")
@@ -223,7 +223,9 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         await controle.fermer()
 
 
-def _serveur_api(lancement: Lancement, superviseur: Superviseur) -> ServeurApi | None:
+def _serveur_api(
+    lancement: Lancement, superviseur: Superviseur, planificateur: Planificateur | None = None
+) -> ServeurApi | None:
     """Le serveur de l'interface, ou ``None`` s'il est désactivé ou ne peut pas démarrer.
 
     Un problème d'interface (port, adresse refusée) est journalisé mais n'empêche jamais
@@ -246,6 +248,7 @@ def _serveur_api(lancement: Lancement, superviseur: Superviseur) -> ServeurApi |
         lancement.fichiers.fichier_interface,
         etat_superviseur=superviseur.etat.vers_dict,
         commander=commander,
+        planification=planificateur,
     )
     return ServeurApi(
         creer_application(contexte),

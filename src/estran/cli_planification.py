@@ -141,7 +141,7 @@ async def _avec_registre(
             print(f"Événement {entree.id} déposé : le superviseur crée la carte à son "
                   "prochain tour.")  # fmt: skip
             return 0
-        return await _lister(planificateur, registre, config, json_=args.json)
+        return await _lister(planificateur, json_=args.json)
     finally:
         registre.fermer()
         consommation.fermer()
@@ -149,26 +149,9 @@ async def _avec_registre(
             k.fermer()
 
 
-async def _lister(planificateur: Planificateur, registre: Any, config: ConfigPlanification,
-                  *, json_: bool) -> int:  # fmt: skip
-    maintenant = datetime.now(UTC)
-    lignes: list[dict[str, Any]] = []
-    for nom, d in config.declencheurs.items():
-        etat = await registre.lire_etat(nom)
-        prochaine = etat.prochaine if etat is not None and etat.prochaine else None
-        prochaine = prochaine or _prochaine(d, maintenant)
-        estimation = await planificateur.estimer(nom)
-        lignes.append({
-            "nom": nom, "type": d.type.value, "agent": d.agent, "projet": d.carte.projet,
-            "actif": d.actif, "prochaine": prochaine.isoformat() if prochaine else None,
-            "derniere": etat.derniere.isoformat() if etat and etat.derniere else None,
-            "declenchements": etat.nb_declenchements if etat else 0,
-            "ignores": etat.nb_ignores if etat else 0,
-            "estimation": estimation.vers_dict(), "_texte": estimation.decrire(),
-        })  # fmt: skip
+async def _lister(planificateur: Planificateur, *, json_: bool) -> int:
+    lignes = await planificateur.tableau()
     if json_:
-        for ligne in lignes:
-            ligne.pop("_texte")
         print(json.dumps(lignes, indent=2, ensure_ascii=False))
         return 0
     if not lignes:
@@ -181,9 +164,9 @@ async def _lister(planificateur: Planificateur, registre: Any, config: ConfigPla
               f"projet {ligne['projet']}")  # fmt: skip
         if ligne["prochaine"]:
             quand = datetime.fromisoformat(ligne["prochaine"]).astimezone()
-            print(f"  prochaine : {quand:%Y-%m-%d %H:%M}")
+            print(f"  prochaine : {quand:%Y-%m-%d %H:%M %Z}")
         print(f"  cartes créées : {ligne['declenchements']}, écartées : {ligne['ignores']}")
-        print(f"  coût : {ligne['_texte']}")
+        print(f"  coût : {ligne['resume_cout']}")
         total += ligne["estimation"]["cout_mois"] or 0.0
     print(f"Total estimé : ≈ {total:.2f} par mois.")
     return 0
