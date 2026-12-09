@@ -46,6 +46,7 @@ from estran.core.planification import (
 )
 from estran.core.superviseur import Superviseur
 from estran.interfaces.erreurs import ErreurConfiguration
+from estran.modules.assistant.service import Assistant
 from estran.modules.bus import synchroniser_annuaire
 from estran.modules.canaux import assembler_canal, lire_secret
 from estran.modules.coffre import coffre_du_processus
@@ -335,29 +336,46 @@ def _serveur_api(
     async def commander(agent: str, type_: TypeMessage, champs: Mapping[str, Any]) -> bool:
         return await superviseur.commander(agent, type_, **champs)
 
+    def points() -> PointsSauvegarde:
+        return PointsSauvegarde(
+            lancement.dossier,
+            lancement.dossier.depot_etat(lancement.config),
+            dossier_config=lancement.fichiers.estran.parent,
+        )
+
+    assistant = Assistant(
+        lancement.dossier.racine,
+        lancement.fichiers.estran.parent,
+        gestion=(lambda: gestion) if gestion is not None else None,
+        points=points,
+    )
     contexte = ContexteApi(
         lancement.dossier,
         lancement.fichiers.fichier_interface,
         etat_superviseur=superviseur.etat.vers_dict,
         commander=commander,
-        points=lambda: PointsSauvegarde(
-            lancement.dossier,
-            lancement.dossier.depot_etat(lancement.config),
-            dossier_config=lancement.fichiers.estran.parent,
-        ),
+        points=points,
         planification=controle.planificateur if controle is not None else None,
         alertes=controle.alertes if controle is not None else None,
         budgets=controle.budgets if controle is not None else None,
         acces=gardien_pour(api, lancement.dossier.racine),
         gestion=gestion,
         depot_etat=lancement.config.depot_etat,
+        assistant=assistant,
     )
-    return ServeurApi(
+    serveur = ServeurApi(
         creer_application(contexte),
         sock,
         capter_signaux=False,
         fichier_adresse=lancement.dossier.racine / NOM_ADRESSE,
     )
+    if not assistant.termine:
+        journal.warning(
+            "Premier lancement : terminez la configuration dans l'assistant, %s "
+            "(sans écran : « estran assistant --reseau »).",
+            serveur.url,
+        )
+    return serveur
 
 
 @dataclass

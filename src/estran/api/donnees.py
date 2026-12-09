@@ -8,6 +8,7 @@ révisions) et les spans de ``telemetrie.db`` (déjà masqués à l'écriture, E
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping
@@ -98,6 +99,13 @@ class ContexteApi:
     gestion: Any | None = None
     #: Section ``depot_etat`` de ``estran.yaml`` : dépôt distant (EF-VER-07, ADR 0041).
     depot_etat: ConfigDepotEtat | None = None
+    #: Assistant de premier lancement (ADR 0043) ; ``None`` : considéré comme terminé.
+    assistant: Any | None = None
+    #: Assistant ouvert au réseau local (installation sans écran, EF-INS-09) : code à usage
+    #: unique et invitations (``AccesDistant``) ; ``None`` : bouclage seul.
+    distant: Any | None = None
+    #: Appelé quand l'assistant ouvert au réseau se termine (arrêt du serveur).
+    apres_assistant: Callable[[], None] | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
     _registre_alertes: Any | None = field(default=None, repr=False)
@@ -262,6 +270,26 @@ class ContexteApi:
             }
             for t in self.catalogue.themes()
         ]
+
+    # --- Origine des requêtes (assistant ouvert au réseau, ADR 0043) ------------------------
+
+    @staticmethod
+    def requete_locale(request: Any) -> bool:
+        """La requête vient-elle de la machine elle-même (interface de bouclage) ?"""
+        client = getattr(request, "client", None)
+        hote = getattr(client, "host", None)
+        if not hote:
+            # Client de test (pas de socket) : traité comme local.
+            return True
+        try:
+            return ipaddress.ip_address(hote).is_loopback
+        except ValueError:
+            return hote in {"localhost", "testclient"}
+
+    def session_valide(self, request: Any) -> bool:
+        from estran.api.authentification import COOKIE
+
+        return self.acces is None or self.acces.valider(request.cookies.get(COOKIE))
 
     def fermer(self) -> None:
         for kanban in self._kanbans.values():

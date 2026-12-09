@@ -42,9 +42,14 @@ def verifier_hote(hote: str) -> None:
         )
 
 
-def ouvrir_socket(hote: str, port: int) -> socket.socket:
-    """Socket à l'écoute sur ``port``, ou sur un port libre si celui-ci est pris."""
-    verifier_hote(hote)
+def ouvrir_socket(hote: str, port: int, *, reseau: bool = False) -> socket.socket:
+    """Socket à l'écoute sur ``port``, ou sur un port libre si celui-ci est pris.
+
+    ``reseau`` : écoute permise hors bouclage, réservée à l'assistant de premier lancement
+    d'une installation sans écran (code à usage unique, ADR 0043).
+    """
+    if not reseau:
+        verifier_hote(hote)
     adresse = "127.0.0.1" if hote == "localhost" else hote
     famille = socket.AF_INET6 if ":" in adresse else socket.AF_INET
     for essai in (port, 0) if port else (0,):
