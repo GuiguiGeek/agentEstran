@@ -81,5 +81,5 @@ payant, toutes plateformes, tout configurable et relu à chaud, reprise après u
   catégorie ; avec `sans_approbation: [reseau]`, la lecture du web passe sans lui. Le
   propriétaire qui veut plus strict met `sans_approbation: []` et autorise `reseau` pour
   l'agent dans `politique.yaml`.
-- Les délégations du lot 6 (réveil local de l'agent) devront aussi déclencher la
-  vérification d'éligibilité ; la vérification de chaque tour couvre déjà ce cas.
+- Une délégation ou une carte partagée du lot 6 réveille l'agent (`TravailleurAgent.reveiller`)
+  et déclenche la même vérification d'éligibilité que le réveil périodique.

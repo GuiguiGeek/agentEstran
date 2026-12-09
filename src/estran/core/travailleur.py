@@ -132,6 +132,14 @@ class TravailleurAgent:
             self._attente = self.config.attente_min_s
         self._reveil.set()
 
+    def reveiller(self) -> None:
+        """Nouvelle carte arrivée (délégation, kanban partagé) : chercher sans attendre."""
+        self._attente = self.config.attente_min_s
+        if self._interruption_proactive is not None:
+            # Une session proactive en cours s'arrête si la carte est éligible (EF-PRO-03).
+            self._verification = asyncio.ensure_future(self._verifier_proactif())
+        self._reveil.set()
+
     def arreter(self, delai_s: float | None = None) -> None:
         """Arrêt propre demandé localement (signal, fin de l'entrée standard)."""
         self.commande({"type": TypeMessage.ARRETER, "delai_s": delai_s})

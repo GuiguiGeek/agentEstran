@@ -18,6 +18,16 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   (`eligible`, `consigner`), nouveau contrat `SessionsProactives` 0.1.0 et module
   `proactif.sqlite`, migration `0005` de `agent.db`, commande `estran proactif`
   (EF-PRO-01 à 05).
+- Multi-agents, délégation et kanban partagé (lot 6, ADR 0028) : coordinateur dans chaque
+  agent, requête adressée à un agent transformée en carte de son kanban (message balisé
+  comme donnée, sans effet sur les permissions), réponse renvoyée à la clôture avec le
+  résultat et le coût, carte de suite chez le demandeur, refus motivés (profil, profondeur,
+  boucle, budget du demandeur), échéances, profondeur de délégation plafonnée, traces dans
+  la bible des deux agents, coût des cartes déléguées imputé au demandeur et visible dans
+  son reçu, kanban partagé avec prise par mise à jour conditionnelle et bail. Outils
+  `annuaire`, `deleguer`, `ecrire_agents`, `lire_messages`, `partager_carte`,
+  `publier_forum` ; commandes `estran agents delegations | partager | partagees | retirer`
+  (EF-DIR-03, 04, EF-COO-01, 03 à 05, ET-BUS-05 à 07, CU-09).
 - Outils de base, MCP et bac à sable (lot 4, étape 4.5, ADR 0023 et 0024) : catalogue des
   outils (fiche complète, catégories, plateformes) déclarés par points d'entrée `outil.<nom>`
   comme les plugins ; outils de fichiers limités aux dossiers autorisés (`config/outils.yaml`),

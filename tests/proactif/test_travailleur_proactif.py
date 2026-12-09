@@ -154,3 +154,19 @@ def test_arret_pendant_une_session_attend_son_rapport() -> None:
 def test_sans_mode_proactif_rien_ne_change() -> None:
     t = TravailleurAgent(FausseBoucle(), envois, RAPIDE)
     assert asyncio.run(t._session_proactive()) is False
+
+
+def test_ef_pro_03_reveil_local_d_une_delegation() -> None:
+    async def scenario() -> FauxProactif:
+        proactif = FauxProactif()
+        t, _ = demarrer(proactif)
+        tache = asyncio.create_task(t.executer())
+        await jusqu_a(lambda: proactif.en_cours == 1)
+        proactif.eligible = True
+        t.reveiller()  # carte déléguée par un autre agent (lot 6)
+        await jusqu_a(lambda: proactif.interrompues == 1)
+        t.commande({"type": "arreter", "delai_s": 1})
+        await asyncio.wait_for(tache, 2)
+        return proactif
+
+    asyncio.run(scenario())

@@ -351,6 +351,9 @@ class Recu(BaseModel):
     verdict: Verdict | None = None
     #: Décision de routage de la boucle (EF-ROUT-09).
     routage: dict[str, Any] | None = None
+    #: Délégations envoyées depuis la carte, ou dont la carte reçoit la réponse, avec leur
+    #: coût imputé à l'agent (EF-COO-05).
+    delegations: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class EspaceMessage(StrEnum):
@@ -407,6 +410,78 @@ class MessageBus(BaseModel):
     epingle: bool = False
     #: Motif de modération : le message reste tracé mais n'est plus distribué ni affiché.
     modere: str | None = None
+
+
+class EtatDelegation(StrEnum):
+    """Cycle d'une délégation (EF-DIR-03, ADR 0028)."""
+
+    ENVOYEE = "envoyee"
+    ACCEPTEE = "acceptee"
+    TERMINEE = "terminee"
+    ECHOUEE = "echouee"
+    REFUSEE = "refusee"
+    EXPIREE = "expiree"
+
+    @property
+    def finale(self) -> bool:
+        return self not in (EtatDelegation.ENVOYEE, EtatDelegation.ACCEPTEE)
+
+
+class Delegation(BaseModel):
+    """Tâche confiée par un agent (ou le propriétaire) à un autre (EF-DIR-03, EF-COO-03 à 05).
+
+    ``requete`` est l'``id`` du message de requête : il identifie la délégation des deux
+    côtés et sert d'identifiant à la carte créée chez le destinataire.
+    """
+
+    requete: str
+    demandeur: str
+    destinataire: str
+    projet: str = ""
+    carte_demandeur: str | None = None
+    carte_destinataire: str | None = None
+    titre: str = ""
+    profondeur: int = 1
+    #: Agents qui ont délégué jusqu'ici, du premier au dernier (détection des boucles).
+    chaine: list[str] = Field(default_factory=list)
+    etat: EtatDelegation = EtatDelegation.ENVOYEE
+    echeance: datetime | None = None
+    resultat: str = ""
+    cout: float = 0.0
+    reponse: str | None = None
+    carte_suite: str | None = None
+    cree_le: datetime | None = None
+
+
+class EtatCartePartagee(StrEnum):
+    OUVERTE = "ouverte"
+    PRISE = "prise"
+    TERMINEE = "terminee"
+    ECHOUEE = "echouee"
+    ANNULEE = "annulee"
+
+
+class CartePartagee(BaseModel):
+    """Carte ouverte du kanban partagé (EF-COO-01) : le premier agent qui la prend la
+    verrouille, avec un bail renouvelé ; un bail expiré la rend aux autres."""
+
+    id: str = ""
+    projet: str
+    titre: str
+    description: str = ""
+    priorite: int = Field(default=3, ge=1, le=5)
+    criteres: list[str] = Field(default_factory=list)
+    #: Compétences attendues ; vide : tout agent peut la prendre.
+    competences: list[str] = Field(default_factory=list)
+    auteur: str = AUTEUR_PROPRIETAIRE
+    etat: EtatCartePartagee = EtatCartePartagee.OUVERTE
+    preneur: str | None = None
+    bail_echeance: datetime | None = None
+    carte_locale: str | None = None
+    resultat: str = ""
+    cout: float = 0.0
+    revision: int = 0
+    cree_le: datetime | None = None
 
 
 class StatutEvenement(StrEnum):

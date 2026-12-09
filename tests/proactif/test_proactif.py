@@ -278,7 +278,8 @@ def test_magasin_respecte_le_contrat_et_totalise_le_jour(banc: Banc) -> None:
 # --- Sessions --------------------------------------------------------------------------------
 
 
-def test_ef_pro_01_04_session_rapport_termine_et_propositions_bloquees(banc: Banc) -> None:
+def test_ef_pro_04_session_rapport_termine_et_propositions_bloquees(banc: Banc) -> None:
+    """EF-PRO-01 et EF-PRO-04 : une session sur un thème laisse rapport et propositions."""
     generateur = FauxGenerateur([
         reponse("", appel("chercher_web", requete="astro 6")),
         reponse("", appel("lire_page", url="https://exemple.org/astro")),
