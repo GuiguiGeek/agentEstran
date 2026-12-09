@@ -172,6 +172,12 @@ class FichiersConfig:
     #: Fichiers du contrôle (lot 4), relus à chaud ; absents, valeurs par défaut.
     politique: Path = Path("config/politique.yaml")
     budgets: Path = Path("config/budgets.yaml")
+    #: ``interface.yaml`` ; par défaut à côté de ``estran.yaml``.
+    interface: Path | None = None
+
+    @property
+    def fichier_interface(self) -> Path:
+        return self.interface or self.estran.parent / "interface.yaml"
 
     def charger_modeles(self) -> ConfigModeles:
         return charger_config_modeles(self.modeles, self.roles)

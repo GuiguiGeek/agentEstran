@@ -1,0 +1,344 @@
+"""Application FastAPI : API locale et interface web (étape 1.8, ET-UI-01).
+
+Routes, toutes sous ``/api`` sauf les fichiers :
+
+- ``GET /api/etat`` : superviseur et agents ;
+- ``GET /api/agents/{agent}/kanban``, ``POST …/cartes``, ``POST …/cartes/{id}/transition`` ;
+- ``POST /api/agents/{agent}/commandes`` : suspendre, reprendre, message (superviseur requis) ;
+- ``GET /api/journal`` : derniers spans de télémétrie ;
+- ``GET /api/flux`` : flux SSE (état, journal, kanban) pour l'actualisation en direct ;
+- ``GET|PUT /api/interface``, ``GET /api/theme.css`` : apparence (thèmes et réglages) ;
+- ``/polices/…`` : polices de lisibilité embarquées (ET-THM-06) ;
+- le reste : l'application monopage construite dans ``estran/api/statique``.
+
+Sécurité (ET-SEC-06), tant que l'authentification n'existe pas (lot 5) :
+
+- écoute sur l'interface de bouclage uniquement (contrôlé au lancement) ;
+- en-tête ``Host`` limité aux noms locaux, contre le rebond DNS ;
+- toute requête qui modifie quelque chose exige l'en-tête ``X-Estran: 1`` et, si le
+  navigateur l'envoie, une ``Origin`` locale : une page tierce ne peut ni l'envoyer sans
+  pré-vérification CORS, que l'API ne satisfait jamais ;
+- politique de sécurité du contenu stricte (aucun script hors de l'origine).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from pydantic import BaseModel, Field, ValidationError
+from starlette.staticfiles import StaticFiles
+
+from estran import __version__
+from estran.api.donnees import LIBELLES_ETATS, ContexteApi, carte_vers_dict
+from estran.core.liaison import TypeMessage
+from estran.interfaces.erreurs import (
+    CarteIntrouvable,
+    ConflitConcurrent,
+    ErreurConfiguration,
+    TransitionInterdite,
+)
+from estran.interfaces.types import Carte, EtatCarte
+from estran.themes.catalogue import ErreurTheme
+from estran.themes.compilateur import compiler_css
+from estran.themes.modele import ConfigInterface
+from estran.themes.polices import DOSSIER_POLICES, regles_font_face
+
+__all__ = ["DOSSIER_STATIQUE", "EN_TETE_REQUETE", "creer_application"]
+
+DOSSIER_STATIQUE = Path(__file__).resolve().parent / "statique"
+EN_TETE_REQUETE = "x-estran"
+HOTES_LOCAUX = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+METHODES_SURES = frozenset({"GET", "HEAD", "OPTIONS"})
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; "
+    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+)
+
+
+class NouvelleCarte(BaseModel):
+    projet: str = Field(min_length=1, max_length=200)
+    titre: str = Field(min_length=1, max_length=500)
+    description: str = Field(default="", max_length=20_000)
+    priorite: int = Field(default=3, ge=1, le=5)
+    criteres: list[str] = Field(default_factory=list)
+
+
+class DemandeTransition(BaseModel):
+    vers: EtatCarte
+    motif: str | None = Field(default=None, max_length=2000)
+
+
+class Commande(BaseModel):
+    action: Literal["suspendre", "reprendre", "message"]
+    texte: str | None = Field(default=None, max_length=20_000)
+
+
+def _nom_hote(hote: str) -> str:
+    if hote.startswith("["):
+        return hote.split("]")[0] + "]"
+    return hote.rsplit(":", 1)[0] if hote.count(":") == 1 else hote
+
+
+def _erreur(statut: int, message: str) -> JSONResponse:
+    return JSONResponse({"detail": message}, status_code=statut)
+
+
+def creer_application(contexte: ContexteApi) -> FastAPI:
+    app = FastAPI(
+        title="Estran : API locale",
+        version=__version__,
+        docs_url="/api/docs",
+        redoc_url=None,
+        openapi_url="/api/openapi.json",
+    )
+
+    @app.middleware("http")
+    async def securite(
+        request: Request, suivant: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        hote = _nom_hote(request.headers.get("host", ""))
+        if hote not in HOTES_LOCAUX:
+            return _erreur(421, "Hôte refusé : l'API locale ne répond qu'aux noms locaux.")
+        if request.method not in METHODES_SURES:
+            if request.headers.get(EN_TETE_REQUETE) != "1":
+                return _erreur(403, "Requête refusée : en-tête X-Estran manquant.")
+            origine = request.headers.get("origin")
+            if origine and _nom_hote(urlsplit(origine).netloc) not in HOTES_LOCAUX:
+                return _erreur(403, "Requête refusée : origine étrangère.")
+        reponse = await suivant(request)
+        reponse.headers.setdefault("Content-Security-Policy", CSP)
+        reponse.headers.setdefault("X-Content-Type-Options", "nosniff")
+        reponse.headers.setdefault("Referrer-Policy", "no-referrer")
+        reponse.headers.setdefault("X-Frame-Options", "DENY")
+        return reponse
+
+    def agent_connu(agent: str) -> str:
+        try:
+            return contexte.verifier_agent(agent)
+        except KeyError:
+            raise HTTPException(404, f"Agent inconnu : {agent}") from None
+
+    # --- État ----------------------------------------------------------------------------
+
+    @app.get("/api/etat")
+    async def etat() -> dict[str, Any]:
+        return await asyncio.to_thread(contexte.etat)
+
+    # --- Kanban --------------------------------------------------------------------------
+
+    @app.get("/api/agents/{agent}/kanban")
+    async def kanban(agent: str, projet: str | None = None) -> dict[str, Any]:
+        agent_connu(agent)
+        cartes = await contexte.kanban(agent).lister(projet=projet)
+        return {
+            "agent": agent,
+            "etats": [{"id": e.value, "libelle": LIBELLES_ETATS[e]} for e in EtatCarte],
+            "projets": sorted({c.projet for c in cartes}),
+            "cartes": [carte_vers_dict(c) for c in cartes],
+        }
+
+    @app.post("/api/agents/{agent}/cartes", status_code=201)
+    async def creer_carte(agent: str, nouvelle: NouvelleCarte) -> dict[str, Any]:
+        agent_connu(agent)
+        tableau = contexte.kanban(agent)
+        criteres = [c.strip() for c in nouvelle.criteres if c.strip()]
+        id_carte = await tableau.creer(
+            Carte(
+                projet=nouvelle.projet.strip(),
+                titre=nouvelle.titre.strip(),
+                description=nouvelle.description,
+                priorite=nouvelle.priorite,
+                criteres=criteres,
+            )
+        )
+        return carte_vers_dict(await tableau.lire(id_carte))
+
+    @app.post("/api/agents/{agent}/cartes/{id_carte}/transition")
+    async def transitionner(
+        agent: str, id_carte: str, demande: DemandeTransition
+    ) -> dict[str, Any]:
+        agent_connu(agent)
+        try:
+            carte = await contexte.kanban(agent).transitionner(
+                id_carte, demande.vers, motif=demande.motif
+            )
+        except CarteIntrouvable:
+            raise HTTPException(404, "Carte introuvable.") from None
+        except (TransitionInterdite, ConflitConcurrent) as exc:
+            raise HTTPException(409, str(exc)) from None
+        return carte_vers_dict(carte)
+
+    # --- Commandes aux agents ------------------------------------------------------------
+
+    @app.post("/api/agents/{agent}/commandes", status_code=202)
+    async def commander(agent: str, commande: Commande) -> dict[str, Any]:
+        agent_connu(agent)
+        if contexte.commander is None:
+            raise HTTPException(
+                503,
+                "Commandes indisponibles : l'interface ne tourne pas dans le superviseur "
+                "(lancer « estran superviseur »).",
+            )
+        champs: dict[str, Any] = {}
+        if commande.action == "message":
+            texte = (commande.texte or "").strip()
+            if not texte:
+                raise HTTPException(422, "Le message est vide.")
+            champs["texte"] = texte
+        type_ = TypeMessage(commande.action)
+        if not await contexte.commander(agent, type_, champs):
+            raise HTTPException(409, f"L'agent {agent} ne tourne pas en ce moment.")
+        return {"agent": agent, "action": commande.action, "transmise": True}
+
+    # --- Journal -------------------------------------------------------------------------
+
+    @app.get("/api/journal")
+    async def journal(
+        limite: int = Query(100, ge=1, le=1000),
+        agent: str | None = None,
+        statut: str | None = None,
+    ) -> dict[str, Any]:
+        spans = await asyncio.to_thread(contexte.journal, limite=limite, agent=agent, statut=statut)
+        return {"spans": spans}
+
+    # --- Flux en direct ------------------------------------------------------------------
+
+    @app.get("/api/flux")
+    async def flux(request: Request, intervalle: float = Query(1.0, ge=0.2, le=10)) -> Response:
+        async def evenements() -> AsyncIterator[str]:
+            async for nom, donnees in suivre(contexte, intervalle):
+                if await request.is_disconnected():
+                    break
+                yield f"event: {nom}\ndata: {json.dumps(donnees, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            evenements(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
+    # --- Apparence -----------------------------------------------------------------------
+
+    @app.get("/api/interface")
+    async def interface() -> dict[str, Any]:
+        try:
+            config = contexte.config_interface()
+        except ErreurConfiguration as exc:
+            raise HTTPException(500, str(exc)) from None
+        return {"config": config.model_dump(mode="json"), "themes": contexte.themes()}
+
+    @app.put("/api/interface")
+    async def enregistrer_interface(config: ConfigInterface) -> dict[str, Any]:
+        try:
+            await asyncio.to_thread(contexte.enregistrer_interface, config)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return {"config": config.model_dump(mode="json")}
+
+    @app.get("/api/theme.css")
+    async def theme_css(
+        theme: str | None = None,
+        police: str | None = None,
+        schema: str | None = None,
+    ) -> Response:
+        """Feuille du thème ; ``theme``, ``police`` et ``schema`` surchargent la config
+        (aperçu avant enregistrement, tests de chaque thème)."""
+        try:
+            config = contexte.config_interface()
+            surcharge = config.model_dump()
+            if theme:
+                surcharge["theme"] = theme
+            if police:
+                surcharge["reglages"]["police"] = police
+            if schema:
+                surcharge["reglages"]["schema_couleurs"] = schema
+            config = ConfigInterface.model_validate(surcharge)
+            css = regles_font_face("/polices") + compiler_css(contexte.catalogue, config)
+        except (ErreurConfiguration, ErreurTheme, ValidationError) as exc:
+            raise HTTPException(422, str(exc)) from None
+        return Response(css, media_type="text/css", headers={"Cache-Control": "no-store"})
+
+    app.mount("/polices", StaticFiles(directory=DOSSIER_POLICES), name="polices")
+
+    # --- Application monopage ------------------------------------------------------------
+
+    index = DOSSIER_STATIQUE / "index.html"
+    if (DOSSIER_STATIQUE / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=DOSSIER_STATIQUE / "assets"), name="assets")
+
+    @app.get("/", include_in_schema=False)
+    async def accueil() -> Response:
+        if index.is_file():
+            return FileResponse(index, headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(PAGE_NON_CONSTRUITE, status_code=503)
+
+    @app.get("/api/{reste:path}", include_in_schema=False)
+    async def api_inconnue(reste: str) -> Response:
+        raise HTTPException(404, f"Route inconnue : /api/{reste}")
+
+    return app
+
+
+async def suivre(contexte: ContexteApi, intervalle: float) -> AsyncIterator[tuple[str, Any]]:
+    """Émet ``etat`` quand l'état change, ``journal`` pour les nouveaux spans, ``kanban``
+    (nom de l'agent) quand son tableau change, et ``battement`` toutes les 15 s."""
+    dernier_etat: str | None = None
+    # Points de départ relevés avant le premier envoi : seuls les changements suivent.
+    recents = await asyncio.to_thread(contexte.journal, limite=1)
+    dernier_span: str | None = recents[0]["debut"] if recents else None
+    signatures = {
+        agent: await asyncio.to_thread(contexte.signature_kanban, agent)
+        for agent in contexte.dossier.agents_existants()
+    }
+    silence = 0.0
+    while True:
+        envoye = False
+        etat = await asyncio.to_thread(contexte.etat)
+        cle = json.dumps(etat, sort_keys=True, default=str)
+        if cle != dernier_etat:
+            dernier_etat = cle
+            envoye = True
+            yield "etat", etat
+        spans = await asyncio.to_thread(contexte.journal, limite=50, apres=dernier_span)
+        if spans:
+            dernier_span = spans[0]["debut"]
+            envoye = True
+            yield "journal", {"spans": spans}
+        for agent in contexte.dossier.agents_existants():
+            signature = await asyncio.to_thread(contexte.signature_kanban, agent)
+            if signatures.get(agent) != signature:
+                signatures[agent] = signature
+                envoye = True
+                yield "kanban", {"agent": agent}
+        silence = 0.0 if envoye else silence + intervalle
+        if silence >= 15:
+            silence = 0.0
+            yield "battement", {}
+        await asyncio.sleep(intervalle)
+
+
+PAGE_NON_CONSTRUITE = """<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Interface non construite – Estran</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body>
+<main>
+<h1>L'interface web n'est pas encore construite</h1>
+<p>L'API locale fonctionne, mais l'application web n'a pas été compilée. Depuis le dépôt :</p>
+<pre><code>cd ui
+pnpm install
+pnpm build</code></pre>
+<p>Puis rechargez cette page. La documentation de l'API est sur
+<a href="/api/docs">/api/docs</a>.</p>
+</main>
+</body>
+</html>
+"""
