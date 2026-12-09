@@ -391,6 +391,9 @@ class RechercheProactive:
             categories = {str(c) for c in description.get("categories") or []}
             if not nom or not categories or description.get("approbation_requise"):
                 continue
+            # Un outil qui délègue à d'autres outils (sous-agent, ADR 0029) en sortirait.
+            if description.get("hors_proactif"):
+                continue
             if not categories <= {c.value for c in permises}:
                 continue
             if self._politique is not None and not self._politique.outil_permis(

@@ -19,6 +19,15 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `<meter>` (EF-ALR-01 à 03, EF-VIS-05, EF-VIS-11, EF-TDB-01, 02, 05, EF-ACC-06, ET-UI-02,
   ET-OBS-05).
 
+- Sous-agents et résumés du forum (lot 6, ADR 0029) : outil `sous_agent` qui confie une
+  mission courte à un processus enfant éphémère (`python -m estran sous-agent`), à contexte
+  neuf effacé à la fin, avec les outils du parent restreints (jamais élargis, ni
+  coordination, ni mémoire, ni sous-agents), sans attente d'approbation, plafonné par la
+  config et par le reste du budget de la carte du parent, à laquelle son coût est rattaché ;
+  épisode structuré (résultat, décisions, actions, coût) et `Recu.sous_agents`. Résumés
+  périodiques de chaque salon par le modèle du rôle `resume_forum`, réservés par un seul
+  agent, écrits dans `forum/resumes/<salon>/` et indexés dans le RAG de chaque abonné ;
+  commande `estran forum resumes` (EF-COO-02, EF-FOR-05, ET-BUS-08, ET-BUS-10).
 - Recherche proactive en lecture seule (lot 4, étape 4.7, ADR 0033) : quand aucune carte
   n'est éligible, l'agent explore un thème de ses projets (`config/proactif.yaml`, relu à
   chaud, schéma publié) avec les seuls outils de lecture (`lecture`, `reseau`) que la

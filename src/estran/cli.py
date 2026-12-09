@@ -231,7 +231,12 @@ def _analyseur() -> argparse.ArgumentParser:
     )
     agent = sous.add_parser("agent", help="Processus d'un agent (lancé par le superviseur)")
     agent.add_argument("nom", help="Nom de l'agent")
-    for commande in (superviseur, agent):
+    sous_agent = sous.add_parser(
+        "sous-agent",
+        help="Processus d'un sous-agent éphémère (lancé par un agent ; mission sur stdin)",
+    )
+    sous_agent.add_argument("nom", help="Nom de l'agent parent")
+    for commande in (superviseur, agent, sous_agent):
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
         commande.add_argument("--modeles", type=Path, default=Path("config/modeles.yaml"))
@@ -381,6 +386,10 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
         )  # fmt: skip
         if args.commande == "agent":
             return executer_agent(args.nom, dossier, config, fichiers)
+        if args.commande == "sous-agent":
+            from estran.modules.superviseur.sous_agent import executer_sous_agent
+
+            return executer_sous_agent(args.nom, dossier, config, fichiers)
         if args.etat:
             en_marche, etat = lire_etat(dossier)
             print("Superviseur : " + ("en marche" if en_marche else "arrêté"))
@@ -895,7 +904,7 @@ def main(argv: list[str] | None = None) -> int:
         return _demarrage(args)
     if args.commande == "interface":
         return _commande_interface(args)
-    if args.commande in (SOUS_COMMANDE_SERVICE, "agent"):
+    if args.commande in (SOUS_COMMANDE_SERVICE, "agent", "sous-agent"):
         return _commande_superviseur(args)
 
     _analyseur().print_help()

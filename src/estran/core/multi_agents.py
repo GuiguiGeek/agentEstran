@@ -34,6 +34,8 @@ __all__ = [
     "SALON_GENERAL",
     "Abonnements",
     "ConfigAgents",
+    "ConfigResumes",
+    "ConfigSousAgents",
     "LimitesBus",
     "ProfilAgent",
     "Salon",
@@ -98,6 +100,34 @@ class ProfilAgent(_Strict):
     canaux: list[str] = Field(default_factory=list)
     abonnements: Abonnements = Field(default_factory=Abonnements)
     accepte_delegations: bool = True
+    #: L'agent peut lancer des sous-agents à contexte neuf (EF-COO-02, ADR 0029).
+    sous_agents: bool = True
+
+
+class ConfigSousAgents(_Strict):
+    """Sous-agents éphémères (EF-COO-02, ET-BUS-08, ADR 0029)."""
+
+    actif: bool = True
+    #: Durée maximale d'une mission ; au-delà, le processus enfant est arrêté.
+    delai_s: int = Field(default=600, ge=10, le=86_400)
+    #: Plafond de coût d'une mission ; jamais plus que ce qui reste du budget de la carte.
+    plafond_cout: float = Field(default=0.5, gt=0)
+    #: Sous-agents simultanés par agent.
+    simultanes: int = Field(default=2, ge=1, le=16)
+
+
+class ConfigResumes(_Strict):
+    """Résumés périodiques du forum par le modèle du rôle « resume_forum » (EF-FOR-05)."""
+
+    actif: bool = True
+    #: Écart minimal entre deux résumés d'un même salon.
+    intervalle_minutes: int = Field(default=60, ge=1)
+    #: Nouveaux messages nécessaires pour justifier un résumé.
+    messages_min: int = Field(default=5, ge=1)
+    #: Messages au plus par résumé (les plus récents).
+    messages_max: int = Field(default=200, ge=1, le=2000)
+    #: Vérification par chaque agent des salons auxquels il est abonné.
+    verification_s: int = Field(default=60, ge=5)
 
 
 class LimitesBus(_Strict):
@@ -127,6 +157,8 @@ class ConfigAgents(_Strict):
         default_factory=lambda: [Salon(nom=SALON_GENERAL, description="Discussions communes")]
     )
     limites: LimitesBus = Field(default_factory=LimitesBus)
+    sous_agents: ConfigSousAgents = Field(default_factory=ConfigSousAgents)
+    resumes: ConfigResumes = Field(default_factory=ConfigResumes)
     agents: dict[str, ProfilAgent] = Field(default_factory=dict)
 
     @model_validator(mode="after")
