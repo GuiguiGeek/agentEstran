@@ -22,6 +22,7 @@ from estran.interfaces.types import Carte, EtatCarte, Evenement, StatutEvenement
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.telemetrie import PuitsSQLite
 from estran.persistance import DossierDonnees, initialiser
+from estran.persistance.sauvegarde import PointsSauvegarde
 
 MAINTENANT = datetime.now(UTC).replace(microsecond=0)
 
@@ -121,11 +122,20 @@ def main() -> int:
             suivi.update(etat="actif", motif_suspension=None)
         return True
 
+    # Deux points de démonstration pour la page Sauvegardes (EF-SAV-04).
+    dossier_config = racine / "config"
+    dossier_config.mkdir(exist_ok=True)
+    (dossier_config / "estran.yaml").write_text("version_format: 1\n", encoding="utf-8")
+    points = PointsSauvegarde(dossier, racine / "etat-estran", dossier_config=dossier_config)
+    points.creer("Installation", type="manuel", declencheur="manuel")
+    points.creer("fin de carte", type="auto", declencheur="fin_de_carte", agent="principal")
+
     contexte = ContexteApi(
         dossier,
         racine / "interface.yaml",
         etat_superviseur=lambda: ETAT,
         commander=commander,
+        points=lambda: points,
     )
     serveur = ServeurApi(creer_application(contexte), ouvrir_socket("127.0.0.1", args.port))
     print(f"Démonstration : {serveur.url} (données dans {racine})", flush=True)

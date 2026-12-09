@@ -29,6 +29,17 @@ def test_la_config_livree_est_valide() -> None:
         assert config.modeles_pour_role(role)
 
 
+def test_ef_plt_04_config_livree_sans_modele_execute_sur_la_machine() -> None:
+    """La configuration par défaut (Raspberry Pi compris) n'utilise que des modèles en API ou
+    le serveur de modèles du réseau, jamais un modèle lancé sur la machine elle-même."""
+    config = charger_config_modeles(CONFIG / "modeles.yaml", CONFIG / "roles.yaml")
+    for nom in config.registre.noms():
+        modele = config.registre.obtenir(nom)
+        if modele.point_acces:
+            hote = modele.point_acces.split("//", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+            assert hote not in {"localhost", "127.0.0.1", "::1", "[::1]"}, nom
+
+
 def test_mod03_ajouter_un_modele_sans_code(tmp_path: Path) -> None:
     config = charger_config_modeles(*ecrire(tmp_path))
     fort = config.registre.obtenir("fort")

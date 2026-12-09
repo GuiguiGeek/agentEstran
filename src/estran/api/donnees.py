@@ -26,6 +26,7 @@ from estran.interfaces.types import Acteur, Carte, EtatCarte
 from estran.modules.kanban import KanbanSQLite
 from estran.persistance import DossierDonnees
 from estran.persistance.dossiers import verifier_nom_agent
+from estran.persistance.sauvegarde import PointsSauvegarde
 from estran.themes.catalogue import Catalogue
 from estran.themes.modele import ConfigInterface, charger_config_interface
 
@@ -81,6 +82,8 @@ class ContexteApi:
     fichier_interface: Path
     etat_superviseur: Callable[[], Mapping[str, Any]] | None = None
     commander: Commander | None = None
+    #: Points de sauvegarde (EF-SAV-03, 04) ; ``None`` : fonction indisponible.
+    points: Callable[[], PointsSauvegarde] | None = None
     #: Planificateur du superviseur (étape 4.6) ; absent quand l'API tourne seule.
     planification: Any | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)

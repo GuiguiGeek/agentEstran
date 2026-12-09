@@ -1,4 +1,6 @@
 // Parcours au clavier seul : les fonctions clés sont utilisables sans souris (RGAA 7.3, 12.13).
+// EF-ACC-02 (clavier, focus visible), EF-KAN-05 (créer, bloquer, annuler une carte) et
+// EF-KAN-09 (kanban consultable et modifiable depuis le tableau de bord).
 
 import { expect, test } from "@playwright/test";
 

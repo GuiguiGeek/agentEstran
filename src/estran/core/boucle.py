@@ -526,6 +526,7 @@ class BoucleAgentique:
             n: definition_outil(self._descriptions[n]) for n in sorted(self._outils)
         }
         self._curations: set[asyncio.Task[None]] = set()
+        self._orphelines_achevees = False
 
     async def attendre_curations(self) -> None:
         """Attend les curations en cours (arrêt propre, tests)."""
@@ -541,6 +542,9 @@ class BoucleAgentique:
         l'installation ou de l'agent est atteint (EF-BUD-03) : le superviseur espace ses
         recherches jusqu'à la période suivante.
         """
+        if not self._orphelines_achevees:
+            await self.achever_orphelines()
+            self._orphelines_achevees = True
         if self._budgets is not None:
             motif = await self._budgets.motif_blocage(self.agent, None)
             if motif is not None:
@@ -572,6 +576,45 @@ class BoucleAgentique:
                 resultat = ResultatBoucle(StatutBoucle.EN_COURS, carte.id, id_boucle, str(exc))
             s.definir(statut_boucle=resultat.statut.value, motif=resultat.motif)
             return resultat
+
+    async def achever_orphelines(self) -> list[ResultatBoucle]:
+        """Clôt les boucles restées ouvertes alors que leur carte est conclue ou annulée.
+
+        Une panne entre la conclusion de la validation (carte « Terminé ») et la clôture
+        laisserait sinon une boucle ouverte pour toujours et une carte terminée sans reçu
+        (EF-KAN-08), car l'ordonnanceur ne reprend jamais une carte terminée. Même cas pour
+        une carte annulée par le propriétaire pendant une boucle. Appelée une fois au
+        démarrage, avant la première carte (trouvé par la recette 1.10, injection de pannes).
+        """
+        resultats: list[ResultatBoucle] = []
+        for id_boucle, id_carte in await self._journal.boucles_ouvertes():
+            carte = await self._kanban.lire(id_carte)
+            if carte.etat not in (EtatCarte.TERMINE, EtatCarte.ANNULE):
+                continue
+            point = await self._journal.dernier_point(id_boucle)
+            etat = (
+                _Etat.depuis_dict(point.contexte)
+                if point
+                else _Etat(debut=self._horloge().isoformat())
+            )
+            with contexte(agent=self.agent, projet=carte.projet, carte=carte.id,
+                          boucle=id_boucle):  # fmt: skip
+                await self._journal.declarer_inconnues(id_boucle)
+                verdict = Verdict.model_validate(etat.verdict) if etat.verdict else None
+                if carte.etat is EtatCarte.ANNULE:
+                    statut, motif = StatutBoucle.ABANDONNEE, "Carte annulée pendant la boucle."
+                else:
+                    valide = verdict is not None and verdict.valide
+                    statut = StatutBoucle.TERMINEE if valide else StatutBoucle.ECHOUEE
+                    motif = verdict.motif if verdict else ""
+                    faite = ORDRE_ETAPES.index(EtapeBoucle(point.etape)) if point else 0
+                    if faite < ORDRE_ETAPES.index(EtapeBoucle.CURATION):
+                        await self._curer(carte, id_boucle, etat)
+                        await self._point(id_boucle, EtapeBoucle.CURATION, etat)
+                signaler("boucle.orpheline", statut_boucle=statut.value)
+                recu = await self._cloturer(carte, id_boucle, etat, statut, motif, verdict)
+            resultats.append(ResultatBoucle(statut, carte.id, id_boucle, motif, recu))
+        return resultats
 
     # --- Déroulé --------------------------------------------------------------------------
 

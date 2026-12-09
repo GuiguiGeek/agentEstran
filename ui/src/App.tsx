@@ -9,6 +9,7 @@ import { PageAgents } from "./pages/Agents";
 import { PageApparence } from "./pages/Apparence";
 import { PageJournal } from "./pages/Journal";
 import { PageKanban } from "./pages/Kanban";
+import { PageSauvegardes } from "./pages/Sauvegardes";
 
 type Page = { chemin: string; titre: string; contenu: () => ReactNode };
 
@@ -16,6 +17,7 @@ const PAGES: Page[] = [
   { chemin: "/", titre: "Agents", contenu: () => <PageAgents /> },
   { chemin: "/kanban", titre: "Kanban", contenu: () => <PageKanban /> },
   { chemin: "/journal", titre: "Journal", contenu: () => <PageJournal /> },
+  { chemin: "/sauvegardes", titre: "Sauvegardes", contenu: () => <PageSauvegardes /> },
   { chemin: "/apparence", titre: "Apparence", contenu: () => <PageApparence /> },
 ];
 
