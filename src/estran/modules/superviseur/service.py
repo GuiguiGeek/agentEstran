@@ -333,12 +333,14 @@ def _serveur_api(
         budgets=controle.budgets if controle is not None else None,
         acces=gardien_pour(api, lancement.dossier.racine),
         gestion=gestion,
+        arreter=superviseur.arreter,
     )
     return ServeurApi(
         creer_application(contexte),
         sock,
         capter_signaux=False,
         fichier_adresse=lancement.dossier.racine / NOM_ADRESSE,
+        jeton_bureau=contexte.jeton_bureau,
     )
 
 

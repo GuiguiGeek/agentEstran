@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Estran : démarrage</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="chargement.js"></script>
+  </head>
+  <body>
+    <main class="centre">
+      <h1><img src="estran.svg" alt="" /> Estran</h1>
+      <div class="carte">
+        <div class="vague" id="activite" aria-hidden="true"></div>
+        <p class="message" id="message" role="status" aria-live="polite">Démarrage du cœur d'Estran…</p>
+        <p class="attenue" id="detail"></p>
+        <div class="actions" id="actions" hidden>
+          <button type="button" class="principal" id="relancer">Relancer le cœur</button>
+          <button type="button" id="journal">Ouvrir le journal</button>
+        </div>
+      </div>
+      <p class="attenue">
+        Estran continue de tourner quand vous fermez cette fenêtre : retrouvez-le par son icône
+        dans la barre système.
+      </p>
+      <p class="attenue" id="version"></p>
+    </main>
+  </body>
+</html>

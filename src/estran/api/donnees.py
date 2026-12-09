@@ -21,6 +21,7 @@ import yaml
 
 from estran import __version__
 from estran.api.authentification import GardienAcces
+from estran.api.bureau import nouveau_jeton
 from estran.core.kanban import ETATS_FINAUX, TRANSITIONS, TRANSITIONS_DEDIEES
 from estran.core.liaison import TypeMessage
 from estran.interfaces.types import Acteur, Carte, EtatCarte
@@ -95,6 +96,12 @@ class ContexteApi:
     acces: GardienAcces | None = None
     #: Création, clonage, suspension et suppression d'agents (EF-AGT-05, ADR 0036).
     gestion: Any | None = None
+    #: Jeton de l'application de bureau (routes /api/bureau/*, ADR 0044), tiré à chaque
+    #: démarrage et publié dans <racine>/bureau.jeton par le serveur.
+    jeton_bureau: str = field(default_factory=nouveau_jeton)
+    #: Arrêt propre du superviseur demandé par l'application de bureau (ADR 0044) ; absent
+    #: quand l'API tourne seule.
+    arreter: Callable[[], None] | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
     _registre_alertes: Any | None = field(default=None, repr=False)

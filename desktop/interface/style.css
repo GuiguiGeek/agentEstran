@@ -1,0 +1,257 @@
+/* Pages livrées avec l'application de bureau (chargement, mises à jour, désinstallation).
+   Couleurs des thèmes « Estran clair » et « Estran sombre » (contrastes RGAA vérifiés par le
+   moteur de thèmes, ADR 0004) ; suivent le schéma de couleurs, le contraste élevé et la
+   réduction des animations du système (ET-ACC-06). */
+
+:root {
+  color-scheme: light dark;
+  --fond: #f6f4ee;
+  --surface: #ffffff;
+  --surface-relevee: #ece8de;
+  --texte: #1b2329;
+  --texte-attenue: #4b5661;
+  --lien: #0a5a88;
+  --accent: #0b6b78;
+  --texte-sur-accent: #ffffff;
+  --bordure: #6a7580;
+  --separateur: #d5d0c4;
+  --focus: #b02a5b;
+  --succes: #1b6b34;
+  --alerte: #875400;
+  --erreur: #b1261d;
+  font-family: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif;
+  font-size: 100%;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fond: #10161b;
+    --surface: #172028;
+    --surface-relevee: #1f2a34;
+    --texte: #e7ecef;
+    --texte-attenue: #a9b5be;
+    --lien: #7cc3eb;
+    --accent: #4fb2be;
+    --texte-sur-accent: #0b1114;
+    --bordure: #8494a0;
+    --separateur: #2e3b46;
+    --focus: #ffb454;
+    --succes: #7fd49a;
+    --alerte: #f0c36b;
+    --erreur: #ff9a8f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--fond);
+  color: var(--texte);
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+}
+
+.centre {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  margin: 0 0 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+h1 img {
+  width: 3rem;
+  height: 3rem;
+}
+
+.carte > h2:first-child {
+  margin-top: 0;
+}
+
+h2 {
+  font-size: 1.25rem;
+  margin: 2rem 0 0.5rem;
+}
+
+p,
+li {
+  max-width: 65ch;
+}
+
+a {
+  color: var(--lien);
+}
+
+code {
+  font-family: ui-monospace, "Cascadia Mono", Menlo, monospace;
+  background: var(--surface-relevee);
+  padding: 0.1em 0.35em;
+  border-radius: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.carte {
+  background: var(--surface);
+  border: 1px solid var(--separateur);
+  border-radius: 0.75rem;
+  padding: 1.25rem;
+  margin: 1rem 0;
+}
+
+.attenue {
+  color: var(--texte-attenue);
+}
+
+.message {
+  font-size: 1.125rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.erreur {
+  color: var(--erreur);
+  font-weight: 600;
+}
+
+.succes {
+  color: var(--succes);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+button {
+  font: inherit;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.5rem 1.1rem;
+  border-radius: 0.5rem;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+  color: var(--texte);
+  cursor: pointer;
+}
+
+button.principal {
+  background: var(--accent);
+  color: var(--texte-sur-accent);
+}
+
+button.danger {
+  border-color: var(--erreur);
+  background: var(--erreur);
+  color: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  button.danger {
+    color: #10161b;
+  }
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+fieldset {
+  border: 1px solid var(--separateur);
+  border-radius: 0.75rem;
+  padding: 1rem 1.25rem;
+  margin: 1rem 0;
+}
+
+legend {
+  font-weight: 700;
+  padding: 0 0.25rem;
+}
+
+label {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.35rem 0;
+}
+
+input[type="radio"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.15rem;
+  accent-color: var(--accent);
+}
+
+progress {
+  width: 100%;
+  height: 1rem;
+  accent-color: var(--accent);
+}
+
+.notes {
+  white-space: pre-wrap;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Indicateur d'activité décoratif : immobile si le système réduit les animations. */
+.vague {
+  width: 4rem;
+  height: 0.5rem;
+  border-radius: 1rem;
+  background: linear-gradient(90deg, var(--accent) 0 30%, var(--surface-relevee) 30% 100%);
+  background-size: 200% 100%;
+  animation: maree 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes maree {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vague {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  button,
+  .carte,
+  fieldset {
+    border: 2px solid CanvasText;
+  }
+  .vague {
+    background: Highlight;
+  }
+}

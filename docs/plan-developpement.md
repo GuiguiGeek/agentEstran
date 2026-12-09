@@ -162,8 +162,16 @@ Monitoring, en deux pull requests :
       [ADR 0038](adr/0038-authentification-de-l-interface.md),
       [ADR 0039](adr/0039-export-otlp.md)). Reportés : clés d'accès WebAuthn, flux cumulé
       par état du kanban (historique des transitions).
-- [ ] Application Tauri, installateurs, assistant de premier lancement et migration entre
-      machines (EF-GUI, EF-INS, EF-MIG) : à découper à part.
+- [x] Application de bureau Tauri (fenêtre, barre système, cœur gelé en processus compagnon
+      surveillé), installateurs NSIS, DMG, AppImage, .deb, .rpm et .deb arm64 par workflow
+      manuel, signatures minisign et empreintes, mises à jour avec point de sauvegarde et
+      retour arrière, désinstallation qui conserve ou exporte les données (EF-GUI-01,
+      EF-INS-01, 02, 07, 08, ET-PLT-01, 02, 05, ET-ACC-06 ;
+      [ADR 0044](adr/0044-application-de-bureau.md),
+      [ADR 0045](adr/0045-installateurs-et-mises-a-jour.md)). Sans certificat payant : pas
+      de notarisation macOS ni de signature Authenticode.
+- [ ] Assistant de premier lancement et migration entre machines (EF-INS-03 à 06, 09,
+      EF-MIG).
 - [ ] Réglages d'adaptation au premier écran de l'installateur (EF-THM-11).
 
 ## Lot 6 : multi-agents

@@ -1,0 +1,199 @@
+name: Installateurs
+
+# Application de bureau et installateurs natifs (EF-INS-01, EF-INS-02, ET-PLT-01, ET-QUA-05 ;
+# ADR 0044, 0045). Lancement manuel uniquement (onglet Actions > Installateurs > Run workflow) :
+# sur un dépôt privé, macOS et Windows consomment vite le quota gratuit. Construire une seule
+# cible pour un essai, toutes pour une version.
+#
+# Signature sans certificat payant (décision du 8 déc. 2026, aucun surcoût) :
+# - clé minisign gratuite (`pnpm tauri signer generate`) : secret TAURI_SIGNING_PRIVATE_KEY
+#   (et TAURI_SIGNING_PRIVATE_KEY_PASSWORD), clé publique dans la variable du dépôt
+#   TAURI_UPDATER_PUBKEY. Sans elles, les installateurs sont construits sans mises à jour
+#   automatiques ni signatures ;
+# - macOS : signature ad hoc, sans notarisation (Gatekeeper demande une ouverture manuelle) ;
+# - Windows : installateur non signé Authenticode (SmartScreen avertit au premier lancement).
+
+on:
+  workflow_dispatch:
+    inputs:
+      cibles:
+        description: Cibles à construire
+        type: choice
+        default: toutes
+        options: [toutes, linux-x64, linux-arm64, windows-x64, macos-arm64, macos-x64]
+      publier:
+        description: Créer une version brouillon (Releases) avec latest.json et SHA256SUMS
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  UV_PYTHON_PREFERENCE: only-managed
+  PYINSTALLER: pyinstaller==6.22.3
+
+jobs:
+  preparer:
+    name: Version et cibles
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      matrice: ${{ steps.m.outputs.matrice }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: echo "version=$(python3 desktop/outils/publication.py version)" >> "$GITHUB_OUTPUT"
+      - id: m
+        env:
+          CIBLES: ${{ inputs.cibles }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, os
+          toutes = [
+              # Ubuntu 22.04 : glibc 2.35, l'AppImage et le .deb tournent aussi sur les
+              # distributions plus anciennes que celle de la machine de construction.
+              {"cible": "linux-x64", "os": "ubuntu-22.04", "paquets": "appimage,deb,rpm"},
+              # Raspberry Pi OS 64 bits (Bookworm) : paquet .deb arm64.
+              {"cible": "linux-arm64", "os": "ubuntu-22.04-arm", "paquets": "deb"},
+              {"cible": "windows-x64", "os": "windows-latest", "paquets": "nsis"},
+              {"cible": "macos-arm64", "os": "macos-latest", "paquets": "app,dmg"},
+              {"cible": "macos-x64", "os": "macos-15-intel", "paquets": "app,dmg"},
+          ]
+          choix = os.environ["CIBLES"]
+          retenues = [c for c in toutes if choix in ("toutes", c["cible"])]
+          print("matrice=" + json.dumps({"include": retenues}))
+          EOF
+
+  construire:
+    name: ${{ matrix.cible }}
+    needs: preparer
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.preparer.outputs.matrice) }}
+    env:
+      VERSION: ${{ needs.preparer.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --global pnpm@10.28.0
+
+      - name: Dépendances système (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev patchelf rpm file
+
+      # 1. Interface web, embarquée dans le cœur.
+      - run: uv sync --locked
+      - working-directory: ui
+        run: pnpm install --frozen-lockfile && pnpm build
+
+      # 2. Cœur Python gelé en exécutable autonome (ET-PLT-01), puis essai de fumée.
+      - name: Gel du cœur (PyInstaller)
+        run: uv run --with "$PYINSTALLER" pyinstaller --noconfirm --log-level WARN desktop/coeur/estran-coeur.spec
+      - name: Fumée du cœur gelé
+        run: |
+          exe=dist/estran-coeur/estran-coeur
+          [ -f "$exe.exe" ] && exe="$exe.exe"
+          "$exe" --version
+          "$exe" -I -c "import sys; print('interpréteur', sys.version_info[:2])"
+          dossier="$RUNNER_TEMP/essai-bureau"
+          "$exe" bureau preparer --dossier "$dossier"
+          test -f "$dossier/config/estran.yaml"
+          "$exe" donnees initialiser --racine "$RUNNER_TEMP/essai-racine" --agent principal
+      - name: Cœur dans les ressources de l'application
+        run: |
+          rm -rf desktop/src-tauri/coeur
+          mkdir -p desktop/src-tauri/coeur
+          cp -R dist/estran-coeur desktop/src-tauri/coeur/estran-coeur
+
+      # 3. Application Tauri et installateurs.
+      - working-directory: desktop
+        run: pnpm install --frozen-lockfile
+      - name: Surcharge de configuration (version, clé publique)
+        env:
+          CLE_PUBLIQUE: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          CLE_PRIVEE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          uv run python - <<'EOF'
+          import json, os
+          cle = os.environ.get("CLE_PUBLIQUE", "").strip()
+          signer = bool(cle and os.environ.get("CLE_PRIVEE", "").strip())
+          surcharge = {
+              "version": os.environ["VERSION"],
+              "bundle": {"createUpdaterArtifacts": signer},
+              "plugins": {"updater": {"pubkey": cle if signer else ""}},
+          }
+          with open("desktop/src-tauri/surcharge.json", "w", encoding="utf-8") as f:
+              json.dump(surcharge, f)
+          print("Mises à jour signées :", "oui" if signer else "non (clé absente)")
+          EOF
+      - name: Construction de l'application et des installateurs
+        working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          DEPOT_MAJ_ESTRAN: ${{ github.server_url }}/${{ github.repository }}
+        run: pnpm tauri build --bundles "${{ matrix.paquets }}" --config src-tauri/surcharge.json
+
+      - name: Livrables, signatures et empreintes
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          sortie="livrables/${{ matrix.cible }}"
+          uv run python desktop/outils/publication.py collecter \
+            --bundle desktop/src-tauri/target/release/bundle \
+            --cible "${{ matrix.cible }}" --version "$VERSION" --sortie "$sortie"
+          # Chaque livrable reçoit une signature minisign (ET-QUA-05), pas seulement ceux
+          # qui servent aux mises à jour.
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            for f in "$sortie"/*; do
+              case "$f" in *.sig) continue ;; esac
+              [ -f "$f.sig" ] || (cd desktop && pnpm tauri signer sign "$GITHUB_WORKSPACE/$f" > /dev/null)
+            done
+          fi
+          ls -la "$sortie"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: estran-${{ matrix.cible }}
+          path: livrables/${{ matrix.cible }}
+          retention-days: 14
+
+  publier:
+    name: Version brouillon
+    if: inputs.publier
+    needs: [preparer, construire]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.preparer.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          path: livrables
+      - name: latest.json et SHA256SUMS
+        run: |
+          for d in livrables/estran-*; do mv "$d" "livrables/${d#livrables/estran-}"; done
+          python3 desktop/outils/publication.py manifeste --entree livrables \
+            --version "$VERSION" --depot "${{ github.server_url }}/${{ github.repository }}" \
+            --notes "Voir CHANGELOG.md" --sortie publication
+      - name: Version brouillon (à relire, puis publier à la main)
+        run: |
+          gh release create "v$VERSION" publication/* --draft --target "${{ github.sha }}" \
+            --title "Estran $VERSION" --notes-file CHANGELOG.md

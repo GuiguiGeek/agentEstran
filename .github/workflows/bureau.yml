@@ -1,0 +1,63 @@
+name: Application de bureau
+
+# Contrôles de l'application de bureau (ADR 0044), seulement quand elle change : Rust (clippy,
+# tests), pages livrées (axe-core) et outils de publication. Linux x64 seul, comme la CI.
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/bureau.yml"
+      - ".github/workflows/installateurs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bureau-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust (clippy, tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/src-tauri/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      # Le cœur gelé n'est construit que par le workflow « Installateurs » : un dossier
+      # de ressources vide suffit pour compiler.
+      - run: mkdir -p coeur/estran-coeur && touch coeur/estran-coeur/.garde
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  pages:
+    name: Pages locales et accessibilité
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --global pnpm@10.28.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+        env:
+          CI: "1"

@@ -45,3 +45,5 @@ celle qui la remplace.
 | [0038](0038-authentification-de-l-interface.md) | Authentification de l'interface | proposée |
 | [0039](0039-export-otlp.md) | Export OTLP vers un outil d'observabilité externe | proposée |
 | [0040](0040-files-des-ressources-partagees.md) | Files des ressources partagées, avec priorité et quota par agent | proposée |
+| [0044](0044-application-de-bureau.md) | Application de bureau Tauri et cœur Python en processus compagnon | proposée |
+| [0045](0045-installateurs-et-mises-a-jour.md) | Installateurs natifs, signatures, mises à jour et désinstallation | proposée |
