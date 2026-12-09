@@ -16,7 +16,9 @@ profil_materiel: auto
 
 langue: fr
 
+# API locale et interface web (servies par « estran superviseur » ou « estran interface »).
 api:
+  actif: true       # le superviseur sert l'interface à l'adresse affichée dans son journal
   hote: 127.0.0.1   # interface de bouclage uniquement par défaut (ET-SEC-06)
   port: 8765        # remplacé automatiquement s'il est occupé (ET-PLT-04)
 
@@ -72,7 +74,26 @@ boucle:
   bail_s: 300                       # verrou d'une carte, renouvelé à chaque tour
   longueur_resultat_max: 20000      # caractères d'un résultat d'outil remis au modèle
   erreurs_outils_avant_escalade: 3  # erreurs d'outil d'affilée : carte relancée au niveau supérieur
-  seuil_compaction_tokens: 100000   # appel du compacteur (lot 2) au-delà
+
+# Mémoire, bible et curateur de fin de boucle (lot 2).
+memoire:
+  budget_injection_tokens: 2000     # bloc projet injecté au début de chaque boucle
+  decisions_injectees_max: 10       # décisions actives de la bible injectées au plus
+  demi_vie_jours: 30                # une entrée inutilisée perd la moitié de sa priorité
+  seuil_confiance: 0.6              # en dessous : file de validation humaine
+  voisins_curation: 8               # entrées proches montrées au curateur
+  reprises_par_curation: 3          # curations ratées retentées à chaque fin de boucle
+
+# Compaction du contexte de travail : mesurée après chaque tour avec le tokenizer du modèle.
+compaction:
+  seuil_pourcentage: 60             # de la fenêtre du modèle actif…
+  seuil_tokens: null                # … ou un seuil fixe en tokens, prioritaire s'il est donné
+  fenetre_par_defaut: 128000        # fenêtre supposée si le modèle est inconnu
+  age_micro_tours: 3                # micro-compaction : résultats d'outils de plus de 3 tours…
+  taille_micro_tokens: 400          # … et de plus de 400 tokens, archivés et résumés
+  extrait_caracteres: 300           # extrait gardé à la place d'un résultat archivé
+  thinkings_conserves: 10           # derniers raisonnements gardés tels quels
+  tours_recents: 2                  # derniers tours jamais compactés
 
 # Superviseur (« estran superviseur ») : un processus par agent, relancé après un crash.
 # modeles.yaml et roles.yaml sont relus à chaud ; ce fichier-ci demande un redémarrage.

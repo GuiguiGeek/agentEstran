@@ -124,6 +124,16 @@ class AppelModeles:
             raise ErreurPermanente(f"Modèle forcé inutilisable : {nom!r} ({exc})") from exc
         return await self.generer_avec(chaine, messages, outils, parametres)
 
+    async def compter_pour_niveau(
+        self, niveau: Niveau, messages: Sequence[MessageModele], agent: str | None = None
+    ) -> tuple[int, int]:
+        """Taille de ``messages`` pour le premier modèle du niveau, et sa fenêtre (EF-CMP-01).
+
+        Tokenizer du modèle (API du fournisseur ou local) ; estimation prudente en repli.
+        """
+        entree = self.config.modeles_pour_niveau(niveau, agent)[0]
+        return await self.fournisseur(entree).compter_tokens(messages), entree.fenetre
+
     async def generer_pour_role(
         self,
         role: Role,

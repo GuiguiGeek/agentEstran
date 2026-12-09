@@ -108,6 +108,19 @@ uv run estran controle commande "/approuver <demande>"
 uv run estran controle journal                        # vérifier le journal chaîné
 ```
 
+### Interface web
+
+```sh
+cd ui && pnpm install && pnpm build && cd ..   # une fois (Node 22, pnpm 10)
+uv run estran superviseur                      # sert aussi l'interface : http://127.0.0.1:8765/
+uv run estran interface --ouvrir               # ou l'interface seule, sans commandes aux agents
+```
+
+Quatre écrans accessibles au clavier et aux lecteurs d'écran : agents (suspendre, reprendre,
+envoyer un message), kanban, journal et apparence (thème, police pour la basse vision ou la
+dyslexie, taille du texte, contraste). L'interface n'écoute que sur la machine elle-même ;
+voir [ui/README.md](ui/README.md) et l'ADR 0015.
+
 Pour le développement local, copier `.env.example` en `.env` (fichier jamais versionné). Toute
 valeur de `estran.yaml` peut être surchargée par une variable `ESTRAN_<CHEMIN>`, les niveaux
 étant séparés par deux soulignés : `ESTRAN_API__PORT=8800`. Les secrets ne sont jamais écrits
@@ -141,7 +154,7 @@ src/estran/
   api/           API locale HTTP et WebSocket (lot 1)
   cli.py         ligne de commande « estran »
 config/          configuration par défaut et schémas JSON publiés
-ui/              interface web TypeScript (lot 1, puis lot 5)
+ui/              interface web TypeScript, React Aria (étape 1.8, enrichie au lot 5)
 desktop/         application Tauri et installateurs (lot 5)
 evals/           jeu de tâches de référence
 tests/           unitaires, conformité, architecture (puis intégration, bout en bout)

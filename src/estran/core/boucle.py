@@ -56,7 +56,7 @@ from estran.interfaces.erreurs import (
     ErreurPermanente,
     ErreurTemporaire,
 )
-from estran.interfaces.modeles import Compacteur, Curateur, Routeur, Validateur
+from estran.interfaces.modeles import Routeur, Validateur
 from estran.interfaces.outils import Outil, PolitiqueApprobation
 from estran.interfaces.stockage import JournalBoucle, Kanban, RegistreApprobations
 from estran.interfaces.types import (
@@ -82,6 +82,8 @@ from estran.interfaces.types import (
 
 __all__ = [
     "BoucleAgentique",
+    "CompactionBoucle",
+    "CurationBoucle",
     "EtapeBoucle",
     "FileMessagesProprietaire",
     "OutilVerifiable",
@@ -150,6 +152,28 @@ class GenerateurRole(Protocol):
         parametres: dict[str, Any] | None = None,
         agent: str | None = None,
     ) -> ResultatAppel: ...
+
+
+@runtime_checkable
+class CompactionBoucle(Protocol):
+    """Garde le contexte sous le seuil : ``estran.core.compaction.Compaction`` (EF-CMP).
+
+    ``contexte`` porte ``projet``, ``carte``, ``boucle`` et ``niveau`` ; ne doit pas lever.
+    """
+
+    async def reduire(
+        self, messages: Sequence[MessageModele], contexte: dict[str, Any]
+    ) -> list[MessageModele]: ...
+
+
+@runtime_checkable
+class CurationBoucle(Protocol):
+    """Rangement du delta d'une boucle en fin de cycle : ``estran.core.curation.Curation``.
+
+    Ne doit jamais lever (EF-CUR-06) ; la boucle l'appelle en tâche de fond.
+    """
+
+    async def traiter(self, delta: dict[str, Any]) -> Any: ...
 
 
 @runtime_checkable
@@ -458,8 +482,8 @@ class BoucleAgentique:
         config: ConfigBoucle | None = None,
         messages: FileMessagesProprietaire | None = None,
         routeur: Routeur | None = None,
-        compacteur: Compacteur | None = None,
-        curateur: Curateur | None = None,
+        compaction: CompactionBoucle | None = None,
+        curation: CurationBoucle | None = None,
         canal: Canal | None = None,
         contexte_projet: FournisseurContexte | None = None,
         budgets: GardienBudgets | None = None,
@@ -478,8 +502,8 @@ class BoucleAgentique:
         self._politique: PolitiqueApprobation = politique or PolitiqueParDefaut()
         self._ordonnanceur = Ordonnanceur(kanban, agent, self.config.bail_s)
         self._routeur = routeur
-        self._compacteur = compacteur
-        self._curateur = curateur
+        self._compaction = compaction
+        self._curation = curation
         self._canal = canal
         self._contexte_projet = contexte_projet
         self._budgets = budgets
@@ -839,7 +863,7 @@ class BoucleAgentique:
                     [str(reponse.get("contenu", "")), *(str(m.contenu) for m in resultats)]
                 )
                 etat.detecteur = detecteur.etat()
-                await self._compacter(etat)
+                await self._compacter(carte, id_boucle, etat)
                 await self._point(id_boucle, EtapeBoucle.TOURS, etat)
                 if motif is not None:
                     raise _Arret(f"Coupe-circuit : {motif}.", coupe_circuit=True)
@@ -1007,13 +1031,18 @@ class BoucleAgentique:
             s.definir(statut_action=StatutAction.FAITE.value)
         return _tronquer(texte, maximum)
 
-    async def _compacter(self, etat: _Etat) -> None:
-        """Crochet de compaction : le compacteur arrive au lot 2 (EF-CMP)."""
-        if self._compacteur is None:
+    async def _compacter(self, carte: Carte, id_boucle: str, etat: _Etat) -> None:
+        """Après chaque tour : mesure et, au-delà du seuil, compaction (EF-CMP)."""
+        if self._compaction is None:
             return
-        estimation = sum(len(str(m.contenu)) for m in etat.messages) // 4
-        if estimation > self.config.seuil_compaction_tokens:
-            etat.messages = list(await self._compacteur.micro_compacter(etat.messages))
+        contexte_compaction = {
+            "projet": carte.projet, "carte": carte.id, "boucle": id_boucle,
+            "niveau": etat.niveau, "agent": self.agent,
+        }  # fmt: skip
+        try:
+            etat.messages = list(await self._compaction.reduire(etat.messages, contexte_compaction))
+        except Exception as exc:  # le contexte reste tel quel ; le prochain tour réessaiera
+            signaler("boucle.compaction", statut=StatutEvenement.ERREUR, erreur=str(exc))
 
     async def _valider(self, carte: Carte, id_boucle: str, etat: _Etat) -> Carte:
         if etat.verdict is None:
@@ -1057,22 +1086,35 @@ class BoucleAgentique:
         return carte
 
     async def _curer(self, carte: Carte, id_boucle: str, etat: _Etat) -> None:
-        if self._curateur is None:
+        if self._curation is None:
             return
         actions = await self._journal.actions(id_boucle)
         delta = {
+            "boucle": id_boucle,
             "carte": carte.id,
             "projet": carte.projet,
+            "titre": carte.titre,
             "resultat": etat.resultat,
             "verdict": etat.verdict,
-            "actions": [a.model_dump(mode="json") for a in actions],
+            "actions": [
+                {
+                    **a.model_dump(mode="json"),
+                    "risque": self._descriptions.get(a.outil, {}).get("risque"),
+                    "approbation": "proprietaire" if a.cle_idempotence in etat.approuvees
+                    else None,
+                }
+                for a in actions
+            ],
             "messages_proprietaire": list(etat.messages_proprietaire),
-        }
-        curateur = self._curateur
+        }  # fmt: skip
+        curation = self._curation
 
         async def curer() -> None:
             with span("boucle.curation"):
-                await curateur.proposer(delta)
+                try:
+                    await curation.traiter(delta)
+                except Exception as exc:  # la boucle suivante ne doit jamais en pâtir
+                    signaler("boucle.curation", statut=StatutEvenement.ERREUR, erreur=str(exc))
 
         tache = asyncio.create_task(curer())
         self._curations.add(tache)

@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.request
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,7 @@ def environnement() -> dict[str, str]:
         "ESTRAN_SUPERVISEUR__REDEMARRAGE_INITIAL_S": "0.2",
         "ESTRAN_SUPERVISEUR__INTERVALLE_BATTEMENT_S": "0.5",
         "ESTRAN_SUPERVISEUR__BATTEMENT_MAX_S": "5",
+        "ESTRAN_API__PORT": "0",  # port libre : plusieurs tests peuvent tourner en même temps
     }
 
 
@@ -126,6 +128,42 @@ def test_superviseur_relance_un_agent_tue_puis_s_arrete_proprement(
     assert final["arret"] is True
     assert final["agents"]["alpha"]["etat"] == "arrete"
     assert lire_etat(DossierDonnees(racine))[0] is False
+
+
+def _http(url: str, corps: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+    requete = urllib.request.Request(
+        url,
+        data=None if corps is None else json.dumps(corps).encode("utf-8"),
+        headers={"Content-Type": "application/json", "X-Estran": "1"},
+        method="GET" if corps is None else "POST",
+    )
+    with urllib.request.urlopen(requete, timeout=10) as reponse:
+        return reponse.status, json.loads(reponse.read())
+
+
+def test_interface_servie_par_le_superviseur_et_commandes_aux_agents(
+    superviseur: tuple[subprocess.Popen[bytes], Path],
+) -> None:
+    """Étape 1.8 : le superviseur sert l'API et transmet suspension et reprise."""
+    processus, racine = superviseur
+    attendre(lambda: agent(racine).get("etat") == "inactif")
+    adresse = racine / "interface.json"
+    url = attendre(lambda: adresse.is_file() and json.loads(adresse.read_text("utf-8"))["url"])
+    assert url.startswith("http://127.0.0.1:")
+
+    statut, donnees = _http(url + "api/etat")
+    assert statut == 200
+    assert donnees["superviseur"]["en_marche"] is True
+    assert donnees["commandes_disponibles"] is True
+
+    statut, _ = _http(url + "api/agents/alpha/commandes", {"action": "suspendre"})
+    assert statut == 202
+    attendre(lambda: _http(url + "api/etat")[1]["agents"][0]["etat"] == "suspendu")
+    _http(url + "api/agents/alpha/commandes", {"action": "reprendre"})
+    attendre(lambda: _http(url + "api/etat")[1]["agents"][0]["etat"] == "inactif")
+
+    assert arreter_proprement(processus) == 0
+    assert not adresse.exists()
 
 
 def test_verrou_un_seul_superviseur(tmp_path: Path) -> None:

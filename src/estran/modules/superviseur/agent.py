@@ -18,7 +18,7 @@ import queue
 import signal
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -27,9 +27,12 @@ from typing import IO, Any, ClassVar
 from estran.core.appel_modeles import AppelModeles
 from estran.core.boucle import BoucleAgentique, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete, charger_budgets
+from estran.core.compaction import ArchiveMemoire, CompacteurModele, Compaction
 from estran.core.config import ConfigEstran
+from estran.core.curation import CurateurModele, Curation
 from estran.core.evenements import BusEvenements, bus, definir_bus, instrumenter
 from estran.core.liaison import TypeMessage, decoder, encoder
+from estran.core.memoire import InjecteurContexte, OutilRappel
 from estran.core.politique import (
     ConfigPolitique,
     ControleurIndependant,
@@ -39,17 +42,23 @@ from estran.core.politique import (
 from estran.core.registre_modeles import ConfigModeles, charger_config_modeles
 from estran.core.routage import ConfigRoutage, RouteurRegles, charger_routage
 from estran.core.travailleur import TravailleurAgent
+from estran.interfaces.modeles import Compacteur, Curateur
+from estran.interfaces.rag import Embedder
 from estran.interfaces.stockage import (
+    Bible,
     JournalBoucle,
+    JournalCuration,
     Kanban,
+    Memoire,
     RegistreApprobations,
     RegistreConsommation,
 )
-from estran.interfaces.types import Evenement
+from estran.interfaces.types import Evenement, MessageModele, Niveau
 from estran.modules.canaux import CanalSecours, assembler_canal
 from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
+from estran.modules.memoire import BibleSQLite, JournalCurationSQLite, MemoireSQLite
 from estran.modules.modeles import FournisseurLiteLLM
 from estran.persistance import DossierDonnees
 
@@ -162,6 +171,12 @@ class FichiersConfig:
     politique: Path = Path("config/politique.yaml")
     budgets: Path = Path("config/budgets.yaml")
     routage: Path = Path("config/routage.yaml")
+    #: ``interface.yaml`` ; par défaut à côté de ``estran.yaml``.
+    interface: Path | None = None
+
+    @property
+    def fichier_interface(self) -> Path:
+        return self.interface or self.estran.parent / "interface.yaml"
 
     def charger_modeles(self) -> ConfigModeles:
         return charger_config_modeles(self.modeles, self.roles)
@@ -216,13 +231,22 @@ def assembler(
 ) -> AgentAssemble:
     """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01).
 
+    Mémoire et compaction (lot 2) : bloc projet injecté, outil ``rappel``, curateur de fin de
+    boucle et compaction du contexte, avec les appels de modèles comptés dans les budgets.
+
     Contrôle (lot 4) : chaque appel de modèle est comptabilisé dans ``commun.db`` et soumis
     aux plafonds ; les actions passent par la politique configurable et le contrôleur
     indépendant ; les demandes d'approbation vont au registre partagé et au canal.
     """
     routage = config_routage or ConfigRoutage()
-    kanban_reel = KanbanSQLite(dossier.agent_db(agent), plafond_escalades=routage.plafond_escalades)
-    journal_reel = JournalBoucleSQLite(dossier.agent_db(agent), dossier.objets)
+    base = dossier.agent_db(agent)
+    kanban_reel = KanbanSQLite(base, plafond_escalades=routage.plafond_escalades)
+    journal_reel = JournalBoucleSQLite(base, dossier.objets)
+    memoire_reelle = MemoireSQLite(base, embedder=_embedder(dossier))
+    bible_reelle = BibleSQLite(base)
+    curation_reelle = JournalCurationSQLite(base)
+    memoire = instrumenter(memoire_reelle, Memoire)
+    bible = instrumenter(bible_reelle, Bible)
     approbations = RegistreApprobationsSQLite(dossier.commun_db)
     consommation = RegistreConsommationSQLite(dossier.commun_db)
     appel = AppelModeles(config_modeles, FournisseurLiteLLM)
@@ -243,13 +267,38 @@ def assembler(
     def delai_approbation() -> timedelta:
         return timedelta(minutes=politique.config.expiration_approbation_minutes)
 
+    curation = Curation(
+        instrumenter(CurateurModele(generateur, agent), Curateur),
+        memoire,
+        bible,
+        instrumenter(curation_reelle, JournalCuration),
+        config.memoire,
+        agent=agent,
+    )
+    archive = ArchiveMemoire(memoire)
+
+    async def compter(messages: Sequence[MessageModele], ctx: dict[str, Any]) -> tuple[int, int]:
+        niveau = Niveau(ctx.get("niveau") or Niveau.STANDARD.value)
+        return await appel.compter_pour_niveau(niveau, messages, agent)
+
+    compaction = Compaction(
+        instrumenter(CompacteurModele(generateur, archive, agent=agent), Compacteur),
+        archive,
+        config.compaction,
+        compteur=compter,
+    )
+
     boucle = BoucleAgentique(
         agent=agent,
         kanban=instrumenter(kanban_reel, Kanban),
         journal=instrumenter(journal_reel, JournalBoucle),
         generateur=generateur,
         validateur=ValidateurModele(generateur, agent),
+        outils=[OutilRappel(memoire, bible)],
         config=config.boucle,
+        curation=curation,
+        compaction=compaction,
+        contexte_projet=InjecteurContexte(memoire, bible, config.memoire),
         politique=politique,
         canal=canal,
         budgets=budgets,
@@ -259,9 +308,25 @@ def assembler(
     )
     return AgentAssemble(
         boucle, appel,
-        [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer],
+        [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer,
+         memoire_reelle.fermer, bible_reelle.fermer, curation_reelle.fermer],
         politique, budgets, routeur, kanban_reel,
     )  # fmt: skip
+
+
+def _embedder(dossier: DossierDonnees) -> Embedder | None:
+    """Embedding local du RAG s'il est téléchargé ; sinon recherche plein texte seule."""
+    from estran.modules.rag.embedding import (
+        E5_SMALL_INT8,
+        EmbedderONNX,
+        dossier_modele,
+        modele_present,
+    )
+
+    chemin = dossier_modele(dossier.racine, E5_SMALL_INT8)
+    if not modele_present(E5_SMALL_INT8, chemin):
+        return None
+    return EmbedderONNX(chemin)
 
 
 def executer_agent(

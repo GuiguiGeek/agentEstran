@@ -34,8 +34,9 @@ __all__ = ["compiler_css", "couche", "jetons_effectifs", "nom_variable"]
 
 PREFIXE = "--estran-"
 POLICES_ADAPTEES = {
-    # Polices libres conçues pour la basse vision et pour la dyslexie (ET-THM-06). Elles seront
-    # embarquées avec l'interface ; d'ici là, la pile retombe sur une police système lisible.
+    # Polices libres conçues pour la basse vision et pour la dyslexie (ET-THM-06), embarquées
+    # dans estran.themes.polices et déclarées par l'API locale (@font-face). Luciole n'est
+    # servie que si ses fichiers ont été ajoutés ; sinon Atkinson Hyperlegible prend le relais.
     "lisibilite": ["Luciole", "Atkinson Hyperlegible", "system-ui", "sans-serif"],
     "dyslexie": ["OpenDyslexic", "Lexend", "system-ui", "sans-serif"],
 }

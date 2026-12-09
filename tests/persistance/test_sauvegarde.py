@@ -631,3 +631,45 @@ def test_ef_mig_migration_vers_une_autre_machine(
     with pytest.raises(VerrouOccupe):
         VerrouInstance(ailleurs.chemin_depot, "alpha", AUTRE).acquerir()
     assert point.commit
+
+
+def test_memoire_et_bible_sauvegardees_puis_restaurees(
+    points: PointsSauvegarde, donnees: DossierDonnees, tmp_path: Path
+) -> None:
+    """Lot 2 (ADR 0016) : bible par mois, mémoire et file du curateur dans le dépôt d'état."""
+    import asyncio
+
+    from estran.interfaces.types import EntreeBible, EtageMemoire, Souvenir
+    from estran.modules.memoire import BibleSQLite, MemoireSQLite
+
+    base = donnees.agent_db("alpha")
+    memoire, bible = MemoireSQLite(base), BibleSQLite(base)
+    try:
+        souvenir = asyncio.run(
+            memoire.ecrire(Souvenir(etage=EtageMemoire.TRANSPROJET, contenu="Tutoyer."))
+        )
+        entree = asyncio.run(bible.ajouter(EntreeBible(projet="Estran", enonce="Python 3.12")))
+    finally:
+        memoire.fermer()
+        bible.fermer()
+    point = points.creer("lot2")
+    depot = tmp_path / "etat-estran"
+    fichiers = fichiers_donnees(depot)
+    mois = (entree.date or datetime.now(UTC)).strftime("%Y-%m")
+    assert f"agents/alpha/bible/{mois}.jsonl" in fichiers
+    assert "Tutoyer." in fichiers["agents/alpha/memoire/souvenirs.jsonl"].decode()
+    # L'index des vecteurs est reconstructible : il n'est pas sauvegardé.
+    assert not any("memoire_index" in f for f in fichiers)
+
+    memoire = MemoireSQLite(base)
+    try:
+        asyncio.run(memoire.supprimer(souvenir.id))
+    finally:
+        memoire.fermer()
+    Restauration(points).restaurer(point.etiquette)
+    memoire = MemoireSQLite(base)
+    try:
+        lu = asyncio.run(memoire.lire(souvenir.id))
+        assert lu is not None and lu.contenu == "Tutoyer."
+    finally:
+        memoire.fermer()

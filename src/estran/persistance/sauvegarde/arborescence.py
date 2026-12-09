@@ -39,6 +39,9 @@ TABLES_EXCLUES_COMMUN = frozenset({"point_sauvegarde"})
 #: Tables d'agent rangées par mois sous ``boucles/``.
 TABLES_HISTORIQUE = frozenset({"boucle", "tour", "action", "approbation"})
 
+#: Tables du curateur (file de validation, deltas différés, trace des écritures).
+TABLES_CURATION = frozenset({"demande_validation", "delta_curation", "ecriture_curation"})
+
 NATURE_ASSET = "asset"
 
 
@@ -78,6 +81,13 @@ def emplacement(prefixe: str, table: str, id_ligne: str | None, cree_le: str | N
         return Emplacement(f"{prefixe}/reprise/{mois}.jsonl")
     if table == "objet":
         return Emplacement(f"{prefixe}/objets.jsonl")
+    # Lot 2 (ADR 0016) : bible par mois, mémoire et file du curateur à part.
+    if table == "entree_bible":
+        return Emplacement(f"{prefixe}/bible/{mois}.jsonl")
+    if table == "souvenir":
+        return Emplacement(f"{prefixe}/memoire/souvenirs.jsonl")
+    if table in TABLES_CURATION:
+        return Emplacement(f"{prefixe}/memoire/curation/{table}.jsonl")
     return Emplacement(f"{prefixe}/donnees/{table}.jsonl")
 
 

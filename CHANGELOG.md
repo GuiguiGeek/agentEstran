@@ -7,6 +7,34 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Interface minimale (étape 1.8, ADR 0015) : API locale FastAPI servie par le superviseur
+  (`api.actif`) ou seule par `estran interface` (état, kanban, journal, commandes suspendre,
+  reprendre et message, apparence, flux SSE), limitée à l'interface de bouclage avec
+  contrôle de l'hôte et de l'origine ; application web React Aria (Agents, Kanban, Journal,
+  Apparence) construite par Vite et pnpm ; tests Playwright et axe-core sur chaque écran et
+  chaque thème, en CI. Polices embarquées OpenDyslexic et Atkinson Hyperlegible, Luciole
+  prise en compte dès que ses fichiers sont déposés (ET-UI-01, ET-ACC-01, 02, 05,
+  ET-SEC-06, ET-THM-06).
+- Compaction du contexte (lot 2, étapes 2.1 et 2.2, ADR 0017) : mesure après chaque tour
+  avec le tokenizer du modèle actif, seuil en tokens ou en pourcentage de la fenêtre (60 %
+  par défaut), micro-compaction des résultats d'outils anciens et volumineux, compaction par
+  le modèle du rôle `compaction` (garder, résumer, retirer), troncature de secours
+  déterministe, préfixe stable jamais modifié, appels et résultats jamais séparés, N derniers
+  raisonnements conservés, tout élément retiré archivé et retrouvable par l'outil `rappel`,
+  événement `compaction.journal`. Contrat `Compacteur` 0.2.0, section `compaction:`
+  d'`estran.yaml` (remplace `boucle.seuil_compaction_tokens`) (EF-CMP-01 à 10).
+- Mémoire, bible et curateur (lot 2, étapes 2.3 à 2.5, ADR 0016) : souvenirs des étages
+  projet, transprojet et archive avec confiance, usages, sources et statut ; recherche floue
+  et par le sens (embedding local du RAG s'il est présent) ; fusion des doublons qui garde les
+  sources ; décroissance de priorité sans suppression ; bloc projet injecté au début de chaque
+  boucle dans un budget de tokens (décisions actives puis souvenirs) ; outil `rappel` ; bible
+  des décisions et actions par projet, remplacement sans effacement, notes, export Markdown ;
+  curateur de fin de boucle (rôle `curateur`) avec file de validation des conflits et des
+  propositions peu sûres, deltas différés en cas d'échec, écritures tracées et annulables.
+  Contrats `Memoire` 0.2.0, `Bible` 0.2.0, `Curateur` 0.2.0, nouveau `JournalCuration`
+  0.1.0 ; modules `memoire.sqlite`, `bible.sqlite`, `curation.sqlite` ; migration `0004` de
+  `agent.db` ; section `memoire:` d'`estran.yaml` ; commandes `estran memoire` et
+  `estran bible` (EF-MEM, EF-BIB, EF-CUR).
 - Dépôt d'état et points de sauvegarde (étape 1.7, ADR 0012) : export déterministe et
   incrémental des bases vers un dépôt Git (dulwich, sans Git installé) selon l'arborescence
   de la section 5.4, manifeste avec révisions de schéma et empreintes, objets en pointeurs

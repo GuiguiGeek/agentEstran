@@ -22,6 +22,7 @@ Commandes du squelette :
   estran sauvegarde verrous
   estran superviseur [--etat]
   estran agent <nom>   (lancé par le superviseur)
+  estran interface [--racine DOSSIER] [--port N] [--ouvrir]
   estran rag modele telecharger | etat [--racine DOSSIER]
   estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL | --web URL) [--nom SOURCE]
   estran rag chercher "requête" --agent NOM [-k 5] [--contexte]
@@ -41,6 +42,8 @@ from dotenv import load_dotenv
 
 from estran import __version__
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
+from estran.cli_memoire import ajouter_commandes
+from estran.cli_memoire import executer as executer_memoire
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
 from estran.core.registre_modeles import (
@@ -229,6 +232,16 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--budgets", type=Path, default=Path("config/budgets.yaml"))
         commande.add_argument("--routage", type=Path, default=Path("config/routage.yaml"))
         commande.add_argument("--env", type=Path, default=Path(".env"))
+    interface = sous.add_parser(
+        "interface",
+        help="Servir l'interface web seule (sans le superviseur, donc sans commandes aux agents)",
+    )
+    interface.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
+    interface.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+    interface.add_argument("--interface", type=Path, help="interface.yaml (sinon à côté)")
+    interface.add_argument("--hote", help="Adresse d'écoute (bouclage uniquement)")
+    interface.add_argument("--port", type=int, help="Port préféré (sinon config)")
+    interface.add_argument("--ouvrir", action="store_true", help="Ouvrir le navigateur")
     rag = sous.add_parser("rag", help="RAG : modèle d'embedding et index")
     sous_rag = rag.add_subparsers(dest="objet", required=True)
     rag_modele = sous_rag.add_parser("modele", help="Modèle d'embedding local")
@@ -257,6 +270,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--agent", default="principal", help="Agent propriétaire")
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+    ajouter_commandes(sous)
     ajouter_analyseur_controle(sous)
     return p
 
@@ -335,6 +349,42 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
     except ErreurConfiguration as exc:
         print(exc, file=sys.stderr)
         return 1
+
+
+def _commande_interface(args: argparse.Namespace) -> int:
+    import webbrowser
+
+    from estran.api import (
+        NOM_ADRESSE,
+        ContexteApi,
+        ServeurApi,
+        creer_application,
+        ouvrir_socket,
+    )
+
+    try:
+        config = charger_config(args.fichier)
+        dossier = DossierDonnees(args.racine or resoudre_racine(config, PlateformeLocale()))
+        initialiser(dossier, [])
+        sock = ouvrir_socket(args.hote or config.api.hote, args.port or config.api.port)
+    except (ErreurConfiguration, OSError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    fichier_interface = args.interface or args.fichier.parent / "interface.yaml"
+    contexte = ContexteApi(dossier, fichier_interface)
+    serveur = ServeurApi(
+        creer_application(contexte), sock, fichier_adresse=dossier.racine / NOM_ADRESSE
+    )
+    print(f"Interface Estran : {serveur.url}  (Ctrl+C pour arrêter)")
+    if args.ouvrir:
+        webbrowser.open(serveur.url)
+    try:
+        asyncio.run(serveur.servir())
+    except KeyboardInterrupt:
+        pass
+    finally:
+        contexte.fermer()
+    return 0
 
 
 def _dossier_donnees(args: argparse.Namespace) -> DossierDonnees:
@@ -707,6 +757,8 @@ def main(argv: list[str] | None = None) -> int:
         return _commande_sauvegarde(args)
     if args.commande == "rag":
         return _commande_rag(args)
+    if args.commande in ("memoire", "bible"):
+        return executer_memoire(args, _dossier_donnees)
     if args.commande == "controle":
         from estran.cli_controle import commande_controle
 
@@ -718,6 +770,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.commande == "demarrage":
         return _demarrage(args)
+    if args.commande == "interface":
+        return _commande_interface(args)
     if args.commande in (SOUS_COMMANDE_SERVICE, "agent"):
         return _commande_superviseur(args)
 
