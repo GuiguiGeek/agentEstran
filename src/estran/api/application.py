@@ -62,6 +62,12 @@ from estran.api import vues
 from estran.api.acces_distant import COOKIE_INVITATION
 from estran.api.assistant import CHEMIN_CODE, CHEMINS_INSTALLATION, ajouter_routes_assistant
 from estran.api.authentification import COOKIE, MotDePasseFaible, TropDEssais
+from estran.api.bureau import (
+    EN_TETE_BUREAU,
+    PREFIXE_BUREAU,
+    ajouter_routes_bureau,
+    jeton_valide,
+)
 from estran.api.donnees import LIBELLES_ETATS, ContexteApi, carte_vers_dict
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
 from estran.core.liaison import TypeMessage
@@ -227,9 +233,15 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             origine = request.headers.get("origin")
             if origine and _nom_hote(urlsplit(origine).netloc).lower() not in hotes:
                 return _erreur(403, "Requête refusée : origine étrangère.")
-        refus = _controle_acces(contexte, request)
-        if refus is not None:
-            return refus
+        chemin = request.url.path
+        if chemin.startswith(PREFIXE_BUREAU):
+            # Application de bureau : jeton de <racine>/bureau.jeton, jamais de cookie (ADR 0044).
+            if not jeton_valide(contexte.jeton_bureau, request.headers.get(EN_TETE_BUREAU)):
+                return _erreur(401, "Jeton de l'application de bureau requis.")
+        else:
+            refus = _controle_acces(contexte, request)
+            if refus is not None:
+                return refus
         reponse = await suivant(request)
         reponse.headers.setdefault("Content-Security-Policy", CSP)
         reponse.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -799,6 +811,8 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         if index.is_file():
             return FileResponse(index, headers={"Cache-Control": "no-cache"})
         return HTMLResponse(PAGE_NON_CONSTRUITE, status_code=503)
+
+    ajouter_routes_bureau(app, contexte)
 
     @app.get("/api/{reste:path}", include_in_schema=False)
     async def api_inconnue(reste: str) -> Response:

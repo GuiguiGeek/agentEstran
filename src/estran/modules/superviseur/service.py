@@ -360,6 +360,7 @@ def _serveur_api(
         budgets=controle.budgets if controle is not None else None,
         acces=gardien_pour(api, lancement.dossier.racine),
         gestion=gestion,
+        arreter=superviseur.arreter,
         depot_etat=lancement.config.depot_etat,
         assistant=assistant,
     )
@@ -368,6 +369,7 @@ def _serveur_api(
         sock,
         capter_signaux=False,
         fichier_adresse=lancement.dossier.racine / NOM_ADRESSE,
+        jeton_bureau=contexte.jeton_bureau,
     )
     if not assistant.termine:
         journal.warning(

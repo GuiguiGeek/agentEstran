@@ -406,7 +406,11 @@ def _arguments_bubblewrap(
             ["--symlink", f"usr{nom}", nom] if _est_lien_usr(nom) else ["--ro-bind-try", nom, nom]
         )
     if python is not None:
-        prefixe = Path(sys.base_prefix).resolve()
+        # Cœur gelé (application de bureau, ADR 0044) : l'exécutable et ses bibliothèques
+        # sont dans le dossier de l'exécutable, pas dans sys.base_prefix (_internal).
+        gele = getattr(sys, "frozen", False)
+        prefixe = Path(sys.executable if gele else sys.base_prefix).resolve()
+        prefixe = prefixe.parent if gele else prefixe
         if not str(prefixe).startswith("/usr"):
             args += ["--ro-bind", traduire(prefixe), str(prefixe)]
     args += ["--bind", traduire(bac.dossier), "/travail", "--chdir", "/travail"]

@@ -1,0 +1,21 @@
+{
+  "name": "estran-bureau",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Application de bureau d'Estran (Tauri 2) : fenêtre native, icône de barre système, mises à jour signées (EF-GUI-01, EF-INS-07).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "tauri": "tauri",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.0",
+    "@playwright/test": "^1.60.0",
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

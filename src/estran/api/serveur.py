@@ -3,7 +3,8 @@
 - interface de bouclage obligatoire tant que l'authentification n'existe pas (ET-SEC-06) ;
 - port préféré, ou un port libre s'il est occupé (ET-PLT-04) : la socket est ouverte ici et
   remise à Uvicorn, sans course entre le choix du port et son ouverture ;
-- adresse publiée dans ``<racine>/interface.json`` pour l'application de bureau et la CLI.
+- adresse publiée dans ``<racine>/interface.json`` pour l'application de bureau et la CLI,
+  avec le jeton de l'application de bureau dans ``<racine>/bureau.jeton`` (ADR 0044).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from typing import Any
 import uvicorn
 from fastapi import FastAPI
 
+from estran.api.bureau import ecrire_jeton
 from estran.interfaces.erreurs import ErreurConfiguration
 
 __all__ = ["NOM_ADRESSE", "ServeurApi", "ouvrir_socket", "verifier_hote"]
@@ -86,9 +88,11 @@ class ServeurApi:
         *,
         capter_signaux: bool = True,
         fichier_adresse: Path | None = None,
+        jeton_bureau: str | None = None,
     ) -> None:
         self._sock = sock
         self._fichier_adresse = fichier_adresse
+        self._jeton_bureau = jeton_bureau
         config = uvicorn.Config(app, log_level="warning", lifespan="off", access_log=False)
         classe = uvicorn.Server if capter_signaux else _UvicornSansSignaux
         self._serveur = classe(config)
@@ -113,6 +117,12 @@ class ServeurApi:
     def _publier(self, contenu: dict[str, Any] | None) -> None:
         if self._fichier_adresse is None:
             return
+        if self._jeton_bureau is not None:
+            # Jeton d'abord, adresse ensuite : l'application de bureau qui voit l'adresse
+            # trouve toujours le jeton qui va avec (ADR 0044).
+            ecrire_jeton(
+                self._fichier_adresse.parent, self._jeton_bureau if contenu is not None else None
+            )
         with contextlib.suppress(OSError):
             if contenu is None:
                 self._fichier_adresse.unlink(missing_ok=True)

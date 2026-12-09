@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pages-locales",
+  "description": "Pages livrées avec l'application (chargement, mises à jour, désinstallation). L'interface web du cœur, servie en http://127.0.0.1, n'a aucune permission : elle ne peut appeler aucune commande de l'application (ADR 0044).",
+  "windows": ["principal", "maj", "desinstaller"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-close",
+    "dialog:allow-open"
+  ]
+}

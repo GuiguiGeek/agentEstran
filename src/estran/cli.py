@@ -25,6 +25,7 @@ Commandes du squelette :
   estran migration reprendre AGENT
   estran superviseur [--etat]
   estran agent <nom>   (lancé par le superviseur)
+  estran bureau preparer | exporter --dossier D   (application de bureau)
   estran interface [--racine DOSSIER] [--port N] [--ouvrir] [--mot-de-passe]
   estran assistant [--reseau] [--port N] [--ouvrir] [--reprendre]
   estran rag modele telecharger | etat [--racine DOSSIER]
@@ -47,6 +48,7 @@ from dotenv import load_dotenv
 
 from estran import __version__
 from estran.cli_alertes import ajouter_analyseur as ajouter_analyseur_alertes
+from estran.cli_bureau import ajouter_analyseur as ajouter_analyseur_bureau
 from estran.cli_competences import ajouter_commandes as ajouter_commandes_competences
 from estran.cli_competences import executer as executer_competences
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
@@ -352,6 +354,7 @@ def _analyseur() -> argparse.ArgumentParser:
     ajouter_analyseur_proactif(sous)
     ajouter_analyseurs_multi_agents(sous)
     ajouter_analyseur_alertes(sous)
+    ajouter_analyseur_bureau(sous)
     ajouter_analyseurs_migration(sous)
     return p
 
@@ -534,7 +537,10 @@ def _commande_interface(args: argparse.Namespace) -> int:
         distant=distant,
     )
     serveur = ServeurApi(
-        creer_application(contexte), sock, fichier_adresse=dossier.racine / NOM_ADRESSE
+        creer_application(contexte),
+        sock,
+        fichier_adresse=dossier.racine / NOM_ADRESSE,
+        jeton_bureau=contexte.jeton_bureau,
     )
     contexte.apres_assistant = serveur.arreter if reseau else None
     if reseau:
@@ -1054,6 +1060,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_proactif import commande_proactif
 
         return commande_proactif(args)
+    if args.commande == "bureau":
+        from estran.cli_bureau import commande_bureau
+
+        return commande_bureau(args)
     if args.commande in ("depot", "migration"):
         from estran.cli_migration import commande_depot, commande_migration
 
