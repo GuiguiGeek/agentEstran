@@ -696,3 +696,27 @@ def test_une_compaction_qui_leve_ne_casse_pas_la_boucle(banc: Banc) -> None:
     boucle = banc.boucle(modele, outils=[FauxOutil("lire")], compaction=Cassee())
     resultat = run(boucle.executer_une_carte())
     assert resultat is not None and resultat.statut is StatutBoucle.TERMINEE
+
+
+def test_ef_cmpt_02_descriptions_des_competences_dans_les_consignes(banc: Banc) -> None:
+    async def competences() -> str:
+        return "<competences>\n- publier : quand publier une version\n</competences>"
+
+    modele = FauxModele([finale("Fini.")])
+    banc.carte()
+    boucle = banc.boucle(modele, competences=competences)
+    run(boucle.executer_une_carte())
+    systeme = modele.recus[0][0]
+    assert systeme.role == "system"
+    assert systeme.contenu.endswith("- publier : quand publier une version\n</competences>")
+
+
+def test_des_competences_indisponibles_ne_cassent_pas_la_boucle(banc: Banc) -> None:
+    async def competences() -> str:
+        raise RuntimeError("commun.db verrouillée")
+
+    modele = FauxModele([finale("Fini.")])
+    banc.carte()
+    resultat = run(banc.boucle(modele, competences=competences).executer_une_carte())
+    assert resultat is not None and resultat.statut is StatutBoucle.TERMINEE
+    assert "<competences>" not in str(modele.recus[0][0].contenu)

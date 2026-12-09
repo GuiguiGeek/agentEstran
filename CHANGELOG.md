@@ -42,6 +42,16 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   Contrat `BusMessages` 0.2.0 et module `bus.sqlite`, migration `0004` de `commun.db`,
   commandes `estran agents` et `estran forum` (EF-AGT-01, 06, EF-FOR-01 à 04, 06,
   EF-DIR-01, 02, 05, ET-BUS-01 à 04).
+- Compétences (lot 2, étape 2.6, ADR 0030) : procédures en Markdown (en-tête nom et
+  description, sections Étapes, Règles, Exemples) rangées dans `commun.db`, une ligne par
+  version, privées à un agent ou partagées ; descriptions ajoutées aux consignes de chaque
+  boucle dans un budget de tokens, contenu chargé par l'outil `competence` et jamais
+  compacté ; propositions du curateur actives seulement après accord du propriétaire, qui
+  peut les corriger ; commande `estran competences`. Contrat `Competences` 0.1.0, migration
+  commune `0006`, section `competences:` d'`estran.yaml` (EF-CMPT-01 à 04, EF-CMP-07).
+- Mesure de la perte après compaction (lot 2, étape 2.7, ADR 0031) : jeu de scénarios
+  `evals/compaction/`, rétention dans le contexte, rétention avec rappel et, avec modèles,
+  perte d'exactitude des réponses ; commande `estran compaction evaluer` (EF-QUA-06, R-06).
 - Interface minimale (étape 1.8, ADR 0015) : API locale FastAPI servie par le superviseur
   (`api.actif`) ou seule par `estran interface` (état, kanban, journal, commandes suspendre,
   reprendre et message, apparence, flux SSE), limitée à l'interface de bouclage avec

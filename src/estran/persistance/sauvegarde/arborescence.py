@@ -15,6 +15,7 @@
         donnees/<table>.jsonl          toute table des lots suivants sans règle propre
         instance.lock                  verrou d'instance (ET-SAV-05), hors export
       commun/agents.jsonl              annuaire des agents
+      commun/competences/<id>.json     une version de compétence par fichier (ADR 0030)
       commun/<table>.jsonl
       assets/sha256/ab/cdef…           objets de nature « asset » (pointeurs Git LFS)
       archive/sha256/ab/cdef…          tous les autres objets (pointeurs Git LFS)
@@ -66,6 +67,10 @@ def table_exportee(prefixe: str, table: str) -> bool:
 def emplacement(prefixe: str, table: str, id_ligne: str | None, cree_le: str | None) -> Emplacement:
     """Fichier où ranger la ligne ``id_ligne`` de ``table`` dans la base ``prefixe``."""
     if prefixe == PREFIXE_COMMUN:
+        if table == "competence" and id_ligne:
+            # Étape 2.6 (ADR 0030) : une version de compétence par fichier ; son champ
+            # ``contenu`` est le Markdown complet.
+            return Emplacement(f"{prefixe}/competences/{id_ligne}.json", unique=True)
         nom = "agents" if table == "agent" else table
         return Emplacement(f"{prefixe}/{nom}.jsonl")
     mois = (cree_le or "0000-00")[:7]
