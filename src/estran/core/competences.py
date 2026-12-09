@@ -150,7 +150,9 @@ def lire_competence(texte: str, nom: str | None = None) -> FichierCompetence:
         problemes.append("section(s) absente(s) : " + ", ".join(manquantes))
     if problemes:
         raise ErreurPermanente("Compétence invalide : " + " ; ".join(problemes) + ".")
-    return FichierCompetence(nom_final, description, rendre_competence(nom_final, description, corps))
+    return FichierCompetence(
+        nom_final, description, rendre_competence(nom_final, description, corps)
+    )
 
 
 def lire_proposition(texte: str, justification: str = "") -> FichierCompetence:
@@ -281,7 +283,7 @@ class OutilCompetence:
         ):
             noms = ", ".join(c.nom for c in await self._magasin.lister(agent)) or "aucune"
             return f"Erreur : compétence « {nom} » inconnue. Disponibles : {noms}."
-        signaler("competences.chargee", agent=agent, nom=nom, version=competence.version)
+        signaler("competences.chargee", agent=agent, competence=nom, version=competence.version)
         return (
             f'{BALISE_COMPETENCE}nom="{competence.nom}" version="{competence.version}">\n'
             f"{competence.contenu.strip()}\n</competence>"

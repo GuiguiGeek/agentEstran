@@ -9,7 +9,8 @@
    contradictions repérés (EF-CUR-01, EF-CUR-02) ;
 3. chaque élément est rangé : doublon → fusion qui garde les sources ; contradiction ou
    confiance sous le seuil → file de validation, sans rien écraser ; compétence proposée →
-   file de validation, puis magasin de compétences une fois acceptée (EF-CMPT-03) ; sinon écriture directe (EF-CUR-03, EF-CUR-04) ;
+   file de validation, puis magasin de compétences une fois acceptée (EF-CMPT-03) ; sinon
+   écriture directe (EF-CUR-03, EF-CUR-04) ;
 4. chaque écriture est tracée et annulable (EF-CUR-05) et émet un événement ;
 5. un échec avant toute écriture garde le delta pour une nouvelle tentative, sans bloquer la
    boucle suivante (EF-CUR-06).
@@ -499,7 +500,7 @@ class Curation:
                 sources={k: v for k, v in sources.items() if v},
             )
         )
-        signaler("competences.activee", nom=competence.nom, version=competence.version)
+        signaler("competences.activee", competence=competence.nom, version=competence.version)
         return competence
 
     async def rejeter(self, id_demande: str, reponse: str | None = None) -> DemandeValidation:

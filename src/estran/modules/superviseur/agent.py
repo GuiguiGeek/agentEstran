@@ -56,10 +56,10 @@ from estran.interfaces.stockage import (
 )
 from estran.interfaces.types import Evenement, MessageModele, Niveau
 from estran.modules.canaux import CanalSecours, assembler_canal
+from estran.modules.competences import CompetencesSQLite
 from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
-from estran.modules.competences import CompetencesSQLite
 from estran.modules.memoire import BibleSQLite, JournalCurationSQLite, MemoireSQLite
 from estran.modules.modeles import FournisseurLiteLLM
 from estran.persistance import DossierDonnees

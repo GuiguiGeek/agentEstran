@@ -128,8 +128,8 @@ def _est_resume(groupe: Sequence[MessageModele]) -> bool:
 
 
 def _est_competence(m: MessageModele) -> bool:
-    return m.role == "tool" and isinstance(m.contenu, str) and m.contenu.startswith(
-        BALISE_COMPETENCE
+    return (
+        m.role == "tool" and isinstance(m.contenu, str) and m.contenu.startswith(BALISE_COMPETENCE)
     )
 
 
@@ -320,9 +320,7 @@ class CompacteurModele:
         proteges = set(range(max(0, len(autres) - recents), len(autres)))
         assistants = [i for i, g in enumerate(autres) if g[0].role == "assistant"]
         thinkings = set(assistants[max(0, len(assistants) - n_thinkings) :])
-        candidats = [
-            i for i in range(len(autres)) if i not in proteges and not _epingle(autres[i])
-        ]
+        candidats = [i for i in range(len(autres)) if i not in proteges and not _epingle(autres[i])]
         if not candidats:
             return ResultatCompaction(messages=list(contexte))
 

@@ -44,7 +44,7 @@ def ajouter_commandes(sous: Any) -> None:
     c = sc.add_parser("historique", help="Versions d'une compétence")
     c.add_argument("nom")
     c = sc.add_parser("ajouter", help="Ajouter ou mettre à jour depuis un fichier Markdown")
-    c.add_argument("fichier", type=Path)
+    c.add_argument("markdown", type=Path, help="Fichier Markdown de la compétence")
     c.add_argument("--nom", help="Nom (sinon celui de l'en-tête)")
     c.add_argument("--partager", action="store_true", help="Visible de tous les agents")
     c.add_argument(
@@ -67,7 +67,7 @@ def ajouter_commandes(sous: Any) -> None:
     sc.add_parser("propositions", help="Compétences proposées par le curateur, en attente")
     c = sc.add_parser("accepter", help="Accepter une proposition du curateur")
     c.add_argument("id")
-    c.add_argument("--fichier", type=Path, help="Markdown corrigé à enregistrer à la place")
+    c.add_argument("--markdown", type=Path, help="Markdown corrigé à enregistrer à la place")
     c.add_argument("--reponse", help="Commentaire du propriétaire")
     c = sc.add_parser("rejeter", help="Refuser une proposition du curateur")
     c.add_argument("id")
@@ -75,8 +75,7 @@ def ajouter_commandes(sous: Any) -> None:
     for commande in sc.choices.values():
         commande.add_argument("--agent", default="principal", help="Agent concerné")
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
-        commande.add_argument("--fichier-config", dest="fichier_config", type=Path,
-                              default=Path("config/estran.yaml"))  # fmt: skip
+        commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
 
 
 def executer(
@@ -128,16 +127,16 @@ async def _executer(
         for c in await magasin.lister(args.agent, statuts):
             print(_ligne(c))
     elif action == "voir":
-        c = await magasin.lire(args.nom, args.version)
-        if c is None:
+        lue = await magasin.lire(args.nom, args.version)
+        if lue is None:
             raise ErreurPermanente(f"Compétence introuvable : {args.nom}")
-        sys.stdout.write(c.contenu)
+        sys.stdout.write(lue.contenu)
     elif action == "historique":
         for c in await magasin.historique(args.nom):
             date = c.cree_le.strftime("%Y-%m-%d %H:%M") if c.cree_le else "?"
             print(f"v{c.version}\t{date}\t{c.statut.value}\t{c.origine}\t{c.id}")
     elif action == "ajouter":
-        fichier = lire_competence(args.fichier.read_text(encoding="utf-8"), args.nom)
+        fichier = lire_competence(args.markdown.read_text(encoding="utf-8"), args.nom)
         c = await magasin.enregistrer(
             Competence(
                 nom=fichier.nom, description=fichier.description, contenu=fichier.contenu,
@@ -177,7 +176,7 @@ async def _executer(
                 premiere = d.element.justification or d.element.contenu.splitlines()[0]
                 print(f"{d.id}\t{d.projet or '-'}\t{d.element.confiance:.2f}\t{premiere}")
     elif action == "accepter":
-        contenu = args.fichier.read_text(encoding="utf-8") if args.fichier else None
+        contenu = args.markdown.read_text(encoding="utf-8") if args.markdown else None
         demande = await journal.lire_demande(args.id)
         if demande is None or demande.element.destination is not DestinationCuration.COMPETENCE:
             raise ErreurPermanente(f"Proposition de compétence introuvable : {args.id}")

@@ -41,6 +41,8 @@ from typing import Any
 from dotenv import load_dotenv
 
 from estran import __version__
+from estran.cli_competences import ajouter_commandes as ajouter_commandes_competences
+from estran.cli_competences import executer as executer_competences
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
 from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
@@ -270,6 +272,7 @@ def _analyseur() -> argparse.ArgumentParser:
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
     ajouter_commandes(sous)
+    ajouter_commandes_competences(sous)
     ajouter_analyseur_controle(sous)
     return p
 
@@ -758,6 +761,8 @@ def main(argv: list[str] | None = None) -> int:
         return _commande_rag(args)
     if args.commande in ("memoire", "bible"):
         return executer_memoire(args, _dossier_donnees)
+    if args.commande == "competences":
+        return executer_competences(args, _dossier_donnees)
     if args.commande == "controle":
         from estran.cli_controle import commande_controle
 

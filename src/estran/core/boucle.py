@@ -6,8 +6,8 @@ avant de passer à la suivante, et un redémarrage reprend après la dernière �
 1. **sélection** : l'ordonnanceur prend et verrouille la carte la plus prioritaire ; une carte
    dont le bail a expiré est reprise en premier, avec sa boucle restée ouverte ;
 2. **préparation** du contexte, dans un ordre fixe qui favorise le cache de prompt : consignes
-   et descriptions des compétences, définitions d'outils triées, bloc projet, bloc carte (avec le résumé de l'échec
-   précédent après une escalade) ;
+   et descriptions des compétences, définitions d'outils triées, bloc projet, bloc carte
+   (avec le résumé de l'échec précédent après une escalade) ;
 3. **routage** : niveau de la carte, sinon routeur, sinon niveau standard ;
 4. **tours** : messages du propriétaire en attente insérés avant chaque appel (ET-BCL-03),
    appel du modèle, puis pour chaque appel d'outil : politique d'approbation, inscription au

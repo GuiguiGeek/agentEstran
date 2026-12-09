@@ -37,9 +37,7 @@ def upgrade() -> None:
     )
     with op.batch_alter_table("competence", schema=None) as batch_op:
         batch_op.create_index(batch_op.f("ix_competence_agent"), ["agent"], unique=False)
-        batch_op.create_index(
-            batch_op.f("ix_competence_modifie_le"), ["modifie_le"], unique=False
-        )
+        batch_op.create_index(batch_op.f("ix_competence_modifie_le"), ["modifie_le"], unique=False)
         batch_op.create_index(batch_op.f("ix_competence_nom"), ["nom"], unique=False)
         batch_op.create_index("ix_competence_nom_version", ["nom", "version"], unique=True)
         batch_op.create_index(batch_op.f("ix_competence_statut"), ["statut"], unique=False)
