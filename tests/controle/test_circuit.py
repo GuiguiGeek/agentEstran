@@ -25,6 +25,7 @@ from estran.core.config import ConfigBoucle
 from estran.core.controle import CentreControle
 from estran.core.liaison import TypeMessage
 from estran.core.politique import ConfigPolitique, PolitiqueConfigurable
+from estran.core.routage import ConfigRoutage, RouteurRegles
 from estran.interfaces.types import (
     Carte,
     Consommation,
@@ -458,3 +459,71 @@ def test_hum_08_texte_libre_transmis_a_l_agent(banc: Banc) -> None:
     assert (AGENT, TypeMessage.MESSAGE, {"texte": "Pense à citer tes sources."}) in (
         banc.pilote.commandes
     )
+
+
+# --- Routage dans la boucle (EF-ROUT) --------------------------------------------------------
+
+
+@dataclass
+class FauxModeleForce(FauxModele):
+    forces: list[str] = field(default_factory=list)
+
+    async def generer_pour_modele(
+        self, nom: str, messages: Sequence[MessageModele],
+        outils: Sequence[dict[str, Any]] = (), parametres: dict[str, Any] | None = None,
+        agent: str | None = None,
+    ) -> ResultatAppel:  # fmt: skip
+        self.forces.append(nom)
+        return await self.generer_pour_niveau(Niveau.STANDARD, messages, outils, parametres)
+
+
+class Casse(FauxOutil):
+    async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> Any:
+        raise RuntimeError("disque plein")
+
+
+def test_rout_09_decision_journalisee_dans_le_recu(banc: Banc) -> None:
+    routeur = RouteurRegles(ConfigRoutage.model_validate(
+        {"regles": [{"nom": "simple", "niveau": "leger", "si": {"etiquettes": ["tri"]}}]}
+    ))  # fmt: skip
+    id_carte = banc.carte("Trier la boîte #tri", niveau=None)
+    fin = run(banc.boucle(FauxModele([finale()]), routeur=routeur).executer_une_carte())
+    assert fin is not None and fin.recu is not None and fin.recu.niveau == "leger"
+    assert fin.recu.routage is not None and fin.recu.routage["decideur"] == "regle:simple"
+    assert banc.lire(id_carte).niveau == "leger"
+
+
+def test_rout_08_modele_force_utilise(banc: Banc) -> None:
+    banc.carte("Rédiger #modele:claude-expert")
+    modele = FauxModeleForce([finale()])
+    fin = run(banc.boucle(modele, routeur=RouteurRegles()).executer_une_carte())
+    assert fin is not None and fin.statut is StatutBoucle.TERMINEE
+    assert modele.forces == ["claude-expert"]
+
+
+def test_rout_05_06_erreurs_d_outil_repetees_escaladent_puis_bloquent(banc: Banc) -> None:
+    casse = Casse("casse", ["lecture"])
+    id_carte = banc.carte(niveau="standard")
+    scenario = [outils(appel("casse", i, n=i)) for i in range(3)]
+    fin = run(banc.boucle(FauxModele(scenario), [casse]).executer_une_carte())
+    assert fin is not None and fin.statut is StatutBoucle.ECHOUEE
+    assert "3 erreurs d'outil" in fin.motif
+    carte = banc.lire(id_carte)
+    assert (carte.etat, carte.niveau, carte.nb_escalades) == (E.EN_COURS, "expert", 1)
+
+    # Deuxième échec au niveau expert, puis troisième : plafond de 2 dépassé, carte bloquée.
+    for _ in range(2):
+        scenario = [outils(appel("casse", i, n=i)) for i in range(3)]
+        run(banc.boucle(FauxModele(scenario), [casse]).executer_une_carte())
+    carte = banc.lire(id_carte)
+    assert carte.etat is E.BLOQUE and "Escalades épuisées" in (carte.motif or "")
+    assert any("bloquée" in t and "Escalades" in t for t in banc.canal.envoyes)
+
+
+def test_rout_05_une_reussite_remet_le_compteur_a_zero(banc: Banc) -> None:
+    casse, lire = Casse("casse", ["lecture"]), FauxOutil("lire", ["lecture"])
+    banc.carte()
+    scenario = [outils(appel("casse", 0, n=0)), outils(appel("casse", 1, n=1)),
+                outils(appel("lire")), outils(appel("casse", 2, n=2)), finale()]  # fmt: skip
+    fin = run(banc.boucle(FauxModele(scenario), [casse, lire]).executer_une_carte())
+    assert fin is not None and fin.statut is StatutBoucle.TERMINEE

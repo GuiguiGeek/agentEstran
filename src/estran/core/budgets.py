@@ -324,6 +324,17 @@ class GenerateurBudgete:
         )
         return await self._compter(appel)
 
+    async def generer_pour_modele(
+        self,
+        nom: str,
+        messages: Sequence[MessageModele],
+        outils: Sequence[dict[str, Any]] = (),
+        parametres: dict[str, Any] | None = None,
+        agent: str | None = None,
+    ) -> ResultatAppel:
+        appel = await self._generateur.generer_pour_modele(nom, messages, outils, parametres, agent)
+        return await self._compter(appel)
+
     async def generer_pour_role(
         self,
         role: Role,

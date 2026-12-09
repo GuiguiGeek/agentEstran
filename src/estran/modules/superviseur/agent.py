@@ -41,6 +41,7 @@ from estran.core.politique import (
     charger_politique,
 )
 from estran.core.registre_modeles import ConfigModeles, charger_config_modeles
+from estran.core.routage import ConfigRoutage, RouteurRegles, charger_routage
 from estran.core.travailleur import TravailleurAgent
 from estran.interfaces.modeles import Compacteur, Curateur
 from estran.interfaces.rag import Embedder
@@ -170,6 +171,7 @@ class FichiersConfig:
     #: Fichiers du contrôle (lot 4), relus à chaud ; absents, valeurs par défaut.
     politique: Path = Path("config/politique.yaml")
     budgets: Path = Path("config/budgets.yaml")
+    routage: Path = Path("config/routage.yaml")
     #: Profils, salons et garde-fous du bus (lot 6), relus à chaud ; absent, défauts.
     agents: Path = Path("config/agents.yaml")
     #: ``interface.yaml`` ; par défaut à côté de ``estran.yaml``.
@@ -188,18 +190,22 @@ class FichiersConfig:
     def charger_budgets(self) -> ConfigBudgets:
         return charger_budgets(self.budgets)
 
+    def charger_routage(self) -> ConfigRoutage:
+        return charger_routage(self.routage)
+
     def charger_agents(self) -> ConfigAgents:
         return charger_agents(self.agents)
 
     def a_chaud(self) -> tuple[Path, ...]:
         """Fichiers relus à chaud (ET-CFG-02)."""
-        return (self.modeles, self.roles, self.politique, self.budgets, self.agents)
+        return (self.modeles, self.roles, self.politique, self.budgets, self.routage, self.agents)
 
     def valider(self) -> None:
         """Valide en entier tout ce qui est relu à chaud ; lève à la première erreur."""
         self.charger_modeles()
         self.charger_politique()
         self.charger_budgets()
+        self.charger_routage()
         self.charger_agents()
 
 
@@ -212,6 +218,8 @@ class AgentAssemble:
     a_fermer: list[Callable[[], None]] = field(default_factory=list)
     politique: PolitiqueConfigurable | None = None
     budgets: GardienBudgets | None = None
+    routeur: RouteurRegles | None = None
+    kanban: KanbanSQLite | None = None
 
     def fermer(self) -> None:
         for f in reversed(self.a_fermer):
@@ -226,6 +234,7 @@ def assembler(
     config_modeles: ConfigModeles,
     config_politique: ConfigPolitique | None = None,
     config_budgets: ConfigBudgets | None = None,
+    config_routage: ConfigRoutage | None = None,
 ) -> AgentAssemble:
     """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01).
 
@@ -236,8 +245,9 @@ def assembler(
     aux plafonds ; les actions passent par la politique configurable et le contrôleur
     indépendant ; les demandes d'approbation vont au registre partagé et au canal.
     """
+    routage = config_routage or ConfigRoutage()
     base = dossier.agent_db(agent)
-    kanban_reel = KanbanSQLite(base)
+    kanban_reel = KanbanSQLite(base, plafond_escalades=routage.plafond_escalades)
     journal_reel = JournalBoucleSQLite(base, dossier.objets)
     memoire_reelle = MemoireSQLite(base, embedder=_embedder(dossier))
     bible_reelle = BibleSQLite(base)
@@ -258,6 +268,8 @@ def assembler(
     politique = PolitiqueConfigurable(
         config_politique or ConfigPolitique(), ControleurIndependant(generateur, agent)
     )
+
+    routeur = RouteurRegles(routage, generateur, agent)
 
     def delai_approbation() -> timedelta:
         return timedelta(minutes=politique.config.expiration_approbation_minutes)
@@ -299,12 +311,13 @@ def assembler(
         budgets=budgets,
         approbations=instrumenter(approbations, RegistreApprobations),
         delai_approbation=delai_approbation,
+        routeur=routeur,
     )
     return AgentAssemble(
         boucle, appel,
         [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer,
          memoire_reelle.fermer, bible_reelle.fermer, curation_reelle.fermer],
-        politique, budgets,
+        politique, budgets, routeur, kanban_reel,
     )  # fmt: skip
 
 
@@ -337,7 +350,7 @@ def executer_agent(
     try:
         assemble = assembler(
             agent, dossier, config, fichiers.charger_modeles(), fichiers.charger_politique(),
-            fichiers.charger_budgets(),
+            fichiers.charger_budgets(), fichiers.charger_routage(),
         )  # fmt: skip
     except Exception as exc:
         print(f"Agent {agent} : assemblage impossible : {exc}", file=sys.stderr)
@@ -350,11 +363,16 @@ def executer_agent(
         modeles = fichiers.charger_modeles()
         politique = fichiers.charger_politique()
         budgets = fichiers.charger_budgets()
+        routage = fichiers.charger_routage()
         assemble.appel.remplacer_config(modeles)
         if assemble.politique is not None:
             assemble.politique.remplacer_config(politique)
         if assemble.budgets is not None:
             assemble.budgets.remplacer_config(budgets)
+        if assemble.routeur is not None:
+            assemble.routeur.remplacer_config(routage)
+        if assemble.kanban is not None:
+            assemble.kanban.definir_plafond_escalades(routage.plafond_escalades)
 
     async def principal() -> None:
         travailleur = TravailleurAgent(
