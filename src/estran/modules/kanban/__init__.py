@@ -444,10 +444,14 @@ class KanbanSQLite:
                     & dependances_terminees,
                 ),
             )
-            # Reprise d'abord (bail expiré), puis priorité, rang et ancienneté.
+            # Reprise d'abord (bail expiré), puis priorité, échéance la plus proche (les
+            # cartes sans échéance après), rang et ancienneté (EF-PLA-03). Le budget
+            # disponible est vérifié par la boucle avant de démarrer (EF-BUD-03, 04).
             .order_by(
                 case((LigneCarte.etat.in_(actifs), 0), else_=1),
                 LigneCarte.priorite,
+                case((LigneCarte.echeance.is_(None), 1), else_=0),
+                LigneCarte.echeance,
                 LigneCarte.rang,
                 LigneCarte.id,
             )

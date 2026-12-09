@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=./schemas/planification.schema.json
+# Tâches planifiées et déclencheurs (étape 4.6, EF-PLA-01, 02), relus à chaud par le
+# superviseur. Chaque déclencheur crée une carte dans le kanban de son agent à partir de son
+# modèle de carte. Titre et description acceptent {declencheur}, {source}, {date}, {heure},
+# {instant} et {donnees.cle} (valeur reçue d'un webhook, d'un message, d'un fichier).
+# Types : cron, intervalle, webhook, fichier, message, manuel.
+# Vérifier : uv run estran planification verifier
+# Échéances et coût mensuel estimé : uv run estran planification lister
+# Déclencher à la main : uv run estran planification declencher <nom> --donnees '{"a": 1}'
+
+version_format: 1
+
+# Examen des échéances, des fichiers et de la file d'entrée (secondes).
+scrutation_s: 15
+# Battement qui réveille les agents pour relire leur kanban (EF-PLA-04 : 5 min).
+reveil_s: 300
+
+# Serveur local des webhooks : POST http://127.0.0.1:8766/webhooks/<nom>, signé
+# HMAC-SHA256 (en-tête X-Estran-Signature: sha256=…). Pour Internet, passer par un
+# mandataire inverse ou un tunnel. Redémarrer le superviseur après un changement ici.
+webhooks:
+  actif: false
+  hote: 127.0.0.1
+  port: 8766
+  taille_max_ko: 256
+
+declencheurs:
+  # Exemple, inactif : une revue chaque matin de semaine à 8 h (heure de Paris).
+  revue-du-matin:
+    type: cron
+    actif: false
+    cron: "0 8 * * mon-fri"
+    fuseau: Europe/Paris
+    agent: principal
+    carte:
+      projet: veille
+      titre: "Revue du {date}"
+      description: "Résumer les nouveautés des sources suivies depuis la veille."
+      priorite: 3
+      echeance: 4h
+      criteres: ["Un résumé de dix lignes au plus"]
+
+  # Autres exemples :
+  # sauvegarde-notes:
+  #   type: intervalle
+  #   intervalle: 6h
+  #   agent: principal
+  #   carte: {projet: notes, titre: "Ranger les notes ({date} {heure})"}
+  #
+  # depot-pousse:
+  #   type: webhook
+  #   secret: webhook_depot          # variable d'environnement WEBHOOK_DEPOT
+  #   frequence_mois: 40             # pour l'estimation du coût mensuel
+  #   agent: principal
+  #   carte: {projet: site, titre: "Relire le commit {donnees.after}"}
+  #
+  # documents-recus:
+  #   type: fichier
+  #   chemins: ["~/Documents/a-traiter"]
+  #   motifs: ["*.pdf", "*.docx"]
+  #   agent: principal
+  #   carte: {projet: documents, titre: "Classer les documents reçus"}
+  #
+  # facture-par-message:
+  #   type: message
+  #   canaux: [telegram]
+  #   motif: "^facture\\b"
+  #   agent: principal
+  #   carte: {projet: compta, titre: "Traiter : {donnees.texte}"}

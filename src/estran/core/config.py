@@ -119,6 +119,8 @@ class ConfigBoucle(Strict):
     longueur_resultat_max: int = Field(default=20_000, ge=100)
     #: Estimation de tokens à partir de laquelle le compacteur (lot 2) est appelé.
     seuil_compaction_tokens: int = Field(default=100_000, ge=1000)
+    #: Boucles menées en même temps par un agent, chacune sur sa carte (EF-PLA-05).
+    boucles_simultanees: int = Field(default=1, ge=1, le=8)
 
 
 class ConfigSuperviseur(Strict):
