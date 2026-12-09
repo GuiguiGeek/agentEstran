@@ -84,6 +84,8 @@ class ContexteApi:
     commander: Commander | None = None
     #: Points de sauvegarde (EF-SAV-03, 04) ; ``None`` : fonction indisponible.
     points: Callable[[], PointsSauvegarde] | None = None
+    #: Planificateur du superviseur (étape 4.6) ; absent quand l'API tourne seule.
+    planification: Any | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
 

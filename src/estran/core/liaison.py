@@ -17,7 +17,9 @@ Agent vers superviseur :
 Superviseur vers agent :
 
 - ``arreter`` (``delai_s``), ``recharger``, ``suspendre``, ``reprendre`` ;
-- ``message`` (``texte``) : message du propriétaire, lu au prochain appel de modèle.
+- ``message`` (``texte``) : message du propriétaire, lu au prochain appel de modèle ;
+- ``reveiller`` : relire le kanban sans attendre (carte créée par un déclencheur, battement
+  de la planification, EF-PLA-04).
 
 Une ligne qui n'est pas un message (bibliothèque bavarde) est traitée comme du journal.
 """
@@ -40,6 +42,7 @@ class TypeMessage(StrEnum):
     SUSPENDRE = "suspendre"
     REPRENDRE = "reprendre"
     MESSAGE = "message"
+    REVEILLER = "reveiller"
 
 
 class EtatAgent(StrEnum):

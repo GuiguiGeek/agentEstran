@@ -10,12 +10,15 @@ from estran.interfaces.types import (
     ActionJournal,
     Carte,
     Consommation,
+    Declenchement,
     DemandeApprobation,
     DemandeValidation,
     EcritureCuration,
     EntreeBible,
+    EntreePlanification,
     EtageMemoire,
     EtatCarte,
+    EtatDeclencheur,
     NatureEntreeBible,
     PointReprise,
     Recu,
@@ -24,6 +27,7 @@ from estran.interfaces.types import (
     SouvenirTrouve,
     StatutAction,
     StatutBoucle,
+    StatutEntree,
     StatutEntreeBible,
     StatutSouvenir,
     StatutValidation,
@@ -378,4 +382,46 @@ class RegistreConsommation(Protocol):
 
     async def marquer_alerte(self, cle: str) -> bool:
         """Vrai la première fois pour cette clé : une alerte n'est envoyée qu'une fois."""
+        ...
+
+
+@runtime_checkable
+@contrat("RegistrePlanification", "0.1.0")
+class RegistrePlanification(Protocol):
+    """File d'entrée, réservations et état des déclencheurs (EF-PLA-01, 02 ; ADR 0025).
+
+    Le superviseur, seul planificateur de la machine, écrit l'état et les réservations ;
+    tout processus (API locale, CLI, centre de contrôle) peut déposer une entrée.
+    """
+
+    async def deposer(self, entree: EntreePlanification) -> EntreePlanification:
+        """Ajoute l'entrée à la file, à l'état « attente », et la renvoie avec son id."""
+        ...
+
+    async def entrees_en_attente(self, limite: int = 100) -> list[EntreePlanification]:
+        """Entrées à traiter, des plus anciennes aux plus récentes."""
+        ...
+
+    async def clore_entree(
+        self, id_entree: str, statut: StatutEntree, *, motif: str | None = None,
+        carte: str | None = None,
+    ) -> None: ...  # fmt: skip
+
+    async def lire_etat(self, nom: str) -> EtatDeclencheur | None: ...
+
+    async def ecrire_etat(self, etat: EtatDeclencheur) -> None: ...
+
+    async def reserver(self, declencheur: str, cle: str, agent: str, source: str) -> Declenchement:
+        """Réserve le déclenchement ``(declencheur, cle)`` ; renvoie la réservation existante
+        si la clé a déjà servi (reprise après un crash : jamais deux cartes)."""
+        ...
+
+    async def confirmer(self, id_declenchement: str, carte: str) -> None:
+        """Note la carte créée pour ce déclenchement."""
+        ...
+
+    async def declenchements(
+        self, declencheur: str, *, depuis: datetime | None = None, limite: int = 100
+    ) -> list[Declenchement]:
+        """Déclenchements du plus récent au plus ancien."""
         ...

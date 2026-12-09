@@ -19,6 +19,20 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `GET /api/sauvegardes/comparer` : lister, créer un point nommé, comparer deux points
   (EF-SAV-03, EF-SAV-04). Tests de l'interface à 320 px, avec animations réduites et sur les
   erreurs de formulaire (EF-ACC-07, 08, 09).
+- Planification et déclencheurs (étape 4.6, ADR 0025 et 0026) : `config/planification.yaml`
+  relu à chaud ; déclencheurs `cron` (cinq champs, fuseau nommé, changements d'heure),
+  `intervalle`, `webhook` (serveur local, signature HMAC-SHA256), `fichier` (scrutation),
+  `message` (Telegram, e-mail : motif sur le texte) et `manuel` ; carte créée depuis un
+  modèle paramétrable, données extérieures recopiées comme données balisées ; file d'entrée
+  et réservations dans `commun.db` (migration commune `0005`) : jamais deux cartes pour un
+  même déclenchement, une seule carte de rattrapage après un arrêt, pas de nouvelle carte
+  tant que la précédente n'est pas finie ni quand un plafond est atteint ; coût mensuel
+  estimé de chaque tâche (calendrier, intervalle, fréquence déclarée ou observée × coût
+  déclaré, historique ou plafond par carte) et alerte au-delà du plafond mensuel ; ordre des
+  cartes par échéance à priorité égale ; message `reveiller` et battement de 5 min vers les
+  agents ; `boucle.boucles_simultanees` ; contrat `RegistrePlanification` 0.1.0 ; commande
+  `estran planification`, commande Telegram `/declencheurs`, routes `GET /api/planification`
+  et `POST /api/planification/<nom>/declencher` (EF-PLA-01 à 05, EF-BUD-05).
 - Multi-agents, bus de messages (lot 6, ADR 0027) : forum à salons et fils, canaux directs
   à plusieurs, types de messages, abonnements par salon et mot-clé filtrés par le bus,
   ordre total et livraison « au moins une fois » avec accusés, requête-réponse avec délai,

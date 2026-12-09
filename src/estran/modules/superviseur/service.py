@@ -6,6 +6,8 @@
 - télémétrie des agents reçue par la liaison et écrite dans ``telemetrie.db`` ;
 - état publié dans ``<racine>/superviseur.json`` (``estran superviseur --etat``), journal
   dans ``<racine>/superviseur.log`` (rotation 3 × 1 Mo) ;
+- planification (étape 4.6) : déclencheurs de ``planification.yaml``, file d'entrée et,
+  si activé, serveur local des webhooks ;
 - API locale et interface web servies dans le même processus (``api.actif``, étape 1.8),
   adresse publiée dans ``<racine>/interface.json`` ;
 - arrêt propre sur SIGTERM ou Ctrl+C (ET-ARC-03) ; SIGHUP relit la configuration à chaud
@@ -33,12 +35,18 @@ from estran.core.config import ConfigEstran
 from estran.core.controle import CentreControle
 from estran.core.evenements import BusEvenements, bus, definir_bus
 from estran.core.liaison import TypeMessage
+from estran.core.planification import (
+    ConfigPlanification,
+    Planificateur,
+    charger_planification,
+)
 from estran.core.superviseur import Superviseur
 from estran.interfaces.erreurs import ErreurConfiguration
 from estran.modules.bus import synchroniser_annuaire
-from estran.modules.canaux import assembler_canal
+from estran.modules.canaux import assembler_canal, lire_secret
 from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.kanban import KanbanSQLite
+from estran.modules.planification import RegistrePlanificationSQLite, ServeurWebhooks
 from estran.modules.superviseur.agent import FichiersConfig
 from estran.modules.superviseur.points_auto import PointsAutomatiques
 from estran.modules.superviseur.processus import LanceurLocal
@@ -196,7 +204,10 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
     _brancher_signaux(superviseur)
     controle = assembler_controle(lancement, agents, superviseur)
     arret = asyncio.Event()
-    tache = asyncio.create_task(controle.centre.executer(arret), name="estran-controle")
+    taches = [
+        asyncio.create_task(controle.centre.executer(arret), name="estran-controle"),
+        asyncio.create_task(controle.planificateur.executer(arret), name="estran-planification"),
+    ]
     # Points de sauvegarde automatiques (EF-SAV-02, ET-CFG-03) : fin de carte, configuration
     # rechargée, et périodiques. Branchés sur le bus, qui reçoit les événements des agents.
     points_auto = PointsAutomatiques(
@@ -209,12 +220,21 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
     )
     bus().brancher(points_auto)
     tache_points = asyncio.create_task(points_auto.executer(arret), name="estran-points")
-    serveur = _serveur_api(lancement, superviseur)
+    serveur = _serveur_api(lancement, superviseur, controle.planificateur)
     tache_api = None
     if serveur is not None:
         tache_api = asyncio.create_task(serveur.servir(), name="estran-api")
         journal.info("Interface web : %s", serveur.url)
     try:
+        if controle.webhooks is not None:
+            try:
+                await controle.webhooks.demarrer()
+                journal.info(
+                    "Webhooks reçus sur http://%s:%s/webhooks/<declencheur>",
+                    controle.webhooks.hote, controle.webhooks.port,
+                )  # fmt: skip
+            except OSError as exc:
+                journal.error("Serveur des webhooks impossible à démarrer : %s", exc)
         await superviseur.executer()
     finally:
         if serveur is not None and tache_api is not None:
@@ -223,14 +243,19 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
                 await asyncio.wait_for(tache_api, timeout=5)
         arret.set()
         bus().debrancher(points_auto)
-        with contextlib.suppress(asyncio.CancelledError, Exception):
-            await tache
+        for tache in taches:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await tache
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await asyncio.wait_for(tache_points, timeout=60)
+        if controle.webhooks is not None:
+            await controle.webhooks.fermer()
         await controle.fermer()
 
 
-def _serveur_api(lancement: Lancement, superviseur: Superviseur) -> ServeurApi | None:
+def _serveur_api(
+    lancement: Lancement, superviseur: Superviseur, planificateur: Planificateur | None = None
+) -> ServeurApi | None:
     """Le serveur de l'interface, ou ``None`` s'il est désactivé ou ne peut pas démarrer.
 
     Un problème d'interface (port, adresse refusée) est journalisé mais n'empêche jamais
@@ -258,6 +283,7 @@ def _serveur_api(lancement: Lancement, superviseur: Superviseur) -> ServeurApi |
             lancement.dossier.depot_etat(lancement.config),
             dossier_config=lancement.fichiers.estran.parent,
         ),
+        planification=planificateur,
     )
     return ServeurApi(
         creer_application(contexte),
@@ -273,6 +299,8 @@ class Controle:
 
     centre: CentreControle
     a_fermer: list[Callable[[], Any]]
+    planificateur: Planificateur
+    webhooks: ServeurWebhooks | None = None
 
     async def fermer(self) -> None:
         for f in reversed(self.a_fermer):
@@ -321,10 +349,61 @@ def assembler_controle(
         pilote=superviseur, agents=agents, kanban=kanban, approbations=approbations,
         canaux=canaux, budgets=gardien, recharger=recharger,
     )  # fmt: skip
+    planificateur, registre = assembler_planification(
+        lancement, agents, superviseur, kanban, gardien, centre
+    )
+    centre.planification = planificateur
+    webhooks = None
+    config_webhooks = planificateur.config.webhooks
+    if config_webhooks.actif:
+        webhooks = ServeurWebhooks(
+            planificateur.recevoir_webhook, hote=config_webhooks.hote,
+            port=config_webhooks.port, taille_max=config_webhooks.taille_max_ko * 1024,
+        )  # fmt: skip
     a_fermer: list[Callable[[], Any]] = [approbations.fermer, consommation.fermer]
-    a_fermer += [lambda: _fermer_kanbans(kanbans)]
+    a_fermer += [registre.fermer, lambda: _fermer_kanbans(kanbans)]
     a_fermer += [c.fermer for c in canaux if hasattr(c, "fermer")]
-    return Controle(centre, a_fermer)
+    return Controle(centre, a_fermer, planificateur, webhooks)
+
+
+def assembler_planification(
+    lancement: Lancement, agents: Sequence[str], superviseur: Superviseur,
+    kanban: Callable[[str], KanbanSQLite], gardien: GardienBudgets, centre: CentreControle,
+) -> tuple[Planificateur, RegistrePlanificationSQLite]:  # fmt: skip
+    """Planificateur des déclencheurs (étape 4.6), relu à chaud quand le fichier change."""
+    chemin = lancement.fichiers.planification
+    try:
+        config = charger_planification(chemin)
+    except ErreurConfiguration as exc:
+        journal.error("%s", exc)
+        config = ConfigPlanification()
+    signature: list[tuple[int, int] | None] = [_signature(chemin)]
+
+    def recharger() -> ConfigPlanification | None:
+        actuelle = _signature(chemin)
+        if actuelle == signature[0]:
+            return None
+        signature[0] = actuelle
+        return charger_planification(chemin)  # une erreur garde l'ancienne configuration
+
+    async def reveiller(agent: str) -> bool:
+        return await superviseur.commander(agent, TypeMessage.REVEILLER)
+
+    registre = RegistrePlanificationSQLite(lancement.dossier.commun_db)
+    planificateur = Planificateur(
+        config, registre, kanban, agents=agents, budgets=gardien, reveiller=reveiller,
+        notifier=centre.notifier, lire_secret=lire_secret,
+        base=chemin.resolve().parent.parent, recharger=recharger,
+    )  # fmt: skip
+    return planificateur, registre
+
+
+def _signature(chemin: Path) -> tuple[int, int] | None:
+    try:
+        infos = chemin.stat()
+    except OSError:
+        return None
+    return (infos.st_mtime_ns, infos.st_size)
 
 
 def _brancher_signaux(superviseur: Superviseur) -> None:
