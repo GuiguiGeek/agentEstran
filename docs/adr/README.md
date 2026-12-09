@@ -41,4 +41,7 @@ celle qui la remplace.
 | [0034](0034-monitoring-releves-et-vues.md) | Monitoring : relevés de la machine et vues graphiques | proposée |
 | [0035](0035-alertes.md) | Alertes du superviseur | proposée |
 | [0036](0036-gestion-des-agents.md) | Créer, cloner, suspendre et supprimer des agents | proposée |
+| [0037](0037-vues-detaillees-du-monitoring.md) | Vues détaillées du monitoring | proposée |
+| [0038](0038-authentification-de-l-interface.md) | Authentification de l'interface | proposée |
+| [0039](0039-export-otlp.md) | Export OTLP vers un outil d'observabilité externe | proposée |
 | [0040](0040-files-des-ressources-partagees.md) | Files des ressources partagées, avec priorité et quota par agent | proposée |

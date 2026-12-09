@@ -857,3 +857,191 @@ main {
   margin-inline-start: 0.35em;
   font-weight: var(--estran-typographie-graisse-titre);
 }
+
+/* --- Observation détaillée (lot 5, ADR 0037) ------------------------------------------ */
+
+.sous-navigation {
+  margin-bottom: var(--estran-espace-m);
+  padding-bottom: var(--estran-espace-s);
+  border-bottom: var(--estran-bordure-epaisseur) solid var(--estran-couleur-separateur);
+}
+
+.filtres .champ input {
+  width: 10rem;
+  max-width: 100%;
+}
+
+.graphe {
+  margin: 0 0 var(--estran-espace-l);
+}
+
+.graphe-dessin {
+  display: block;
+  width: 100%;
+  max-width: 48rem;
+  height: auto;
+}
+
+.graphe-lien {
+  stroke: var(--estran-couleur-texte-attenue);
+  fill: none;
+}
+
+.graphe-dessin.anime .graphe-lien {
+  stroke-dasharray: 8 6;
+  animation: estran-flux 1.2s linear infinite;
+}
+
+@keyframes estran-flux {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+
+.graphe-fleche {
+  fill: var(--estran-couleur-texte-attenue);
+}
+
+.graphe-noeud {
+  fill: var(--estran-couleur-surface-relevee);
+  stroke: var(--estran-couleur-texte-attenue);
+  stroke-width: 2;
+}
+
+/* L'état se lit à la forme du contour autant qu'à sa couleur (RGAA 3.1). */
+.graphe-noeud.actif {
+  stroke: var(--estran-couleur-succes);
+  stroke-width: 4;
+}
+
+.graphe-noeud.inactif {
+  stroke-dasharray: 3 4;
+}
+
+.graphe-noeud.erreur {
+  stroke: var(--estran-couleur-erreur);
+  stroke-width: 3;
+}
+
+.graphe-noeud-double {
+  fill: none;
+  stroke: var(--estran-couleur-erreur);
+  stroke-width: 2;
+}
+
+.graphe-libelle {
+  fill: var(--estran-couleur-texte);
+  font-size: 13px;
+  font-weight: var(--estran-typographie-graisse-titre);
+}
+
+.graphe-detail {
+  font-weight: normal;
+  fill: var(--estran-couleur-texte);
+  font-size: 11px;
+}
+
+.graphe-cible:focus {
+  outline: none;
+}
+
+.graphe-cible:focus-visible .graphe-noeud,
+.graphe-cible:hover .graphe-noeud {
+  stroke: var(--estran-couleur-focus);
+  stroke-width: 5;
+}
+
+.chronologie-dessin {
+  overflow: hidden;
+  border: var(--estran-bordure-epaisseur) solid var(--estran-couleur-separateur);
+  border-radius: var(--estran-arrondi-moyen);
+  background: var(--estran-couleur-surface);
+}
+
+.chronologie-toile {
+  display: block;
+  cursor: pointer;
+}
+
+.liste-virtuelle {
+  overflow-y: auto;
+}
+
+.liste-virtuelle td {
+  white-space: nowrap;
+}
+
+.cascade {
+  list-style: none;
+  margin: 0;
+  padding-inline-start: var(--estran-espace-m);
+}
+
+.cascade > li > details > summary {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) 6rem minmax(8rem, 2fr);
+  gap: var(--estran-espace-s);
+  align-items: center;
+  min-height: var(--estran-cible-taille-min);
+  cursor: pointer;
+}
+
+.cascade-nom {
+  overflow-wrap: anywhere;
+}
+
+.cascade-piste {
+  display: flex;
+  height: 0.9rem;
+  background: var(--estran-couleur-surface-relevee);
+  border-radius: var(--estran-arrondi-petit);
+}
+
+.cascade-barre {
+  display: block;
+  min-width: 2px;
+  background: var(--estran-couleur-accent);
+  border-radius: var(--estran-arrondi-petit);
+}
+
+.cascade-barre.erreur {
+  background: transparent;
+  border: 2px solid var(--estran-couleur-erreur);
+}
+
+.cascade-valeur {
+  white-space: pre-wrap;
+  font-family: var(--estran-typographie-police-code, monospace);
+}
+
+@media (max-width: 40rem) {
+  .cascade > li > details > summary {
+    grid-template-columns: 1fr auto;
+  }
+
+  .cascade-piste {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graphe-dessin.anime .graphe-lien {
+    animation: none;
+  }
+}
+
+.coupable {
+  overflow-wrap: anywhere;
+}
+
+/* --- Connexion (EF-TDB-07) ------------------------------------------------------------ */
+
+.portail {
+  max-width: 32rem;
+  margin: var(--estran-espace-xl) auto;
+  padding: 0 var(--estran-espace-m);
+}
+
+.formulaire-connexion .champ input {
+  width: 100%;
+}

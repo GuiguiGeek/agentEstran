@@ -90,6 +90,6 @@ test("journal filtré sur les erreurs", async ({ page }) => {
   await page.getByRole("button", { name: /Statut/ }).click();
   await page.getByRole("option", { name: "Erreurs seulement" }).click();
   const lignes = page.getByRole("table").getByRole("row");
-  await expect(lignes).toHaveCount(3); // en-tête + 2 erreurs
+  await expect(lignes).toHaveCount(4); // en-tête + 3 erreurs (dont une boucle de démonstration)
   await expect(page.getByRole("table").getByText("Réussi")).toHaveCount(0);
 });

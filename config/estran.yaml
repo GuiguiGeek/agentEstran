@@ -21,6 +21,11 @@ api:
   actif: true       # le superviseur sert l'interface à l'adresse affichée dans son journal
   hote: 127.0.0.1   # interface de bouclage uniquement par défaut (ET-SEC-06)
   port: 8765        # remplacé automatiquement s'il est occupé (ET-PLT-04)
+  # Mot de passe exigé (EF-TDB-07) ; créé au premier lancement dans l'interface, ou par
+  # « estran interface --mot-de-passe ». Sessions fermées après 2 h sans activité, 12 h au plus.
+  authentification: true
+  session_inactivite_min: 120
+  session_max_h: 12
 
 # Canaux vers le propriétaire (EF-HUM-06) : Telegram en principal, e-mail en secours.
 # Seuls les utilisateurs et adresses listés peuvent commander Estran (EF-HUM-10).
@@ -66,6 +71,13 @@ telemetrie:
   retention_minutes_jours: 30   # agrégats par minute
   retention_jours_jours: 365    # agrégats par jour
   machine_intervalle_s: 10      # relevés CPU, RAM, disque, température (null : coupés)
+  # Copie des spans vers un outil externe (EF-MON-05) : Jaeger, Tempo, SigNoz, collecteur
+  # OpenTelemetry… en OTLP/HTTP JSON. La base locale reste la référence.
+  otlp:
+    actif: false
+    url: http://127.0.0.1:4318    # /v1/traces est ajouté
+    secret_entetes: null          # ex. otlp_entetes → variable OTLP_ENTETES="Authorization=Bearer …"
+    nom_service: estran
 
 # Garde-fous de la boucle agentique.
 boucle:

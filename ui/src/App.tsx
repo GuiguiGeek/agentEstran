@@ -4,7 +4,9 @@
 
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { Button } from "react-aria-components";
 import { useDirect } from "./direct";
+import { useAcces } from "./Portail";
 import { PageAgents } from "./pages/Agents";
 import { PageAlertes } from "./pages/Alertes";
 import { PageApparence } from "./pages/Apparence";
@@ -14,12 +16,16 @@ import { PagePlanification } from "./pages/Planification";
 import { PagePropositions } from "./pages/Propositions";
 import { PageSauvegardes } from "./pages/Sauvegardes";
 import { PageTableauDeBord } from "./pages/TableauDeBord";
+import { titreObservation } from "./pages/observation/titres";
 
 // Pages à graphiques chargées à la demande : ECharts ne pèse que sur ces pages.
 const PageCouts = lazy(() => import("./pages/Couts").then((m) => ({ default: m.PageCouts })));
 const PageMachine = lazy(() => import("./pages/Machine").then((m) => ({ default: m.PageMachine })));
+const PageObservation = lazy(() =>
+  import("./pages/observation/Observation").then((m) => ({ default: m.PageObservation })),
+);
 
-type Page = { chemin: string; titre: string; contenu: () => ReactNode };
+type Page = { chemin: string; titre: string; contenu: (chemin: string) => ReactNode; titreDe?: (chemin: string) => string };
 
 const PAGES: Page[] = [
   { chemin: "/tableau-de-bord", titre: "Tableau de bord", contenu: () => <PageTableauDeBord /> },
@@ -30,6 +36,12 @@ const PAGES: Page[] = [
   { chemin: "/alertes", titre: "Alertes", contenu: () => <PageAlertes /> },
   { chemin: "/couts", titre: "Coûts", contenu: () => <PageCouts /> },
   { chemin: "/machine", titre: "Machine", contenu: () => <PageMachine /> },
+  {
+    chemin: "/observation",
+    titre: "Observation",
+    contenu: (chemin) => <PageObservation chemin={chemin} />,
+    titreDe: (chemin) => `Observation : ${titreObservation(chemin)}`,
+  },
   { chemin: "/journal", titre: "Journal", contenu: () => <PageJournal /> },
   { chemin: "/sauvegardes", titre: "Sauvegardes", contenu: () => <PageSauvegardes /> },
   { chemin: "/apparence", titre: "Apparence", contenu: () => <PageApparence /> },
@@ -45,6 +57,7 @@ export function App() {
   const titre = useRef<HTMLHeadingElement>(null);
   const premier = useRef(true);
   const { connecte, etat, alertesOuvertes } = useDirect();
+  const acces = useAcces();
 
   useEffect(() => {
     const suivre = () => setChemin(cheminCourant());
@@ -52,16 +65,18 @@ export function App() {
     return () => window.removeEventListener("hashchange", suivre);
   }, []);
 
-  const page = PAGES.find((p) => p.chemin === chemin);
+  // « /observation/<vue>/… » : une page à sous-pages.
+  const page = PAGES.find((p) => p.chemin === chemin || (p.titreDe && chemin.startsWith(`${p.chemin}/`)));
+  const titrePage = page ? (page.titreDe?.(chemin) ?? page.titre) : "Page introuvable";
 
   useEffect(() => {
-    document.title = `${page?.titre ?? "Page introuvable"} – Estran`;
+    document.title = `${titrePage} – Estran`;
     if (premier.current) {
       premier.current = false;
       return;
     }
     titre.current?.focus();
-  }, [page]);
+  }, [titrePage]);
 
   return (
     <>
@@ -97,13 +112,18 @@ export function App() {
           </span>{" "}
           {connecte ? null : <span className="attenue">(actualisation en direct interrompue)</span>}
         </p>
+        {acces.authentification ? (
+          <Button className="bouton secondaire petit-bouton" onPress={() => void acces.deconnecter()}>
+            Se déconnecter
+          </Button>
+        ) : null}
       </header>
       <main id="contenu" tabIndex={-1}>
         <h1 ref={titre} tabIndex={-1}>
-          {page?.titre ?? "Page introuvable"}
+          {titrePage}
         </h1>
         {page ? (
-          <Suspense fallback={<p>Chargement de la page…</p>}>{page.contenu()}</Suspense>
+          <Suspense fallback={<p>Chargement de la page…</p>}>{page.contenu(chemin)}</Suspense>
         ) : (
           <p>
             Cette page n'existe pas. <a href="#/">Revenir aux agents</a>.

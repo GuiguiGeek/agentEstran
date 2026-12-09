@@ -22,6 +22,7 @@ import {
 import { api, LIBELLES_ETATS_CARTE } from "../api";
 import type { Carte, Kanban } from "../api";
 import { ChampTexte, Liste } from "../composants/Champs";
+import { BoutonRecu } from "../composants/Recus";
 import { useDirect } from "../direct";
 
 const TOUS = "__tous__";
@@ -123,6 +124,7 @@ export function PageKanban() {
                       <li key={carte.id}>
                         <FicheCarte
                           carte={carte}
+                          agent={carte.agent ?? courant ?? ""}
                           deplacer={(vers) =>
                             vers === "annule" ? setAConfirmer(carte) : void deplacer(carte, vers)
                           }
@@ -174,7 +176,7 @@ export function PageKanban() {
   );
 }
 
-function FicheCarte({ carte, deplacer }: { carte: Carte; deplacer: (vers: string) => void }) {
+function FicheCarte({ carte, agent, deplacer }: { carte: Carte; agent: string; deplacer: (vers: string) => void }) {
   const titre = `carte-${carte.id}`;
   return (
     <article className="fiche-carte" aria-labelledby={titre}>
@@ -187,6 +189,7 @@ function FicheCarte({ carte, deplacer }: { carte: Carte; deplacer: (vers: string
       </p>
       {carte.description ? <p className="description">{carte.description}</p> : null}
       {carte.motif ? <p className="petit">Motif : {carte.motif}</p> : null}
+      {carte.etat === "termine" ? <BoutonRecu agent={agent} carte={carte.id} titre={carte.titre} /> : null}
       {carte.transitions.length > 0 ? (
         <MenuTrigger>
           <Button className="bouton secondaire petit-bouton">

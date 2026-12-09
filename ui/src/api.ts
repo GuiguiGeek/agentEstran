@@ -176,6 +176,142 @@ export type Proposition = Carte & { agent: string; rapport: string | null; cree_
 
 export type Theme = { id: string; nom: string; description: string; mode: string };
 
+// --- Vues détaillées du monitoring (lot 5, ADR 0037) -------------------------------------
+
+export type FiltresVue = {
+  minutes: number;
+  agent?: string;
+  projet?: string;
+  carte?: string;
+  module?: string;
+};
+
+export type NoeudModule = {
+  agent: string;
+  module: string;
+  etat: "actif" | "inactif" | "erreur";
+  spans: number;
+  erreurs: number;
+  dernier: string | null;
+};
+
+export type CarteComposants = {
+  agents: { nom: string; cle: string; etat: string }[];
+  modules: NoeudModule[];
+  flux: { agent: string; de: string; vers: string; nombre: number }[];
+};
+
+export type SpanChrono = {
+  id: string;
+  trace: string;
+  module: string;
+  nom: string;
+  agent: string;
+  carte: string | null;
+  debut: string;
+  duree_ms: number;
+  statut: string;
+};
+
+export type Chronologie = { debut: string; fin: string; total: number; tronque: boolean; spans: SpanChrono[] };
+
+export type SpanTrace = SpanChrono & {
+  parent: string | null;
+  projet: string | null;
+  fin: string | null;
+  attributs: Record<string, unknown>;
+};
+
+export type Trace = { trace: string; spans: SpanTrace[] };
+
+export type VueContexte = {
+  tours: { instant: string; agent: string; carte: string | null; tokens: number }[];
+  compactions: {
+    instant: string;
+    agent: string;
+    carte: string | null;
+    avant: number | null;
+    apres: number | null;
+    seuil: number | null;
+    etapes: string[];
+    retires: number | null;
+  }[];
+  seuil: number | null;
+};
+
+export type VueRoutage = {
+  niveaux: { niveau: string; boucles: number; conclues: number; reussies: number; taux_reussite: number | null }[];
+  escalades: number;
+  flux: { initial: string; final: string; cartes: number }[];
+};
+
+export type VueRag = {
+  requetes: number;
+  erreurs: number;
+  contributions: { niveau: string; candidats: number }[];
+  latences: { tranche: string; requetes: number }[];
+  sources: {
+    agent: string;
+    source: string;
+    derniere: string | null;
+    statut: string;
+    duree_ms: number | null;
+    documents: number | null;
+    nouvelles: number | null;
+    supprimees: number | null;
+  }[];
+};
+
+export type VueMemoire = {
+  jours: string[];
+  ecritures: { cible: string; valeurs: number[] }[];
+  etages: { etage: string; souvenirs: number }[];
+  file_validation: { id: string; agent: string; cree_le: string | null; motif: string; projet: string | null; resume: string }[];
+};
+
+export type VueKanban = {
+  par_etat: { etat: string; cartes: number }[];
+  jours: string[];
+  debit: number[];
+  flux_cumule: { creees: number[]; terminees: number[] };
+  temps_cycle_h: { cartes: number; median: number | null; max: number | null };
+};
+
+export type VueInterAgents = {
+  liens: { de: string; vers: string; messages: number }[];
+  fils: { fil: string; canal: string; espace: string; messages: number; dernier: string | null; participants: string[] }[];
+  forum: { auteur: string; canal: string; instant: string | null; type: string; extrait: string }[];
+};
+
+export type RecuBoucle = {
+  boucle: string;
+  debut: string | null;
+  statut: string;
+  recu: {
+    statut: string;
+    motif?: string;
+    niveau?: string | null;
+    modeles?: string[];
+    duree_s?: number;
+    tours?: number;
+    tokens_entree?: number;
+    tokens_sortie?: number;
+    cout?: number;
+    actions?: Record<string, unknown>[];
+    decisions?: Record<string, unknown>[];
+    sources?: string[];
+  } | null;
+};
+
+function parametresVue(f: FiltresVue): string {
+  const p = new URLSearchParams({ minutes: String(f.minutes) });
+  for (const cle of ["agent", "projet", "carte", "module"] as const) {
+    const v = f[cle];
+    if (v) p.set(cle, v);
+  }
+  return p.toString();
+}
+
 export class ErreurApi extends Error {
   constructor(
     message: string,
@@ -204,12 +340,25 @@ async function requete<T>(chemin: string, init?: RequestInit): Promise<T> {
     } catch {
       // corps non JSON : message générique
     }
+    // Session expirée ou fermée ailleurs : le portail repasse à l'écran de connexion.
+    if (reponse.status === 401) window.dispatchEvent(new Event("estran:session"));
     throw new ErreurApi(message, reponse.status);
   }
   return (await reponse.json()) as T;
 }
 
+export type Session = { authentification: boolean; configure: boolean; connecte: boolean };
+
 export const api = {
+  session: () => requete<Session>("/api/session"),
+  connecter: (mot_de_passe: string) =>
+    requete<{ connecte: boolean }>("/api/session", { method: "POST", body: JSON.stringify({ mot_de_passe }) }),
+  configurerAcces: (mot_de_passe: string) =>
+    requete<{ connecte: boolean }>("/api/session/configurer", {
+      method: "POST",
+      body: JSON.stringify({ mot_de_passe }),
+    }),
+  deconnecter: () => requete<{ connecte: boolean }>("/api/session", { method: "DELETE" }),
   etat: () => requete<Etat>("/api/etat"),
   kanban: (agent: string) => requete<Kanban>(`/api/agents/${encodeURIComponent(agent)}/kanban`),
   creerCarte: (
@@ -260,6 +409,19 @@ export const api = {
       body: JSON.stringify({}),
     }),
   propositions: () => requete<{ propositions: Proposition[] }>("/api/propositions"),
+  vueCarte: (f: FiltresVue) => requete<CarteComposants>(`/api/vues/carte?${parametresVue(f)}`),
+  chronologie: (f: FiltresVue) => requete<Chronologie>(`/api/vues/chronologie?${parametresVue(f)}`),
+  trace: (id: string) => requete<Trace>(`/api/traces/${encodeURIComponent(id)}`),
+  vueContexte: (f: FiltresVue) => requete<VueContexte>(`/api/vues/contexte?${parametresVue(f)}`),
+  vueRoutage: (f: FiltresVue) => requete<VueRoutage>(`/api/vues/routage?${parametresVue(f)}`),
+  vueRag: (f: FiltresVue) => requete<VueRag>(`/api/vues/rag?${parametresVue(f)}`),
+  vueMemoire: (f: FiltresVue) => requete<VueMemoire>(`/api/vues/memoire?${parametresVue(f)}`),
+  vueKanban: (f: FiltresVue) => requete<VueKanban>(`/api/vues/kanban?${parametresVue(f)}`),
+  vueInterAgents: (f: FiltresVue) => requete<VueInterAgents>(`/api/vues/inter-agents?${parametresVue(f)}`),
+  recus: (agent: string, carte: string) =>
+    requete<{ recus: RecuBoucle[] }>(
+      `/api/agents/${encodeURIComponent(agent)}/cartes/${encodeURIComponent(carte)}/recus`,
+    ),
   interface: () => requete<{ config: ConfigInterface; themes: Theme[] }>("/api/interface"),
   enregistrerInterface: (config: ConfigInterface) =>
     requete<{ config: ConfigInterface }>("/api/interface", {

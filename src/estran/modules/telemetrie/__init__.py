@@ -9,10 +9,12 @@
 
 from estran.modules.telemetrie.machine import ReleveurMachine
 from estran.modules.telemetrie.memoire import PuitsMemoire
+from estran.modules.telemetrie.otlp import PuitsOTLP
 from estran.modules.telemetrie.sqlite import PuitsSQLite, ResultatPurge, StatistiquesPuits
 
 __all__ = [
     "PuitsMemoire",
+    "PuitsOTLP",
     "PuitsSQLite",
     "ReleveurMachine",
     "ResultatPurge",

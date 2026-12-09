@@ -35,6 +35,7 @@ dependencies = [
     "mcp==2.3.0",
     "tzdata>=2025.2 ; sys_platform == 'win32'",
     "psutil>=7.0",
+    "argon2-cffi>=23.1",
 ]
 
 [project.scripts]

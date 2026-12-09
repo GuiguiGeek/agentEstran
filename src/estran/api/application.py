@@ -14,13 +14,20 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 - ``GET /api/planification``, ``POST …/{nom}/declencher`` : tâches planifiées (étape 4.6) ;
 - monitoring (lot 5, ADR 0034, 0035) : ``GET /api/machine``, ``GET /api/couts``,
   ``GET /api/alertes``, ``POST /api/alertes/{id}/acquitter``, ``GET /api/propositions`` ;
+- vues détaillées (lot 5, ADR 0037), toutes filtrables (``minutes``, ``agent``, ``projet``,
+  ``carte``, ``module``) : ``GET /api/vues/carte``, ``/chronologie``, ``/contexte``,
+  ``/routage``, ``/memoire``, ``/rag``, ``/kanban``, ``/inter-agents`` ; ``GET
+  /api/traces/{id}`` (cascade) ; ``GET /api/agents/{agent}/cartes/{id}/recus`` (EF-TDB-06) ;
 - ``GET /api/flux`` : flux SSE (état, journal, kanban, alertes) pour l'actualisation en
   direct ;
 - ``GET|PUT /api/interface``, ``GET /api/theme.css`` : apparence (thèmes et réglages) ;
 - ``/polices/…`` : polices de lisibilité embarquées (ET-THM-06) ;
 - le reste : l'application monopage construite dans ``estran/api/statique``.
 
-Sécurité (ET-SEC-06), tant que l'authentification n'existe pas (lot 5) :
+Sécurité (ET-SEC-06, ET-SEC-07) :
+
+- authentification par mot de passe et cookie de session (ADR 0038), sauf
+  ``api.authentification: false`` ; ``/api/session`` pour s'y connecter ;
 
 - écoute sur l'interface de bouclage uniquement (contrôlé au lancement) ;
 - en-tête ``Host`` limité aux noms locaux, contre le rebond DNS ;
@@ -39,15 +46,17 @@ import sqlite3
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import closing
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from starlette.staticfiles import StaticFiles
 
 from estran import __version__
+from estran.api import vues
+from estran.api.authentification import COOKIE, MotDePasseFaible, TropDEssais
 from estran.api.donnees import LIBELLES_ETATS, ContexteApi, carte_vers_dict
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
 from estran.core.liaison import TypeMessage
@@ -90,8 +99,39 @@ class DemandeTransition(BaseModel):
     motif: str | None = Field(default=None, max_length=2000)
 
 
+class MotDePasse(BaseModel):
+    mot_de_passe: str = Field(min_length=1, max_length=1024)
+
+
+class ChangementMotDePasse(BaseModel):
+    ancien: str = Field(min_length=1, max_length=1024)
+    nouveau: str = Field(min_length=1, max_length=1024)
+
+
+#: Accessibles sans session : l'état de la session, la connexion, le thème de la page de
+#: connexion ; le reste de l'API exige une session quand l'authentification est active.
+CHEMINS_PUBLICS = frozenset({"/api/session", "/api/session/configurer", "/api/theme.css"})
+
+
 class NouveauPoint(BaseModel):
     nom: str = Field(min_length=1, max_length=80)
+
+
+def filtres_communs(
+    minutes: int = Query(60, ge=1, le=60 * 24 * 90),
+    agent: str | None = Query(None, max_length=63),
+    projet: str | None = Query(None, max_length=200),
+    carte: str | None = Query(None, max_length=64),
+    module: str | None = Query(None, max_length=64),
+) -> vues.Filtres:
+    """Filtres communs des vues (EF-TDB-03)."""
+    return vues.Filtres(
+        minutes=minutes, agent=agent or None, projet=projet or None, carte=carte or None,
+        module=module or None,
+    )  # fmt: skip
+
+
+FiltresVue = Annotated[vues.Filtres, Depends(filtres_communs)]
 
 
 class NouvelAgent(BaseModel):
@@ -147,6 +187,15 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             origine = request.headers.get("origin")
             if origine and _nom_hote(urlsplit(origine).netloc) not in HOTES_LOCAUX:
                 return _erreur(403, "Requête refusée : origine étrangère.")
+        acces = contexte.acces
+        chemin = request.url.path
+        if (
+            acces is not None
+            and chemin.startswith("/api/")
+            and chemin not in CHEMINS_PUBLICS
+            and not acces.valider(request.cookies.get(COOKIE))
+        ):
+            return _erreur(401, "Session requise : connectez-vous.")
         reponse = await suivant(request)
         reponse.headers.setdefault("Content-Security-Policy", CSP)
         reponse.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -161,6 +210,77 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             raise HTTPException(404, f"Agent inconnu : {agent}") from None
 
     # --- État ----------------------------------------------------------------------------
+
+    # --- Session (EF-TDB-07, ADR 0038) -----------------------------------------------------
+
+    def poser_cookie(reponse: Response, jeton: str) -> None:
+        assert contexte.acces is not None
+        reponse.set_cookie(
+            COOKIE, jeton, max_age=contexte.acces.duree_cookie(), httponly=True,
+            samesite="strict", secure=False, path="/",
+        )  # fmt: skip
+
+    def tentative(action: Callable[[], str], reponse: Response) -> dict[str, Any]:
+        try:
+            jeton = action()
+        except TropDEssais as exc:
+            raise HTTPException(
+                429, str(exc), headers={"Retry-After": str(int(exc.attente) + 1)}
+            ) from None
+        except MotDePasseFaible as exc:
+            raise HTTPException(422, f"Mot de passe trop faible : {exc}") from None
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from None
+        poser_cookie(reponse, jeton)
+        return {"connecte": True}
+
+    @app.get("/api/session")
+    async def session(request: Request) -> dict[str, Any]:
+        acces = contexte.acces
+        if acces is None:
+            return {"authentification": False, "configure": True, "connecte": True}
+        return {
+            "authentification": True,
+            "configure": acces.configure,
+            "connecte": acces.valider(request.cookies.get(COOKIE)),
+        }
+
+    @app.post("/api/session")
+    async def connecter(donnees: MotDePasse, reponse: Response) -> dict[str, Any]:
+        acces = contexte.acces
+        if acces is None:
+            return {"connecte": True}
+        return await asyncio.to_thread(
+            tentative, lambda: acces.connecter(donnees.mot_de_passe), reponse
+        )
+
+    @app.post("/api/session/configurer")
+    async def configurer(donnees: MotDePasse, reponse: Response) -> dict[str, Any]:
+        acces = contexte.acces
+        if acces is None:
+            raise HTTPException(404, "Authentification désactivée.")
+        return await asyncio.to_thread(
+            tentative, lambda: acces.configurer(donnees.mot_de_passe), reponse
+        )
+
+    @app.post("/api/session/changer")
+    async def changer(
+        donnees: ChangementMotDePasse, request: Request, reponse: Response
+    ) -> dict[str, Any]:
+        acces = contexte.acces
+        if acces is None:
+            raise HTTPException(404, "Authentification désactivée.")
+        jeton = request.cookies.get(COOKIE)
+        return await asyncio.to_thread(
+            tentative, lambda: acces.changer(jeton, donnees.ancien, donnees.nouveau), reponse
+        )
+
+    @app.delete("/api/session")
+    async def deconnecter(request: Request, reponse: Response) -> dict[str, Any]:
+        if contexte.acces is not None:
+            contexte.acces.deconnecter(request.cookies.get(COOKIE))
+        reponse.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
+        return {"connecte": False}
 
     @app.get("/api/etat")
     async def etat() -> dict[str, Any]:
@@ -377,6 +497,60 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
                 resultat.append(donnees)
         resultat.sort(key=lambda c: c.get("cree_le") or "", reverse=True)
         return {"propositions": resultat}
+
+    # --- Vues détaillées (lot 5, ADR 0037) ------------------------------------------------
+
+    telemetrie = contexte.dossier.telemetrie_db
+
+    @app.get("/api/vues/carte")
+    async def vue_carte(f: FiltresVue) -> dict[str, Any]:
+        """Carte des composants : état de chaque module et flux entre modules (EF-VIS-01)."""
+        agents = {a["nom"]: a for a in contexte.etat()["agents"]}
+        return await asyncio.to_thread(vues.carte_composants, telemetrie, agents, f)
+
+    @app.get("/api/vues/chronologie")
+    async def vue_chronologie(f: FiltresVue) -> dict[str, Any]:
+        """Spans de la période, pour la chronologie (EF-VIS-02)."""
+        return await asyncio.to_thread(vues.chronologie, telemetrie, f)
+
+    @app.get("/api/traces/{id_trace}")
+    async def trace(id_trace: str) -> dict[str, Any]:
+        """Cascade d'une trace avec les attributs de chaque span (EF-VIS-03, EF-TDB-04)."""
+        resultat = await asyncio.to_thread(vues.trace, telemetrie, id_trace[:64])
+        if resultat is None:
+            raise HTTPException(404, "Trace introuvable (purgée ou inconnue).")
+        return resultat
+
+    @app.get("/api/vues/contexte")
+    async def vue_contexte(f: FiltresVue) -> dict[str, Any]:
+        return await asyncio.to_thread(vues.vue_contexte, telemetrie, f)
+
+    @app.get("/api/vues/routage")
+    async def vue_routage(f: FiltresVue) -> dict[str, Any]:
+        return await asyncio.to_thread(vues.vue_routage, telemetrie, f)
+
+    @app.get("/api/vues/rag")
+    async def vue_rag(f: FiltresVue) -> dict[str, Any]:
+        return await asyncio.to_thread(vues.vue_rag, telemetrie, f)
+
+    @app.get("/api/vues/memoire")
+    async def vue_memoire(f: FiltresVue) -> dict[str, Any]:
+        return await asyncio.to_thread(vues.vue_memoire, contexte.dossier, f)
+
+    @app.get("/api/vues/kanban")
+    async def vue_kanban(f: FiltresVue) -> dict[str, Any]:
+        return await asyncio.to_thread(vues.vue_kanban, contexte.dossier, f)
+
+    @app.get("/api/vues/inter-agents")
+    async def vue_inter_agents(f: FiltresVue) -> dict[str, Any]:
+        return await asyncio.to_thread(vues.vue_inter_agents, contexte.dossier.commun_db, f)
+
+    @app.get("/api/agents/{agent}/cartes/{id_carte}/recus")
+    async def recus(agent: str, id_carte: str) -> dict[str, Any]:
+        """Reçus des boucles d'une carte, du plus récent au plus ancien (EF-TDB-06)."""
+        nom = agent_connu(agent)
+        liste = await asyncio.to_thread(vues.recus_carte, contexte.dossier, nom, id_carte)
+        return {"recus": liste}
 
     # --- Journal -------------------------------------------------------------------------
 

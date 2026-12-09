@@ -1,0 +1,621 @@
+"""Lectures des vues de monitoring, deuxième partie du lot 5 (ADR 0037).
+
+Toutes en lecture seule (SQLite ``mode=ro``), à partir de ce qui existe déjà :
+
+- ``telemetrie.db`` (spans et agrégats) : carte des composants (EF-VIS-01), chronologie
+  (EF-VIS-02), cascade d'une trace (EF-VIS-03, EF-TDB-04), contexte (EF-VIS-04), routage
+  (EF-VIS-06), RAG (EF-VIS-08) ;
+- ``agent.db`` de chaque agent : mémoire (EF-VIS-07), kanban (EF-VIS-09), reçus des cartes
+  (EF-TDB-06) ;
+- ``commun.db`` : échanges entre agents (EF-VIS-10).
+
+Les filtres communs (EF-TDB-03) sont ceux de :class:`Filtres`. Au-delà de ``SPANS_MAX`` spans,
+la chronologie est tronquée aux plus récents et le dit (ET-UI-05).
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections import Counter, defaultdict
+from collections.abc import Iterator, Mapping
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from estran.persistance import DossierDonnees
+from estran.persistance.objets import MagasinObjets
+
+__all__ = [
+    "SPANS_MAX",
+    "Filtres",
+    "carte_composants",
+    "chronologie",
+    "recus_carte",
+    "trace",
+    "vue_contexte",
+    "vue_inter_agents",
+    "vue_kanban",
+    "vue_memoire",
+    "vue_rag",
+    "vue_routage",
+]
+
+SPANS_MAX = 10_000
+FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
+#: Un module est « actif » s'il a émis un span depuis moins longtemps.
+ACTIF_S = 60
+
+
+@dataclass(frozen=True)
+class Filtres:
+    """Filtres communs à toutes les vues (EF-TDB-03)."""
+
+    minutes: int = 60
+    agent: str | None = None
+    projet: str | None = None
+    carte: str | None = None
+    module: str | None = None
+    maintenant: datetime | None = None
+
+    @property
+    def fin(self) -> datetime:
+        return self.maintenant or datetime.now(UTC)
+
+    @property
+    def debut(self) -> datetime:
+        return self.fin - timedelta(minutes=self.minutes)
+
+    def clauses(self, prefixe: str = "") -> tuple[str, list[Any]]:
+        """``WHERE`` sur la table ``span`` (période et filtres renseignés)."""
+        conditions = [f"{prefixe}debut >= ?", f"{prefixe}debut <= ?"]
+        valeurs: list[Any] = [_horodatage(self.debut), _horodatage(self.fin)]
+        for colonne in ("agent", "projet", "carte", "module"):
+            valeur = getattr(self, colonne)
+            if valeur:
+                conditions.append(f"{prefixe}{colonne} = ?")
+                valeurs.append(valeur)
+        return " AND ".join(conditions), valeurs
+
+
+def _horodatage(instant: datetime) -> str:
+    return instant.astimezone(UTC).strftime(FORMAT)
+
+
+def _iso(valeur: str | None) -> str | None:
+    if valeur is None:
+        return None
+    try:
+        return datetime.strptime(valeur, FORMAT).replace(tzinfo=UTC).isoformat()
+    except ValueError:
+        return valeur
+
+
+@contextmanager
+def _lecture(chemin: Path) -> Iterator[sqlite3.Connection | None]:
+    """Connexion en lecture seule, ou ``None`` si la base n'existe pas encore."""
+    if not chemin.is_file():
+        yield None
+        return
+    with closing(sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)) as cnx:
+        yield cnx
+
+
+def _requete(
+    cnx: sqlite3.Connection | None, sql: str, valeurs: list[Any] | tuple[Any, ...] = ()
+) -> list[Any]:
+    if cnx is None:
+        return []
+    try:
+        return cnx.execute(sql, valeurs).fetchall()
+    except sqlite3.Error:  # table absente (base pas encore migrée)
+        return []
+
+
+def _attributs(texte: str | None) -> dict[str, Any]:
+    try:
+        valeur = json.loads(texte or "{}")
+    except ValueError:
+        return {}
+    return valeur if isinstance(valeur, dict) else {}
+
+
+# --- Carte des composants (EF-VIS-01, ET-OBS-08) -----------------------------------------
+
+
+def carte_composants(
+    telemetrie: Path, agents: Mapping[str, Mapping[str, Any]], filtres: Filtres
+) -> dict[str, Any]:
+    """État de chaque module de chaque agent et flux entre modules sur la période.
+
+    Un module est « erreur » si son dernier span est en erreur, « actif » s'il a émis depuis
+    moins de ``ACTIF_S`` secondes, « inactif » sinon. Les flux sont les liens parent → enfant
+    des spans entre deux modules différents d'un même agent, comptés sur la période.
+    """
+    ou, valeurs = filtres.clauses()
+    with _lecture(telemetrie) as cnx:
+        lignes = _requete(
+            cnx,
+            "SELECT COALESCE(agent, ''), module, COUNT(*), "
+            "SUM(statut = 'erreur'), MAX(debut) FROM span "
+            f"WHERE {ou} GROUP BY 1, 2",
+            valeurs,
+        )
+        derniers = {
+            (a, m): s
+            for a, m, s in _requete(
+                cnx,
+                "SELECT a, module, statut FROM (SELECT COALESCE(agent, '') AS a, module, "
+                "statut, ROW_NUMBER() OVER (PARTITION BY COALESCE(agent, ''), module "
+                f"ORDER BY debut DESC) AS rang FROM span WHERE {ou}) WHERE rang = 1",
+                valeurs,
+            )
+        }
+        ou_e, valeurs_e = filtres.clauses("e.")
+        flux = _requete(
+            cnx,
+            "SELECT COALESCE(e.agent, ''), p.module, e.module, COUNT(*) FROM span e "
+            "JOIN span p ON p.id_span = e.id_parent "
+            f"WHERE {ou_e} AND p.module != e.module GROUP BY 1, 2, 3",
+            valeurs_e,
+        )
+    fin = filtres.fin
+    noeuds = []
+    for agent, module, nombre, erreurs, dernier in lignes:
+        vu = datetime.strptime(dernier, FORMAT).replace(tzinfo=UTC)
+        if derniers.get((agent, module)) == "erreur":
+            etat = "erreur"
+        elif (fin - vu).total_seconds() <= ACTIF_S:
+            etat = "actif"
+        else:
+            etat = "inactif"
+        noeuds.append({
+            "agent": agent, "module": module, "etat": etat, "spans": int(nombre),
+            "erreurs": int(erreurs or 0), "dernier": _iso(dernier),
+        })  # fmt: skip
+    noms = sorted({n["agent"] for n in noeuds} | set(agents))
+    return {
+        "agents": [
+            {
+                "nom": nom or "superviseur",
+                "cle": nom,
+                "etat": (agents.get(nom) or {}).get("etat", "inconnu" if nom else "superviseur"),
+            }
+            for nom in noms
+            if not filtres.agent or nom == filtres.agent
+        ],
+        "modules": sorted(noeuds, key=lambda n: (n["agent"], n["module"])),
+        "flux": [{"agent": a, "de": de, "vers": vers, "nombre": int(n)} for a, de, vers, n in flux],
+    }
+
+
+# --- Chronologie et cascade (EF-VIS-02, 03, EF-TDB-04) -----------------------------------
+
+
+def chronologie(telemetrie: Path, filtres: Filtres, limite: int = SPANS_MAX) -> dict[str, Any]:
+    """Spans de la période (les plus récents d'abord si tronqué), pour des couloirs par agent
+    et par module."""
+    ou, valeurs = filtres.clauses()
+    with _lecture(telemetrie) as cnx:
+        total = _requete(cnx, f"SELECT COUNT(*) FROM span WHERE {ou}", valeurs)
+        lignes = _requete(
+            cnx,
+            "SELECT id_span, id_trace, module, nom, COALESCE(agent, ''), carte, debut, "
+            f"duree_ms, statut FROM span WHERE {ou} ORDER BY debut DESC LIMIT ?",
+            [*valeurs, limite],
+        )
+    spans = [
+        {
+            "id": i,
+            "trace": t,
+            "module": m,
+            "nom": n,
+            "agent": a,
+            "carte": c,
+            "debut": _iso(d),
+            "duree_ms": dm or 0.0,
+            "statut": s,
+        }
+        for i, t, m, n, a, c, d, dm, s in reversed(lignes)
+    ]
+    nombre = int(total[0][0]) if total else 0
+    return {
+        "debut": filtres.debut.isoformat(),
+        "fin": filtres.fin.isoformat(),
+        "total": nombre,
+        "tronque": nombre > len(spans),
+        "spans": spans,
+    }
+
+
+def trace(telemetrie: Path, id_trace: str) -> dict[str, Any] | None:
+    """Tous les spans d'une trace avec leurs attributs (déjà masqués, ET-SEC-02), en arbre
+    par ``parent``, pour la cascade dépliable."""
+    with _lecture(telemetrie) as cnx:
+        lignes = _requete(
+            cnx,
+            "SELECT id_span, id_parent, module, nom, COALESCE(agent, ''), projet, carte, "
+            "debut, fin, duree_ms, statut, attributs FROM span WHERE id_trace = ? "
+            "ORDER BY debut, id_span",
+            (id_trace,),
+        )
+    if not lignes:
+        return None
+    spans = [
+        {
+            "id": i,
+            "parent": p,
+            "module": m,
+            "nom": n,
+            "agent": a,
+            "projet": pr,
+            "carte": c,
+            "debut": _iso(d),
+            "fin": _iso(f),
+            "duree_ms": dm or 0.0,
+            "statut": s,
+            "attributs": _attributs(at),
+        }
+        for i, p, m, n, a, pr, c, d, f, dm, s, at in lignes
+    ]
+    connus = {s["id"] for s in spans}
+    for s in spans:  # parent hors de la base (purge, échantillonnage) : rattaché à la racine
+        if s["parent"] not in connus:
+            s["parent"] = None
+    return {"trace": id_trace, "spans": spans}
+
+
+# --- Contexte (EF-VIS-04) ---------------------------------------------------------------
+
+
+def vue_contexte(telemetrie: Path, filtres: Filtres) -> dict[str, Any]:
+    """Taille du contexte à chaque tour, seuil et effet de chaque compaction."""
+    ou, valeurs = filtres.clauses()
+    with _lecture(telemetrie) as cnx:
+        tours = _requete(
+            cnx,
+            "SELECT debut, COALESCE(agent, ''), carte, "
+            "json_extract(attributs, '$.tokens_contexte') "
+            f"FROM span WHERE {ou} AND nom = 'boucle.tour' "
+            "AND json_extract(attributs, '$.tokens_contexte') IS NOT NULL ORDER BY debut",
+            valeurs,
+        )
+        compactions = _requete(
+            cnx,
+            "SELECT debut, COALESCE(agent, ''), carte, attributs FROM span "
+            f"WHERE {ou} AND nom = 'compaction.journal' ORDER BY debut",
+            valeurs,
+        )
+    liste_compactions = []
+    for d, a, c, at in compactions:
+        x = _attributs(at)
+        liste_compactions.append({
+            "instant": _iso(d), "agent": a, "carte": c, "avant": x.get("tokens_avant"),
+            "apres": x.get("tokens_apres"), "seuil": x.get("seuil"),
+            "etapes": x.get("etapes") or [], "retires": x.get("retires"),
+        })  # fmt: skip
+    seuils = [c["seuil"] for c in liste_compactions if isinstance(c["seuil"], int | float)]
+    return {
+        "tours": [
+            {"instant": _iso(d), "agent": a, "carte": c, "tokens": int(t)} for d, a, c, t in tours
+        ],
+        "compactions": liste_compactions,
+        "seuil": seuils[-1] if seuils else None,
+    }
+
+
+# --- Routage (EF-VIS-06) ----------------------------------------------------------------
+
+
+def vue_routage(telemetrie: Path, filtres: Filtres) -> dict[str, Any]:
+    """Répartition par niveau, escalades (niveau initial → final) et taux de réussite."""
+    ou, valeurs = filtres.clauses()
+    with _lecture(telemetrie) as cnx:
+        decisions = _requete(
+            cnx,
+            "SELECT id_trace, debut, json_extract(attributs, '$.niveau') FROM span "
+            f"WHERE {ou} AND nom = 'boucle.routage' ORDER BY debut",
+            valeurs,
+        )
+        escalades = _requete(
+            cnx,
+            f"SELECT COUNT(*) FROM span WHERE {ou} AND nom = 'routage.escalade'",
+            valeurs,
+        )
+        recus = _requete(
+            cnx,
+            "SELECT id_trace, json_extract(attributs, '$.statut_boucle') FROM span "
+            f"WHERE {ou} AND nom = 'boucle.executer'",
+            valeurs,
+        )
+    statut_par_trace = dict(recus)
+    niveaux: Counter[str] = Counter()
+    reussites: Counter[str] = Counter()
+    conclues: Counter[str] = Counter()
+    # Une carte escaladée a plusieurs boucles ; la suite de ses niveaux se lit par carte.
+    for id_trace, _debut, niveau in decisions:
+        niveau = str(niveau or "inconnu")
+        niveaux[niveau] += 1
+        statut = statut_par_trace.get(id_trace)
+        if statut is not None:
+            conclues[niveau] += 1
+            reussites[niveau] += statut == "terminee"
+    with _lecture(telemetrie) as cnx:
+        par_carte = _requete(
+            cnx,
+            "SELECT carte, GROUP_CONCAT(json_extract(attributs, '$.niveau'), '>') FROM "
+            f"(SELECT carte, attributs FROM span WHERE {ou} AND nom = 'boucle.routage' "
+            "AND carte IS NOT NULL ORDER BY debut) GROUP BY carte",
+            valeurs,
+        )
+    flux: Counter[tuple[str, str]] = Counter()
+    for _carte, suite in par_carte:
+        etapes = [x for x in str(suite or "").split(">") if x]
+        if etapes:
+            flux[(etapes[0], etapes[-1])] += 1
+    return {
+        "niveaux": [
+            {
+                "niveau": n,
+                "boucles": niveaux[n],
+                "conclues": conclues[n],
+                "reussies": reussites[n],
+                "taux_reussite": round(reussites[n] / conclues[n], 3) if conclues[n] else None,
+            }
+            for n in sorted(niveaux)
+        ],
+        "escalades": int(escalades[0][0]) if escalades else 0,
+        "flux": [
+            {"initial": i, "final": f, "cartes": n}
+            for (i, f), n in sorted(flux.items(), key=lambda x: -x[1])
+        ],
+    }
+
+
+# --- RAG (EF-VIS-08) --------------------------------------------------------------------
+
+
+BORNES_LATENCE_MS = (50, 100, 200, 500, 1000, 2000)
+
+
+def vue_rag(telemetrie: Path, filtres: Filtres) -> dict[str, Any]:
+    """Requêtes, contribution de chaque niveau, latences et état d'indexation des sources."""
+    ou, valeurs = filtres.clauses()
+    with _lecture(telemetrie) as cnx:
+        requetes = _requete(
+            cnx,
+            f"SELECT duree_ms, attributs, statut FROM span WHERE {ou} AND nom = 'rag.rechercher'",
+            valeurs,
+        )
+        indexations = _requete(
+            cnx,
+            "SELECT COALESCE(agent, ''), json_extract(attributs, '$.source'), MAX(debut), "
+            "statut, duree_ms, attributs FROM span "
+            f"WHERE {ou} AND nom = 'rag.indexer' GROUP BY 1, 2",
+            valeurs,
+        )
+    contributions: Counter[str] = Counter()
+    histogramme = [0] * (len(BORNES_LATENCE_MS) + 1)
+    erreurs = 0
+    for duree, attributs, statut in requetes:
+        erreurs += statut == "erreur"
+        for cle, valeur in _attributs(attributs).items():
+            if cle.startswith("candidats_") and isinstance(valeur, int):
+                contributions[cle.removeprefix("candidats_")] += valeur
+        rang = next(
+            (i for i, b in enumerate(BORNES_LATENCE_MS) if (duree or 0) <= b),
+            len(BORNES_LATENCE_MS),
+        )
+        histogramme[rang] += 1
+    libelles = [f"≤ {b} ms" for b in BORNES_LATENCE_MS] + [f"> {BORNES_LATENCE_MS[-1]} ms"]
+    sources = []
+    for agent, source, dernier, statut, duree, attributs in indexations:
+        x = _attributs(attributs)
+        sources.append({
+            "agent": agent, "source": source, "derniere": _iso(dernier), "statut": statut,
+            "duree_ms": duree, "documents": x.get("documents"),
+            "nouvelles": x.get("nouvelles"), "supprimees": x.get("supprimees"),
+        })  # fmt: skip
+    return {
+        "requetes": len(requetes),
+        "erreurs": erreurs,
+        "contributions": [{"niveau": n, "candidats": c} for n, c in sorted(contributions.items())],
+        "latences": [
+            {"tranche": t, "requetes": n} for t, n in zip(libelles, histogramme, strict=True)
+        ],
+        "sources": sorted(sources, key=lambda s: (s["agent"], str(s["source"]))),
+    }
+
+
+# --- Mémoire et kanban, par agent (EF-VIS-07, 09) -------------------------------------
+
+
+def vue_memoire(dossier: DossierDonnees, filtres: Filtres) -> dict[str, Any]:
+    """Écritures du curateur par destination et par jour, taille des étages, file de
+    validation."""
+    jours = max(1, filtres.minutes // 1440 or 1)
+    depuis = _horodatage(filtres.fin - timedelta(days=jours))
+    ecritures: dict[str, Counter[str]] = defaultdict(Counter)
+    etages: Counter[str] = Counter()
+    file: list[dict[str, Any]] = []
+    for agent in _agents(dossier, filtres):
+        with _lecture(dossier.agent_db(agent)) as cnx:
+            for jour, cible, n in _requete(
+                cnx,
+                "SELECT substr(cree_le, 1, 10), cible, COUNT(*) FROM ecriture_curation "
+                "WHERE cree_le >= ? AND annulee = 0 GROUP BY 1, 2",
+                (depuis,),
+            ):
+                ecritures[cible][jour] += int(n)
+            for etage, n in _requete(
+                cnx, "SELECT etage, COUNT(*) FROM souvenir WHERE statut = 'actif' GROUP BY 1"
+            ):
+                etages[etage] += int(n)
+            for id_, cree, motif, projet, element in _requete(
+                cnx,
+                "SELECT id, cree_le, motif, projet, element FROM demande_validation "
+                "WHERE statut = 'en_attente' ORDER BY cree_le DESC LIMIT 100",
+            ):
+                x = _attributs(element)
+                file.append({
+                    "id": id_, "agent": agent, "cree_le": _iso(cree), "motif": motif,
+                    "projet": projet,
+                    "resume": str(x.get("contenu") or x.get("enonce") or "")[:300],
+                })  # fmt: skip
+    dates = [(filtres.fin - timedelta(days=jours - 1 - i)).date().isoformat() for i in range(jours)]
+    return {
+        "jours": dates,
+        "ecritures": [
+            {"cible": c, "valeurs": [ecritures[c].get(d, 0) for d in dates]}
+            for c in sorted(ecritures)
+        ],
+        "etages": [{"etage": e, "souvenirs": n} for e, n in sorted(etages.items())],
+        "file_validation": file,
+    }
+
+
+def _agents(dossier: DossierDonnees, filtres: Filtres) -> list[str]:
+    agents = dossier.agents_existants()
+    return [a for a in agents if not filtres.agent or a == filtres.agent]
+
+
+def vue_kanban(dossier: DossierDonnees, filtres: Filtres) -> dict[str, Any]:
+    """Cartes par état, débit par jour, temps de cycle et flux cumulé (créées, terminées).
+
+    Le kanban ne garde pas l'historique des transitions : le flux cumulé se lit dans les
+    dates de création et de dernière modification des cartes terminées (ADR 0037).
+    """
+    jours = max(1, filtres.minutes // 1440 or 1)
+    debut = (filtres.fin - timedelta(days=jours - 1)).date()
+    dates = [(debut + timedelta(days=i)).isoformat() for i in range(jours)]
+    par_etat: Counter[str] = Counter()
+    creees: Counter[str] = Counter()
+    terminees: Counter[str] = Counter()
+    cycles: list[float] = []
+    avant_creees = avant_terminees = 0
+    for agent in _agents(dossier, filtres):
+        with _lecture(dossier.agent_db(agent)) as cnx:
+            projet = ""
+            valeurs: list[Any] = []
+            if filtres.projet:
+                projet = " AND projet_id IN (SELECT id FROM projet WHERE nom = ?)"
+                valeurs.append(filtres.projet)
+            for etat, n in _requete(
+                cnx, f"SELECT etat, COUNT(*) FROM carte WHERE 1 = 1{projet} GROUP BY 1", valeurs
+            ):
+                par_etat[etat] += int(n)
+            for cree, modifie, etat, premiere in _requete(
+                cnx,
+                "SELECT c.cree_le, c.modifie_le, c.etat, "
+                "(SELECT MIN(b.debut) FROM boucle b WHERE b.carte_id = c.id) FROM carte c "
+                f"WHERE 1 = 1{projet}",
+                valeurs,
+            ):
+                jour_cree = cree[:10]
+                if jour_cree < dates[0]:
+                    avant_creees += 1
+                else:
+                    creees[jour_cree] += 1
+                if etat != "termine":
+                    continue
+                jour_fin = modifie[:10]
+                if jour_fin < dates[0]:
+                    avant_terminees += 1
+                else:
+                    terminees[jour_fin] += 1
+                    depart = datetime.strptime(premiere or cree, FORMAT)
+                    fin = datetime.strptime(modifie, FORMAT)
+                    cycles.append(max(0.0, (fin - depart).total_seconds() / 3600))
+    cumul_c, cumul_t = avant_creees, avant_terminees
+    flux_creees, flux_terminees = [], []
+    for d in dates:
+        cumul_c += creees.get(d, 0)
+        cumul_t += terminees.get(d, 0)
+        flux_creees.append(cumul_c)
+        flux_terminees.append(cumul_t)
+    cycles.sort()
+    return {
+        "par_etat": [{"etat": e, "cartes": n} for e, n in sorted(par_etat.items())],
+        "jours": dates,
+        "debit": [terminees.get(d, 0) for d in dates],
+        "flux_cumule": {"creees": flux_creees, "terminees": flux_terminees},
+        "temps_cycle_h": {
+            "cartes": len(cycles),
+            "median": round(cycles[len(cycles) // 2], 2) if cycles else None,
+            "max": round(cycles[-1], 2) if cycles else None,
+        },
+    }
+
+
+# --- Reçus (EF-TDB-06) ------------------------------------------------------------------
+
+
+def recus_carte(dossier: DossierDonnees, agent: str, id_carte: str) -> list[dict[str, Any]]:
+    """Reçus des boucles d'une carte, de la plus récente à la plus ancienne."""
+    magasin = MagasinObjets(dossier.objets)
+    resultat = []
+    with _lecture(dossier.agent_db(agent)) as cnx:
+        for id_boucle, debut, statut, recu in _requete(
+            cnx,
+            "SELECT id, debut, statut, recu FROM boucle WHERE carte_id = ? ORDER BY debut DESC",
+            (id_carte,),
+        ):
+            donnees: dict[str, Any] | None = None
+            if recu:
+                try:
+                    donnees = json.loads(magasin.lire(recu))
+                except (OSError, ValueError, KeyError):
+                    donnees = None
+            resultat.append({
+                "boucle": id_boucle, "debut": _iso(debut), "statut": statut, "recu": donnees,
+            })  # fmt: skip
+    return resultat
+
+
+# --- Inter-agents (EF-VIS-10) -----------------------------------------------------------
+
+
+def vue_inter_agents(commun: Path, filtres: Filtres) -> dict[str, Any]:
+    """Qui écrit à qui (volume par paire), fils actifs, derniers messages du forum."""
+    depuis = _horodatage(filtres.debut)
+    with _lecture(commun) as cnx:
+        messages = _requete(
+            cnx,
+            "SELECT auteur, destinataires, espace, canal, fil, cree_le, contenu, type "
+            "FROM message WHERE cree_le >= ? ORDER BY cree_le DESC LIMIT 2000",
+            (depuis,),
+        )
+    paires: Counter[tuple[str, str]] = Counter()
+    fils: dict[str, dict[str, Any]] = {}
+    forum: list[dict[str, Any]] = []
+    for auteur, destinataires, espace, canal, fil, cree, contenu, type_ in messages:
+        if filtres.agent and filtres.agent != auteur and filtres.agent not in (destinataires or ""):
+            continue
+        try:
+            cibles = json.loads(destinataires or "[]")
+        except ValueError:
+            cibles = []
+        if espace == "forum" or not cibles:
+            cibles = [f"#{canal}"]
+        for cible in cibles:
+            paires[(auteur, str(cible))] += 1
+        f = fils.setdefault(fil, {"fil": fil, "canal": canal, "espace": espace, "messages": 0,
+                                  "dernier": _iso(cree), "participants": set()})  # fmt: skip
+        f["messages"] += 1
+        f["participants"].add(auteur)
+        if espace == "forum" and len(forum) < 30:
+            forum.append({"auteur": auteur, "canal": canal, "instant": _iso(cree),
+                          "type": type_, "extrait": str(contenu)[:280]})  # fmt: skip
+    return {
+        "liens": [
+            {"de": de, "vers": vers, "messages": n}
+            for (de, vers), n in sorted(paires.items(), key=lambda x: -x[1])
+        ],
+        "fils": [
+            {**f, "participants": sorted(f["participants"])}
+            for f in sorted(fils.values(), key=lambda f: f["dernier"] or "", reverse=True)[:20]
+        ],
+        "forum": forum,
+    }

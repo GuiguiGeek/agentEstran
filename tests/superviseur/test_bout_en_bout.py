@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -130,6 +131,10 @@ def test_superviseur_relance_un_agent_tue_puis_s_arrete_proprement(
     assert lire_etat(DossierDonnees(racine))[0] is False
 
 
+# Garde le cookie de session entre les requêtes (authentification, ADR 0038).
+_NAVIGATEUR = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+
+
 def _http(url: str, corps: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
     requete = urllib.request.Request(
         url,
@@ -137,8 +142,11 @@ def _http(url: str, corps: dict[str, Any] | None = None) -> tuple[int, dict[str,
         headers={"Content-Type": "application/json", "X-Estran": "1"},
         method="GET" if corps is None else "POST",
     )
-    with urllib.request.urlopen(requete, timeout=10) as reponse:
-        return reponse.status, json.loads(reponse.read())
+    try:
+        with _NAVIGATEUR.open(requete, timeout=10) as reponse:
+            return reponse.status, json.loads(reponse.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read() or b"{}")
 
 
 def test_interface_servie_par_le_superviseur_et_commandes_aux_agents(
@@ -150,6 +158,14 @@ def test_interface_servie_par_le_superviseur_et_commandes_aux_agents(
     adresse = racine / "interface.json"
     url = attendre(lambda: adresse.is_file() and json.loads(adresse.read_text("utf-8"))["url"])
     assert url.startswith("http://127.0.0.1:")
+
+    # Authentification active par défaut : rien sans session, mot de passe créé au premier
+    # lancement (EF-TDB-07).
+    assert _http(url + "api/etat")[0] == 401
+    assert _http(url + "api/session")[1]["configure"] is False
+    statut, _ = _http(url + "api/session/configurer", {"mot_de_passe": "estran-bout-en-bout"})
+    assert statut == 200
+    assert (racine / "acces.json").is_file()
 
     statut, donnees = _http(url + "api/etat")
     assert statut == 200
