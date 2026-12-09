@@ -18,7 +18,6 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   Coûts et Machine, graphiques ECharts accessibles avec tableau des données et jauges
   `<meter>` (EF-ALR-01 à 03, EF-VIS-05, EF-VIS-11, EF-TDB-01, 02, 05, EF-ACC-06, ET-UI-02,
   ET-OBS-05).
-
 - Sous-agents et résumés du forum (lot 6, ADR 0029) : outil `sous_agent` qui confie une
   mission courte à un processus enfant éphémère (`python -m estran sous-agent`), à contexte
   neuf effacé à la fin, avec les outils du parent restreints (jamais élargis, ni
