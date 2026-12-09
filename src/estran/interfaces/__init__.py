@@ -39,6 +39,7 @@ from estran.interfaces.rag import (
 from estran.interfaces.stockage import (
     Bible,
     JournalBoucle,
+    JournalCuration,
     Kanban,
     Memoire,
     RegistreApprobations,
@@ -75,6 +76,7 @@ __all__ = [
     "IndexTexte",
     "IndexVectoriel",
     "JournalBoucle",
+    "JournalCuration",
     "Kanban",
     "Memoire",
     "Outil",

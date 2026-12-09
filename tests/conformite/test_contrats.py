@@ -21,6 +21,8 @@ ATTENDUS = {
     "RegistreApprobations", "RegistreConsommation",
     # Ajouté à l'étape 4.6 (ADR 0025) : file d'entrée et état des déclencheurs.
     "RegistrePlanification",
+    # Ajouté au lot 2 (ADR 0016) : file de validation, deltas différés, trace du curateur.
+    "JournalCuration",
 }  # fmt: skip
 
 

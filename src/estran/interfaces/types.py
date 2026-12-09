@@ -384,6 +384,7 @@ class Evenement(BaseModel):
         return (self.fin - self.debut).total_seconds() * 1000
 
 
+<<<<<<< HEAD
 class StatutEntree(StrEnum):
     """Sort d'une entrée de la file de la planification (étape 4.6)."""
 
@@ -436,3 +437,167 @@ class EtatDeclencheur(BaseModel):
     nb_ignores: int = 0
     #: Fichiers surveillés : chemin relatif → [date de modification en ns, taille].
     instantane: dict[str, list[int]] = Field(default_factory=dict)
+=======
+# --- Lot 2 : mémoire, bible et curation (ADR 0016) -----------------------------------------
+
+
+class EtageMemoire(StrEnum):
+    """Étages durables de la mémoire (EF-MEM, section 5.1 des spécifications fonctionnelles).
+
+    Le contexte de travail, le plus volatil, vit dans la boucle et n'est pas stocké ici.
+    """
+
+    PROJET = "projet"
+    TRANSPROJET = "transprojet"
+    ARCHIVE = "archive"
+
+
+class StatutSouvenir(StrEnum):
+    #: Injectable et cherchable.
+    ACTIF = "actif"
+    #: Contredit une entrée existante ou trop peu sûr : attend le propriétaire (EF-MEM-05).
+    A_VALIDER = "a_valider"
+    #: Remplacé par une entrée plus récente (lien ``remplace_par``).
+    REMPLACE = "remplace"
+    #: Absorbé par une fusion de doublons (lien ``remplace_par`` vers l'entrée fusionnée).
+    FUSIONNE = "fusionne"
+    #: Refusé par le propriétaire ou écriture du curateur annulée.
+    ANNULE = "annule"
+
+
+class Souvenir(BaseModel):
+    """Une entrée de mémoire (EF-MEM-01)."""
+
+    id: str = ""
+    etage: EtageMemoire
+    #: Nom du projet ; ``None`` pour l'étage transprojet.
+    projet: str | None = None
+    contenu: str
+    #: Origines : ``{"type": "carte" | "boucle" | "humain" | "compaction", "id": ...}``.
+    #: Une fusion garde toutes les sources (EF-MEM-04).
+    sources: list[dict[str, Any]] = Field(default_factory=list)
+    confiance: float = Field(default=1.0, ge=0.0, le=1.0)
+    usages: int = 0
+    dernier_usage: datetime | None = None
+    statut: StatutSouvenir = StatutSouvenir.ACTIF
+    remplace_par: str | None = None
+    cree_le: datetime | None = None
+    modifie_le: datetime | None = None
+
+
+class SouvenirTrouve(BaseModel):
+    souvenir: Souvenir
+    #: Pertinence de 0 à 1 (seul l'ordre compte entre deux recherches).
+    score: float
+
+
+class NatureEntreeBible(StrEnum):
+    DECISION = "decision"
+    ACTION = "action"
+    #: Annotation ou correction du propriétaire ; elle-même une entrée (EF-BIB-06).
+    NOTE = "note"
+
+
+class StatutEntreeBible(StrEnum):
+    ACTIVE = "active"
+    REMPLACEE = "remplacee"
+    ANNULEE = "annulee"
+
+
+class EntreeBible(BaseModel):
+    """Décision, action ou note de la bible d'un projet (EF-BIB-02, EF-BIB-03, EF-BIB-06)."""
+
+    id: str = ""
+    projet: str
+    nature: NatureEntreeBible = NatureEntreeBible.DECISION
+    date: datetime | None = None
+    carte: str | None = None
+    boucle: str | None = None
+    #: Énoncé de la décision, résumé de l'action ou texte de la note.
+    enonce: str
+    alternatives: list[str] = Field(default_factory=list)
+    justification: str = ""
+    #: « proprietaire », nom d'un agent ou « modele:<nom> ».
+    auteur: str = "agent"
+    statut: StatutEntreeBible = StatutEntreeBible.ACTIVE
+    remplacee_par: str | None = None
+    #: Entrée visée par une note ou une annulation.
+    cible: str | None = None
+    #: Action : ``outil``, ``parametres`` (secrets masqués), ``resultat``, ``approbation``,
+    #: ``cle`` d'idempotence.
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class DestinationCuration(StrEnum):
+    BIBLE = "bible"
+    PROJET = "projet"
+    TRANSPROJET = "transprojet"
+    COMPETENCE = "competence"
+    RIEN = "rien"
+
+
+class ElementCuration(BaseModel):
+    """Une proposition du curateur (EF-CUR-02)."""
+
+    destination: DestinationCuration
+    contenu: str
+    confiance: float = Field(ge=0.0, le=1.0)
+    justification: str = ""
+    #: Décision : alternatives écartées.
+    alternatives: list[str] = Field(default_factory=list)
+    #: Identifiants d'entrées existantes que l'élément répète (fusion, EF-MEM-04).
+    doublon_de: list[str] = Field(default_factory=list)
+    #: Identifiants d'entrées existantes que l'élément contredit (EF-MEM-05, EF-BIB-04).
+    contredit: list[str] = Field(default_factory=list)
+
+
+class StatutValidation(StrEnum):
+    EN_ATTENTE = "en_attente"
+    ACCEPTEE = "acceptee"
+    REJETEE = "rejetee"
+
+
+class DemandeValidation(BaseModel):
+    """Une entrée de la file de validation humaine (EF-MEM-05, EF-CUR-03)."""
+
+    id: str = ""
+    projet: str | None = None
+    #: « conflit », « confiance_faible » ou « competence ».
+    motif: str
+    element: ElementCuration
+    #: Entrées existantes concernées (contredites), et l'entrée créée « à valider » s'il y en a.
+    concernees: list[str] = Field(default_factory=list)
+    souvenir: str | None = None
+    boucle: str | None = None
+    statut: StatutValidation = StatutValidation.EN_ATTENTE
+    reponse: str | None = None
+    cree_le: datetime | None = None
+    conclue_le: datetime | None = None
+
+
+class EcritureCuration(BaseModel):
+    """Trace d'une écriture du curateur, pour l'annuler depuis le tableau de bord (EF-CUR-05)."""
+
+    id: str = ""
+    boucle: str | None = None
+    #: « souvenir », « bible » ou « validation ».
+    cible: str
+    id_cible: str
+    #: « ecrit », « fusionne », « remplace » ou « en_validation ».
+    operation: str
+    annulee: bool = False
+    cree_le: datetime | None = None
+
+
+class ResultatCompaction(BaseModel):
+    """Contexte réduit par une compaction (ADR 0017)."""
+
+    messages: list[MessageModele]
+    #: Références d'archive (identifiants de souvenirs de l'étage archive) des éléments retirés
+    #: ou résumés : l'outil ``rappel`` les restitue (EF-CMP-08).
+    archives: list[str] = Field(default_factory=list)
+    #: Nombre d'éléments retirés ou résumés.
+    retires: int = 0
+    #: Modèle utilisé (``None`` pour la micro-compaction et la troncature).
+    modele: str | None = None
+>>>>>>> origin/main

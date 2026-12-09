@@ -54,3 +54,35 @@ jobs:
           uv run estran donnees initialiser --racine "${{ runner.temp }}/estran" --agent principal
           uv run estran donnees etat --racine "${{ runner.temp }}/estran"
           uv run estran modeles verifier
+
+  interface:
+    # Interface web (étape 1.8) : typage, construction, puis tests de bout en bout et
+    # d'accessibilité axe-core sur chaque écran et chaque thème livré (ET-ACC-02).
+    name: Interface web et accessibilité
+    needs: qualite
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --global pnpm@10.28.0
+      - run: uv sync --locked
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+        env:
+          CI: "1"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: rapport-playwright
+          path: ui/playwright-report
+          retention-days: 7

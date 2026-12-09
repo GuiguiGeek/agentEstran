@@ -1,0 +1,6 @@
+# Garde-fous de la chaîne d'approvisionnement, comme « exclude-newer » côté Python :
+# - aucune version publiée depuis moins de 7 jours (en minutes) ;
+# - aucun script d'installation exécuté (comportement par défaut de pnpm 10, rappelé ici).
+minimumReleaseAge: 10080
+strictDepBuilds: false
+onlyBuiltDependencies: []
