@@ -520,7 +520,9 @@ def main() -> int:
     definir_coffre(CoffreCompose([CoffreFichier(racine / "coffre.json")]))
     # Deux points de démonstration pour la page Sauvegardes (EF-SAV-04).
     dossier_config = racine / "config"
-    dossier_config.mkdir(exist_ok=True)
+    # Fichiers livrés, pour les formulaires de configuration (EF-GUI-03).
+    shutil.copytree(Path(__file__).resolve().parents[2] / "config", dossier_config,
+                    dirs_exist_ok=True)  # fmt: skip
     asyncio.run(_lot7(dossier, dossier_config))
     (dossier_config / "estran.yaml").write_text("version_format: 1\n", encoding="utf-8")
     points = PointsSauvegarde(dossier, racine / "etat-estran", dossier_config=dossier_config)

@@ -1225,3 +1225,53 @@ code.phrase {
   font-family: var(--estran-typographie-police-code, monospace);
   max-inline-size: 100%;
 }
+
+/* --- Configuration par formulaires (EF-GUI-03) ----------------------------------------- */
+
+.formulaire-config {
+  display: grid;
+  gap: var(--estran-espace-s);
+  max-inline-size: 60rem;
+}
+
+.groupe-config {
+  border: var(--estran-bordure-epaisseur) solid var(--estran-couleur-separateur);
+  border-radius: var(--estran-arrondi-petit);
+  padding: var(--estran-espace-s) var(--estran-espace-m);
+  margin-bottom: var(--estran-espace-m);
+}
+
+.groupe-config > summary,
+.groupe-config > legend {
+  font-weight: var(--estran-typographie-graisse-titre);
+  cursor: pointer;
+  min-height: var(--estran-cible-taille-min);
+}
+
+.liste-config {
+  list-style: none;
+  padding: 0;
+}
+
+.entree-dictionnaire {
+  border-inline-start: var(--estran-bordure-epaisseur) solid var(--estran-couleur-accent);
+  padding-inline-start: var(--estran-espace-s);
+  margin-bottom: var(--estran-espace-m);
+}
+
+.champ-config {
+  margin-bottom: var(--estran-espace-m);
+}
+
+.barre-enregistrement {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--estran-espace-s);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--estran-espace-s) 0;
+  background: var(--estran-couleur-fond);
+  border-top: var(--estran-bordure-epaisseur) solid var(--estran-couleur-separateur);
+}

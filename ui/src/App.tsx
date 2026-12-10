@@ -12,7 +12,7 @@ import { PageAlertes } from "./pages/Alertes";
 import { PageApparence } from "./pages/Apparence";
 import { PageBible } from "./pages/Bible";
 import { PageConnaissances } from "./pages/Connaissances";
-import { PageConfiguration } from "./pages/Configuration";
+import { PageConfiguration, titreConfiguration } from "./pages/Configuration";
 import { PageJournal } from "./pages/Journal";
 import { PageKanban } from "./pages/Kanban";
 import { PagePlanification } from "./pages/Planification";
@@ -50,7 +50,12 @@ const PAGES: Page[] = [
   { chemin: "/journal", titre: "Journal", contenu: () => <PageJournal /> },
   { chemin: "/sauvegardes", titre: "Sauvegardes", contenu: () => <PageSauvegardes /> },
   { chemin: "/apparence", titre: "Apparence", contenu: () => <PageApparence /> },
-  { chemin: "/configuration", titre: "Configuration", contenu: () => <PageConfiguration /> },
+  {
+    chemin: "/configuration",
+    titre: "Configuration",
+    contenu: (chemin) => <PageConfiguration chemin={chemin} />,
+    titreDe: titreConfiguration,
+  },
 ];
 
 function cheminCourant(): string {

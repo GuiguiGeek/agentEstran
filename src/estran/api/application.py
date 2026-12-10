@@ -132,6 +132,12 @@ class ReponseInterface(BaseModel):
     commentaire: str = Field(default="", max_length=4000)
 
 
+class SaisieConfiguration(BaseModel):
+    """Contenu d'un fichier de configuration saisi dans un formulaire (EF-GUI-03)."""
+
+    valeur: dict[str, Any]
+
+
 class MotDePasse(BaseModel):
     mot_de_passe: str = Field(min_length=1, max_length=1024)
 
@@ -711,6 +717,53 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
                 for c in sorted(liste, key=lambda c: (not c.partagee, c.nom))
             ]
         }
+
+    # --- Configuration par formulaires (EF-GUI-03, ADR 0049) ------------------------------
+
+    from estran.api import configuration as module_config
+
+    def fichier_config(nom: str) -> str:
+        if nom not in module_config.FICHIERS:
+            raise HTTPException(404, f"Fichier de configuration inconnu : {nom}")
+        return nom
+
+    @app.get("/api/configuration")
+    async def configuration() -> dict[str, Any]:
+        return {
+            "dossier": str(contexte.config),
+            "fichiers": await asyncio.to_thread(module_config.lister, contexte.config),
+        }
+
+    @app.get("/api/configuration/{nom}")
+    async def lire_configuration(nom: str) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(
+                module_config.decrire, contexte.config, fichier_config(nom)
+            )
+        except ErreurConfiguration as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @app.post("/api/configuration/{nom}/valider")
+    async def valider_configuration(nom: str, saisie: SaisieConfiguration) -> dict[str, Any]:
+        erreurs = await asyncio.to_thread(
+            module_config.valider_saisie, contexte.config, fichier_config(nom), saisie.valeur
+        )
+        return {"erreurs": erreurs}
+
+    @app.put("/api/configuration/{nom}")
+    async def enregistrer_configuration(nom: str, saisie: SaisieConfiguration) -> Response:
+        try:
+            resultat = await asyncio.to_thread(
+                module_config.enregistrer, contexte.config, fichier_config(nom), saisie.valeur
+            )
+        except ErreurConfiguration as exc:
+            raise HTTPException(422, str(exc)) from None
+        if not resultat["enregistre"]:
+            return JSONResponse(
+                {"detail": "Configuration invalide : corrigez les champs signalés.", **resultat},
+                status_code=422,
+            )
+        return JSONResponse(resultat)
 
     # --- Vues détaillées (lot 5, ADR 0037) ------------------------------------------------
 

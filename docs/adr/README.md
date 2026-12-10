@@ -53,3 +53,4 @@ celle qui la remplace.
 | [0046](0046-niveaux-parametrables-et-recette-complete.md) | Niveaux de routage paramétrables et recette étendue à tous les lots | proposée |
 | [0047](0047-rag-email-surveillance-et-reindexation.md) | E-mail, surveillance des sources et réindexation du RAG | proposée |
 | [0048](0048-interface-de-consolidation.md) | Approbations, bible, connaissances et système de composants dans l'interface | proposée |
+| [0049](0049-configuration-par-formulaires.md) | Configuration par formulaires | proposée |
