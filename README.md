@@ -131,8 +131,28 @@ uv run estran superviseur --etat                      # état du superviseur et 
 Le superviseur lance un processus par agent, le relance après un crash (délai croissant,
 plafonné à 5 minutes), suspend un agent arrêté par le coupe-circuit et relit à chaud
 `modeles.yaml`, `roles.yaml`, `politique.yaml` et `budgets.yaml`. Un seul superviseur tourne
-par dossier de données. Son état est publié dans `superviseur.json` et son journal dans
-`superviseur.log`, à la racine du dossier de données (ADR 0011).
+par dossier de données. Son état est publié dans `superviseur.json`, à la racine du dossier
+de données (ADR 0011).
+
+### Journaux de débogage
+
+Chaque processus (superviseur, agents, passerelle des modèles, interface, application de
+bureau) écrit son journal dans `<données>/journaux/<processus>.log` et dans `telemetrie.db`
+(ADR 0054). Niveaux : `TRACE`, `DEBUG`, `INFO`, `WARNING` (ou `WARN`), `ERROR`, `CRITICAL`,
+réglables par composant dans la section `journal` de `estran.yaml`, ou à chaud pour une
+durée limitée depuis la page « Débogage » de l'interface :
+
+```bash
+uv run estran journaux afficher --niveau WARN --depuis 2h       # avertissements et erreurs
+uv run estran journaux afficher --composant estran.api --suivre # suivre un composant
+uv run estran journaux niveau estran.superviseur DEBUG          # DEBUG pendant 60 min
+uv run estran journaux niveau --retirer                         # retour à la configuration
+```
+
+La page « Débogage » filtre par niveau, composant, processus, agent, carte, trace, texte et
+période, mêle les spans sur demande, exporte en JSON Lines et montre les fichiers de
+`journaux/`, dont `bureau.log` (application de bureau) et `coeur-sortie.log`. Les erreurs
+JavaScript de l'interface y apparaissent sous `estran.interface.client`.
 
 ### Contrôle : budgets, approbations, Telegram
 

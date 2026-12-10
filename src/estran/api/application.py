@@ -9,6 +9,8 @@ Routes, toutes sous ``/api`` sauf les fichiers :
   ``DELETE /api/agents/{agent}`` : créer, cloner, suspendre ou reprendre durablement, et
   mettre à la corbeille un agent (EF-AGT-05, ADR 0036 ; superviseur requis) ;
 - ``GET /api/journal`` : derniers spans de télémétrie ;
+- ``/api/debogage/*`` : journaux de débogage filtrables, niveaux à chaud, fichiers, export et
+  erreurs de l'interface (ADR 0054, voir :mod:`estran.api.debogage`) ;
 - ``GET|POST /api/sauvegardes``, ``GET /api/sauvegardes/comparer`` : lister, créer un point
   nommé, comparer deux points (EF-SAV-03, EF-SAV-04 ; ajouté par la recette 1.10) ;
 - ``GET|PUT|DELETE /api/depot``, ``POST /api/depot/synchroniser``, ``POST /api/depot/cle`` :
@@ -71,6 +73,7 @@ from estran.api.bureau import (
     ajouter_routes_bureau,
     jeton_valide,
 )
+from estran.api.debogage import ajouter_routes_debogage
 from estran.api.donnees import (
     LIBELLES_ETATS,
     ContexteApi,
@@ -96,6 +99,7 @@ from estran.themes.polices import DOSSIER_POLICES, regles_font_face
 __all__ = ["DOSSIER_STATIQUE", "EN_TETE_REQUETE", "creer_application", "erreur_expliquee"]
 
 journal_api = logging.getLogger("estran.api")
+journal_client = logging.getLogger("estran.interface.client")
 
 # Sous Windows, Python lit les types MIME dans le registre, où « .js » vaut parfois
 # « text/plain » : avec « nosniff », le navigateur refuserait alors les modules de l'interface.
@@ -319,8 +323,8 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
                         {
                             "cause": "Un défaut du cœur sur cette opération.",
                             "resolution": "Réessayez ; si l'erreur revient, l'événement "
-                            "« api.erreur » du Journal et superviseur.log (dossier de données) "
-                            "donnent l'origine.",
+                            "la page Débogage (niveau ERROR, avec la pile d'appels) ou "
+                            "journaux/superviseur.log donnent l'origine.",
                         },
                         {
                             "cause": "Une base de données verrouillée ou un disque plein.",
@@ -366,6 +370,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         return reponse
 
     ajouter_routes_assistant(app, contexte)
+    ajouter_routes_debogage(app, contexte)
 
     def agent_connu(agent: str) -> str:
         try:
@@ -1055,7 +1060,11 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         signalements[:] = [t for t in signalements if instant - t < 60]
         if len(signalements) < 30:
             signalements.append(instant)
-            journal_api.warning("Interface %s : %s", erreur.page or "#/", erreur.message)
+            # Page « Débogage », composant estran.interface.client, avec la pile (ADR 0054).
+            journal_client.error(
+                "Interface %s : %s", erreur.page or "#/", erreur.message,
+                extra={"page": erreur.page, "pile_js": (erreur.pile or "")[:4000] or None},
+            )  # fmt: skip
             signaler(
                 "interface.erreur",
                 statut=StatutEvenement.ERREUR,

@@ -4,6 +4,7 @@ mod barre;
 mod coeur;
 mod desinstallation;
 mod fenetres;
+mod journal;
 mod maj;
 
 use std::time::Duration;
@@ -11,6 +12,11 @@ use std::time::Duration;
 use tauri::{RunEvent, WindowEvent};
 
 pub fn run() {
+    journal::installer_crochet_panique();
+    journal::info(&format!(
+        "Application de bureau {} lancée",
+        env!("CARGO_PKG_VERSION")
+    ));
     let application = tauri::Builder::default()
         // Un second lancement ramène la fenêtre existante au lieu d'ouvrir un second cœur.
         .plugin(tauri_plugin_single_instance::init(

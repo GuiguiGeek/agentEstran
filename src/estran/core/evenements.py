@@ -171,6 +171,12 @@ _attributs_contexte: ContextVar[Mapping[str, Any]] = ContextVar(
 )
 
 
+def trace_courante() -> tuple[str, str] | None:
+    """``(id_trace, id_span)`` du span en cours, pour relier un journal à sa trace."""
+    courant = _span_courant.get()
+    return None if courant is None else (courant.id_trace, courant.id_span)
+
+
 def attributs_contexte() -> Mapping[str, Any]:
     """Attributs de contexte en vigueur (agent, projet, carte, boucle, tour…)."""
     return _attributs_contexte.get()

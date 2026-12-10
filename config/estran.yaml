@@ -88,6 +88,21 @@ telemetrie:
     secret_entetes: null          # ex. otlp_entetes → variable OTLP_ENTETES="Authorization=Bearer …"
     nom_service: estran
 
+# Journaux de débogage (ADR 0054), consultables dans la page « Débogage » de l'interface et
+# par « estran journaux ». Niveaux : TRACE, DEBUG, INFO, WARNING (ou WARN), ERROR, CRITICAL.
+journal:
+  niveau: INFO                  # tous les composants sans réglage propre
+  niveaux: {}                   # par composant, ex. {estran.superviseur: DEBUG, litellm: WARNING}
+  console: true                 # copie sur la sortie d'erreur
+  fichiers:                     # un fichier texte tournant par processus dans <données>/journaux/
+    actif: true
+    taille_max_mo: 5
+    nombre: 5                   # anciens fichiers gardés
+  base: true                    # copie dans telemetrie.db pour la page « Débogage »
+  retention_jours: 14
+  taille_file: 10000            # au-delà, les entrées sont écartées (jamais de blocage)
+  duree_surcharge_min: 60       # durée d'un niveau changé depuis l'interface avant retour ici
+
 # Garde-fous de la boucle agentique.
 boucle:
   tours_max: 30                     # au-delà, la boucle passe à la validation

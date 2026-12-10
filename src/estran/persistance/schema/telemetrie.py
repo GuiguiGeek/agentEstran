@@ -15,7 +15,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from estran.persistance.schema.socle import CONVENTION_NOMS, HorodatageUTC
 
-VERSION_SCHEMA_TELEMETRIE = 2
+VERSION_SCHEMA_TELEMETRIE = 3
 
 
 class BaseTelemetrie(DeclarativeBase):
@@ -93,3 +93,33 @@ class MesureMachine(BaseTelemetrie):
     disque_pourcent: Mapped[float] = mapped_column(Float)
     disque_libre_go: Mapped[float] = mapped_column(Float)
     temperature_c: Mapped[float | None] = mapped_column(Float)
+
+
+class EntreeJournal(BaseTelemetrie):
+    """Une ligne de journal de débogage (ADR 0054), écrite par chaque processus d'Estran."""
+
+    __tablename__ = "journal"
+    __table_args__ = (Index(None, "niveau", "instant"), Index(None, "composant", "instant"))
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    instant: Mapped[datetime] = mapped_column(index=True)
+    #: Valeur numérique (5 TRACE, 10 DEBUG, 20 INFO, 30 WARNING, 40 ERROR, 50 CRITICAL).
+    niveau: Mapped[int] = mapped_column(Integer)
+    nom_niveau: Mapped[str] = mapped_column(String(16))
+    #: Nom du journal Python : ``estran.superviseur``, ``estran.api``, ``litellm``…
+    composant: Mapped[str] = mapped_column(String(128))
+    #: ``superviseur``, ``agent:<nom>``, ``interface``, ``passerelle``, ``bureau``…
+    processus: Mapped[str] = mapped_column(String(64))
+    pid: Mapped[int | None] = mapped_column(Integer)
+    agent: Mapped[str | None] = mapped_column(String(63))
+    projet: Mapped[str | None] = mapped_column(String(64))
+    carte: Mapped[str | None] = mapped_column(String(64))
+    id_trace: Mapped[str | None] = mapped_column(String(32), index=True)
+    id_span: Mapped[str | None] = mapped_column(String(16))
+    message: Mapped[str] = mapped_column(Text)
+    #: Pile d'appels complète d'une exception.
+    exception: Mapped[str | None] = mapped_column(Text)
+    #: ``fichier.py:ligne (fonction)``.
+    source: Mapped[str | None] = mapped_column(String(256))
+    #: Champs ``extra=`` du journal, en JSON, après masquage.
+    attributs: Mapped[str] = mapped_column(Text, default="{}")

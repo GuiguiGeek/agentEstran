@@ -319,7 +319,7 @@ class FournisseurPasserelle:
                 raise ErreurTemporaire(
                     "Passerelle des modèles injoignable "
                     f"({derniere or f'{self._fichier.name} absent'}) : le superviseur la relance ;"
-                    " voir superviseur.log si cela dure."
+                    " voir la page Débogage ou journaux/passerelle.log si cela dure."
                 )
             await asyncio.sleep(0.5)
 
@@ -372,11 +372,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
     analyseur = argparse.ArgumentParser(description="Passerelle des modèles d'Estran (ADR 0052)")
     analyseur.add_argument("--racine", type=Path, required=True)
     analyseur.add_argument("--env", type=Path)
+    analyseur.add_argument("--journal", help="Section « journal » d'estran.yaml, en JSON")
     args = analyseur.parse_args(arguments)
     from estran.certificats import utiliser_magasin_systeme
 
     utiliser_magasin_systeme()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stderr)
     if args.env is not None and args.env.is_file():
         from dotenv import load_dotenv
 
@@ -384,13 +384,30 @@ def main(arguments: Sequence[str] | None = None) -> int:
     from estran.modules.coffre import installer_coffre
 
     installer_coffre(args.racine)
+    journalisation = _journaliser(args.racine, args.journal)
     jeton = os.environ.get(VARIABLE_JETON, "")
     if not jeton:
         print(f"{VARIABLE_JETON} absent : la passerelle est lancée par le superviseur.",
               file=sys.stderr)  # fmt: skip
+        journalisation.fermer()
         return 2
-    asyncio.run(servir(args.racine, jeton))
+    try:
+        asyncio.run(servir(args.racine, jeton))
+    finally:
+        journalisation.fermer()
     return 0
+
+
+def _journaliser(racine: Path, brut: str | None) -> Any:
+    """Journal de la passerelle (ADR 0054) : fichier et base, réglés par le superviseur ;
+    la console n'est gardée que sans eux (le superviseur relaie la sortie d'erreur)."""
+    from estran.core.config import ConfigJournal
+    from estran.modules.telemetrie.journal import configurer_journalisation
+
+    config = ConfigJournal.model_validate_json(brut) if brut else ConfigJournal()
+    return configurer_journalisation(
+        racine, config, "passerelle", console=not (config.fichiers.actif or config.base)
+    )
 
 
 if __name__ == "__main__":

@@ -22,6 +22,7 @@ import { PagePropositions } from "./pages/Propositions";
 import { PageSauvegardes } from "./pages/Sauvegardes";
 import { PageTableauDeBord } from "./pages/TableauDeBord";
 import { titreObservation, TITRES_VUES } from "./pages/observation/titres";
+import { PageDebogage, SOUS_PAGES as SOUS_PAGES_DEBOGAGE, titreDebogage } from "./pages/debogage/Debogage";
 
 // Pages à graphiques chargées à la demande : ECharts ne pèse que sur ces pages. Un échec de
 // chargement est réessayé une fois (cœur en train de redémarrer), puis montré par la limite
@@ -58,6 +59,12 @@ const PAGES: Page[] = [
     titreDe: (chemin) => `Observation : ${titreObservation(chemin)}`,
   },
   { chemin: "/journal", titre: "Journal", contenu: () => <PageJournal /> },
+  {
+    chemin: "/debogage",
+    titre: "Débogage",
+    contenu: (chemin) => <PageDebogage chemin={chemin} />,
+    titreDe: titreDebogage,
+  },
   { chemin: "/sauvegardes", titre: "Sauvegardes", contenu: () => <PageSauvegardes /> },
   { chemin: "/apparence", titre: "Apparence", contenu: () => <PageApparence /> },
   {
@@ -77,6 +84,7 @@ const ANNEXES: Page[] = [
 function plan() {
   const sous: Record<string, { chemin: string; titre: string }[]> = {
     "/observation": TITRES_VUES.map((v) => ({ chemin: `/observation/${v.id}`, titre: v.titre })),
+    "/debogage": SOUS_PAGES_DEBOGAGE.map((v) => ({ chemin: `/debogage/${v.id}`, titre: v.titre })),
     "/configuration": Object.entries(TITRES_CONFIGURATION).map(([nom, titre]) => ({
       chemin: `/configuration/${nom}`,
       titre,

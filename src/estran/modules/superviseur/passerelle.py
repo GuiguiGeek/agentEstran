@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-from estran.core.config import ConfigSuperviseur
+from estran.core.config import ConfigJournal, ConfigSuperviseur
 from estran.core.superviseur import PolitiqueRedemarrage
 from estran.modules.modeles.passerelle import NOM_FICHIER, VARIABLE_ADRESSE, VARIABLE_JETON
 from estran.modules.superviseur.processus import LIMITE_LIGNE, options_creation
@@ -32,9 +32,14 @@ class GardienPasserelle:
     """Fait tourner la passerelle jusqu'à l'arrêt du superviseur."""
 
     def __init__(
-        self, racine: Path, config: ConfigSuperviseur, fichier_env: Path | None = None
+        self,
+        racine: Path,
+        config: ConfigSuperviseur,
+        fichier_env: Path | None = None,
+        journal: ConfigJournal | None = None,
     ) -> None:
         self.racine = racine
+        self._journal = journal
         self.fichier = racine / NOM_FICHIER
         self._fichier_env = fichier_env
         self._politique = PolitiqueRedemarrage(
@@ -55,6 +60,8 @@ class GardienPasserelle:
                     "--racine", str(self.racine.resolve())]  # fmt: skip
         if self._fichier_env is not None:
             commande += ["--env", str(self._fichier_env.resolve())]
+        if self._journal is not None:
+            commande += ["--journal", self._journal.model_dump_json()]
         return commande
 
     async def executer(self, arret: asyncio.Event) -> None:

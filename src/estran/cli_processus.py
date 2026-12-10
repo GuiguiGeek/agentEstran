@@ -52,13 +52,27 @@ def executer(args: argparse.Namespace) -> int:
             outils=args.outils, proactif=args.proactif,
             alertes=getattr(args, "alertes", Path("config/alertes.yaml")),
         )  # fmt: skip
-        if args.commande == "agent":
-            from estran.modules.superviseur.agent import executer_agent
+        from estran.modules.telemetrie.journal import configurer_journalisation
 
-            return executer_agent(args.nom, dossier, config, fichiers)
-        from estran.modules.superviseur.sous_agent import executer_sous_agent
+        # La sortie d'erreur de l'agent est relayée dans le journal du superviseur : on ne
+        # l'y écrit que si l'agent n'a ni fichier ni base (pas de doublon).
+        sous_agent = args.commande != "agent"
+        fichier = config.journal.fichiers.actif and not sous_agent
+        journalisation = configurer_journalisation(
+            dossier.racine, config.journal,
+            f"{'sous-agent' if sous_agent else 'agent'}:{args.nom}", agent=args.nom,
+            fichier=fichier, console=not (fichier or config.journal.base),
+        )  # fmt: skip
+        try:
+            if not sous_agent:
+                from estran.modules.superviseur.agent import executer_agent
 
-        return executer_sous_agent(args.nom, dossier, config, fichiers)
+                return executer_agent(args.nom, dossier, config, fichiers)
+            from estran.modules.superviseur.sous_agent import executer_sous_agent
+
+            return executer_sous_agent(args.nom, dossier, config, fichiers)
+        finally:
+            journalisation.fermer()
     except ErreurConfiguration as exc:
         print(exc, file=sys.stderr)
         return 1

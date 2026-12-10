@@ -391,7 +391,7 @@ export function explicationParStatut(statut: number, chemin: string): Explicatio
   const journal: CauseErreur = {
     cause: "Une erreur interne s'est produite dans le cœur.",
     resolution:
-      "Ouvrez Journal (statut « Erreur ») ou le fichier superviseur.log du dossier de données pour en voir l'origine, puis réessayez.",
+      "Ouvrez la page Débogage (niveau ERROR) ou le fichier journaux/superviseur.log du dossier de données pour en voir l'origine, puis réessayez.",
   };
   switch (statut) {
     case 0:
@@ -495,7 +495,7 @@ type CorpsErreur = {
   detail?: unknown;
 };
 
-async function requete<T>(chemin: string, init?: RequestInit): Promise<T> {
+export async function requete<T>(chemin: string, init?: RequestInit): Promise<T> {
   let reponse: Response;
   try {
     reponse = await fetch(chemin, {

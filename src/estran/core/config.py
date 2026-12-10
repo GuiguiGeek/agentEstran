@@ -15,11 +15,11 @@ import os
 from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Self
+from typing import Annotated, Any, Self
 
 import yaml
 from dotenv import load_dotenv
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
 from estran.interfaces.erreurs import ErreurConfiguration
 
@@ -169,6 +169,62 @@ class ConfigTelemetrie(Strict):
     otlp: ConfigOTLP = Field(default_factory=ConfigOTLP)
 
 
+#: Niveaux de journal, du plus bavard au plus grave. ``TRACE`` (5) s'ajoute à ceux de Python.
+NIVEAUX_JOURNAL = ("TRACE", "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+#: Alias acceptés dans la configuration et les filtres.
+ALIAS_NIVEAUX = {"WARN": "WARNING", "FATAL": "CRITICAL", "ERR": "ERROR", "CRIT": "CRITICAL"}
+
+
+class NiveauJournal(StrEnum):
+    TRACE = "TRACE"
+    DEBUG = "DEBUG"
+    INFO = "INFO"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+    CRITICAL = "CRITICAL"
+
+
+def normaliser_niveau(valeur: Any) -> Any:
+    """``warn`` donne ``WARNING``, ``fatal`` donne ``CRITICAL`` ; le reste passe en majuscules."""
+    if isinstance(valeur, str):
+        haut = valeur.strip().upper()
+        return ALIAS_NIVEAUX.get(haut, haut)
+    return valeur
+
+
+Niveau = Annotated[NiveauJournal, BeforeValidator(normaliser_niveau)]
+
+
+class ConfigFichiersJournal(Strict):
+    """Un fichier texte tournant par processus dans ``<données>/journaux/``."""
+
+    actif: bool = True
+    taille_max_mo: float = Field(default=5.0, gt=0, le=500)
+    #: Anciens fichiers gardés (``superviseur.log.1`` …).
+    nombre: int = Field(default=5, ge=1, le=50)
+
+
+class ConfigJournal(Strict):
+    """Journaux de débogage (ADR 0054) : niveaux par composant, fichiers et base consultable."""
+
+    #: Niveau de tous les composants sans réglage propre.
+    niveau: Niveau = NiveauJournal.INFO
+    #: Niveau par composant (nom de journal Python, préfixe compris), ex.
+    #: ``estran.superviseur: DEBUG`` ou ``litellm: WARNING``. Prioritaire sur ``niveau``.
+    niveaux: dict[str, Niveau] = Field(default_factory=dict)
+    #: Copie sur la sortie d'erreur (console, journal du service).
+    console: bool = True
+    fichiers: ConfigFichiersJournal = Field(default_factory=ConfigFichiersJournal)
+    #: Copie dans ``telemetrie.db`` (table ``journal``) pour la page « Débogage ».
+    base: bool = True
+    retention_jours: int = Field(default=14, ge=1, le=365)
+    #: Capacité de la file vers la base ; au-delà, les entrées sont écartées et comptées.
+    taille_file: int = Field(default=10_000, ge=100)
+    #: Durée par défaut d'un niveau changé depuis l'interface ou la ligne de commande, avant
+    #: retour à la configuration (évite un DEBUG oublié qui remplit le disque).
+    duree_surcharge_min: int = Field(default=60, ge=1, le=10_080)
+
+
 class ConfigBoucle(Strict):
     """Garde-fous de la boucle agentique (spécifications techniques 6.1, ET-BCL-04)."""
 
@@ -287,6 +343,7 @@ class ConfigEstran(Strict):
     sauvegardes: ConfigSauvegardes = Field(default_factory=ConfigSauvegardes)
     depot_etat: ConfigDepotEtat = Field(default_factory=ConfigDepotEtat)
     telemetrie: ConfigTelemetrie = Field(default_factory=ConfigTelemetrie)
+    journal: ConfigJournal = Field(default_factory=ConfigJournal)
     boucle: ConfigBoucle = Field(default_factory=ConfigBoucle)
     memoire: ConfigMemoire = Field(default_factory=ConfigMemoire)
     compaction: ConfigCompaction = Field(default_factory=ConfigCompaction)
