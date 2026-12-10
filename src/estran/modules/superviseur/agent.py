@@ -34,7 +34,7 @@ from estran.core.competences import CatalogueCompetences, OutilCompetence
 from estran.core.config import ConfigEstran
 from estran.core.coordination import Coordinateur, outils_coordination
 from estran.core.curation import CurateurModele, Curation
-from estran.core.evenements import BusEvenements, bus, definir_bus, instrumenter
+from estran.core.evenements import bus, bus_du_processus, definir_bus, instrumenter
 from estran.core.liaison import TypeMessage, decoder, encoder
 from estran.core.memoire import InjecteurContexte, OutilRappel
 from estran.core.multi_agents import ConfigAgents, charger_agents, dossier_profils
@@ -622,7 +622,7 @@ def executer_agent(
     entree = sys.stdin.fileno()
     sys.stdout = sys.stderr  # la sortie standard n'appartient qu'au protocole
     sortie = SortieLiaison(flux_sortie)
-    ancien_bus = definir_bus(BusEvenements())
+    ancien_bus = definir_bus(bus_du_processus(config.telemetrie))
     # Sans télémétrie, la fin de carte est quand même transmise : le superviseur en fait un
     # point de sauvegarde automatique (EF-SAV-02).
     bus().brancher(PuitsLiaison(sortie, None if config.telemetrie.actif else EVENEMENTS_ESSENTIELS))

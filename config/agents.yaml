@@ -21,6 +21,7 @@ limites:
   profondeur_delegation: 2        # A délègue à B qui délègue à C, pas plus loin
   delai_requete_s: 3600           # délai par défaut d'une requête directe
   intervalle_releve_s: 2          # relève du bus par chaque agent
+  intervalle_kanban_partage_s: 15 # regard d'un agent sans travail sur le kanban partagé
 
 # Sous-agents à contexte neuf pour une mission courte (EF-COO-02) : processus enfant
 # éphémère, outils et budget hérités ou restreints, jamais élargis.

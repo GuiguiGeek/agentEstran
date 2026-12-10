@@ -163,6 +163,9 @@ class LimitesBus(_Strict):
     delai_requete_s: int = Field(default=3600, ge=1)
     #: Période de relève du bus par les agents.
     intervalle_releve_s: float = Field(default=2.0, gt=0, le=60)
+    #: Période à laquelle un agent sans travail regarde le kanban partagé (EF-COO-04) :
+    #: chaque regard lit trois colonnes de son kanban (ADR 0053).
+    intervalle_kanban_partage_s: float = Field(default=15.0, gt=0, le=3600)
 
 
 class ConfigAgents(_Strict):

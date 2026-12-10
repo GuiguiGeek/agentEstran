@@ -24,6 +24,7 @@ import type { Carte, Kanban } from "../api";
 import { ChampTexte, Liste } from "../composants/Champs";
 import { BoutonRecu } from "../composants/Recus";
 import { useDirect } from "../direct";
+import { MessageErreur } from "../composants/Erreur";
 
 const TOUS = "__tous__";
 
@@ -100,9 +101,7 @@ export function PageKanban() {
         />
       </div>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {!kanban ? (
         <p>Chargement du kanban…</p>
@@ -300,9 +299,7 @@ export function NouvelleCarte(props: {
                   </Group>
                 </NumberField>
                 {erreur ? (
-                  <p className="message erreur" role="alert">
-                    {erreur}
-                  </p>
+                  <MessageErreur message={erreur} />
                 ) : null}
                 <div className="actions">
                   <Button className="bouton secondaire" onPress={close}>

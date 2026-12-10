@@ -10,6 +10,8 @@ import { ChampTexte } from "../composants/Champs";
 import { BoutonSuppression } from "../composants/Confirmation";
 import { useDirect } from "../direct";
 import { NouvelleCarte } from "./Kanban";
+import { MessageErreur } from "../composants/Erreur";
+import { useFrequence } from "../frequences";
 
 const CLASSES_ETAT: Record<string, string> = {
   actif: "succes",
@@ -25,7 +27,7 @@ const CLASSES_ETAT: Record<string, string> = {
 export function PageAgents() {
   const { etat, erreurEtat } = useDirect();
 
-  if (erreurEtat) return <p className="message erreur">{erreurEtat}</p>;
+  if (erreurEtat) return <MessageErreur message={erreurEtat} />;
   if (!etat) return <p>Chargement de l'état…</p>;
 
   const sup = etat.superviseur;
@@ -243,11 +245,12 @@ function Approbations() {
       .catch((e: Error) => setErreur(e.message));
   }, []);
 
+  const periode = useFrequence("agents_s");
   useEffect(() => {
     lire();
-    const minuterie = window.setInterval(lire, 10_000);
+    const minuterie = window.setInterval(lire, periode);
     return () => window.clearInterval(minuterie);
-  }, [lire]);
+  }, [lire, periode]);
 
   async function repondre(d: DemandeApprobation, reponse: "approuvee" | "refusee") {
     try {
@@ -267,9 +270,7 @@ function Approbations() {
     <section aria-labelledby="titre-approbations" className="carte-surface">
       <h2 id="titre-approbations">Demandes d'approbation{demandes?.length ? ` (${demandes.length})` : ""}</h2>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {demandes === null ? (
         <p>Chargement…</p>

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, dateLisible } from "../../api";
 import type { SpanTrace, Trace } from "../../api";
 import { duree } from "./Chronologie";
+import { MessageErreur } from "../../composants/Erreur";
 
 type Noeud = SpanTrace & { enfants: Noeud[] };
 
@@ -48,9 +49,7 @@ export function VueTrace({ id }: { id: string }) {
         <a href="#/observation/chronologie">Retour à la chronologie</a>
       </p>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : !trace ? (
         <p>Chargement de la trace…</p>
       ) : (

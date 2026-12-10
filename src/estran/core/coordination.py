@@ -199,6 +199,8 @@ class Coordinateur:
         self._horloge = horloge
         #: Carte déléguée → agent demandeur, pour imputer le coût (EF-COO-05).
         self._imputations: dict[str, str] = {}
+        #: Dernier regard sur le kanban partagé (limité par ``intervalle_kanban_partage_s``).
+        self._dernier_regard_partage: datetime | None = None
 
     @property
     def config(self) -> ConfigAgents:
@@ -227,7 +229,7 @@ class Coordinateur:
         nouvelles = await self.relever()
         nouvelles += await self.suivre()
         await self.reconcilier()
-        if await self.prendre_partagee() is not None:
+        if self._regard_partage_du() and await self.prendre_partagee() is not None:
             nouvelles += 1
         if nouvelles and self._reveiller is not None:
             self._reveiller()
@@ -544,6 +546,16 @@ class Coordinateur:
         ]  # fmt: skip
 
     # --- Kanban partagé -------------------------------------------------------------------
+
+    def _regard_partage_du(self) -> bool:
+        """Vrai au plus une fois par ``intervalle_kanban_partage_s`` (ADR 0053)."""
+        instant = self._horloge()
+        dernier = self._dernier_regard_partage
+        periode = self.config.limites.intervalle_kanban_partage_s
+        if dernier is not None and (instant - dernier).total_seconds() < periode:
+            return False
+        self._dernier_regard_partage = instant
+        return True
 
     async def prendre_partagee(self) -> Carte | None:
         """Prend une carte du kanban partagé quand le kanban de l'agent est vide."""

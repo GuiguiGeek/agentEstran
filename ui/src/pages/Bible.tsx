@@ -7,6 +7,7 @@ import { api, dateLisible } from "../api";
 import type { Bible, EntreeBible } from "../api";
 import { ChampTexte, Liste } from "../composants/Champs";
 import { BoutonRecu } from "../composants/Recus";
+import { MessageErreur } from "../composants/Erreur";
 
 const NATURES = [
   { id: "toutes", libelle: "Toutes" },
@@ -45,9 +46,7 @@ export function PageBible() {
 
   if (erreur)
     return (
-      <p className="message erreur" role="alert">
-        {erreur}
-      </p>
+      <MessageErreur message={erreur} />
     );
   if (!bible) return <p>Chargement de la bible…</p>;
   if (!bible.agent) return <p>Aucun agent.</p>;

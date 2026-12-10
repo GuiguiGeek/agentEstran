@@ -6,6 +6,7 @@ import { api, dateLisible, LIBELLES_ETATS_AGENT } from "../../api";
 import type { NoeudModule } from "../../api";
 import { Graphe } from "../../composants/Graphe";
 import { useFiltres, useVue } from "./Filtres";
+import { MessageErreur } from "../../composants/Erreur";
 
 const LIBELLES = { actif: "actif", inactif: "inactif", erreur: "en erreur" } as const;
 
@@ -13,7 +14,7 @@ export function VueComposants() {
   const { donnees, erreur } = useVue(api.vueCarte);
   const { filtres, changer } = useFiltres();
 
-  if (erreur) return <p className="message erreur" role="alert">{erreur}</p>;
+  if (erreur) return <MessageErreur message={erreur} />;
   if (!donnees) return <p>Chargement de la carte…</p>;
 
   const parAgent = new Map<string, NoeudModule[]>();

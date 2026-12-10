@@ -8,6 +8,7 @@ import { Liste } from "../composants/Champs";
 import { Graphique } from "../composants/Graphique";
 import { JaugesBudgets } from "../composants/Jauges";
 import { useDirect } from "../direct";
+import { MessageErreur } from "../composants/Erreur";
 
 const PERIODES = [
   { id: "7", libelle: "7 derniers jours" },
@@ -95,9 +96,7 @@ export function PageCouts() {
         <Liste label="Période" options={PERIODES} valeur={jours} onChange={setJours} />
       </div>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {donnees === null ? (
         <p>Chargement des coûts…</p>

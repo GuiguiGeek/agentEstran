@@ -108,6 +108,11 @@ def duree(texte: str | float) -> timedelta:
     return timedelta(seconds=float(m.group(1)) * _UNITES[(m.group(2) or "s").lower()])
 
 
+def _fr(valeur: float, decimales: int) -> str:
+    """Nombre à la française : virgule décimale (affiché dans l'interface)."""
+    return f"{valeur:.{decimales}f}".replace(".", ",")
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -437,12 +442,13 @@ class EstimationCout:
         if self.cout_mois is None:
             manque = "fréquence" if self.occurrences_mois is None else "coût par carte"
             return f"coût mensuel inconnu ({manque} inconnu{'e' if manque == 'fréquence' else ''})"
+        cartes = round(self.occurrences_mois or 0)
         texte = (
-            f"≈ {self.cout_mois:.2f} par mois ({self.occurrences_mois:.0f} cartes × "
-            f"{self.cout_carte:.4f} ; {self.source_occurrences}, {self.source_cout})"
+            f"≈ {_fr(self.cout_mois, 2)} par mois ({cartes} carte{'s' if cartes > 1 else ''} × "
+            f"{_fr(self.cout_carte or 0, 4)} ; {self.source_occurrences}, {self.source_cout})"
         )
         if self.part_plafond is not None:
-            texte += f", {self.part_plafond:.0%} du plafond mensuel"
+            texte += f", {_fr(self.part_plafond * 100, 0)} % du plafond mensuel"
         return texte
 
     def vers_dict(self) -> dict[str, Any]:

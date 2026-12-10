@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, dateLisible } from "../../api";
 import type { SpanChrono } from "../../api";
 import { useVue } from "./Filtres";
+import { MessageErreur } from "../../composants/Erreur";
 
 const HAUTEUR_COULOIR = 22;
 const MARGE_GAUCHE = 150;
@@ -26,7 +27,7 @@ export function lienTrace(trace: string): string {
 
 export function VueChronologie() {
   const { donnees, erreur } = useVue(api.chronologie);
-  if (erreur) return <p className="message erreur" role="alert">{erreur}</p>;
+  if (erreur) return <MessageErreur message={erreur} />;
   if (!donnees) return <p>Chargement de la chronologie…</p>;
   const erreurs = donnees.spans.filter((s) => s.statut === "erreur").length;
   return (

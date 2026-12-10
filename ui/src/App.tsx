@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Button } from "react-aria-components";
 import { useDirect } from "./direct";
 import { useAcces } from "./Portail";
+import { LimiteErreur } from "./composants/LimiteErreur";
 import { PageAgents } from "./pages/Agents";
 import { PageAlertes } from "./pages/Alertes";
 import { PageApparence } from "./pages/Apparence";
@@ -22,11 +23,19 @@ import { PageSauvegardes } from "./pages/Sauvegardes";
 import { PageTableauDeBord } from "./pages/TableauDeBord";
 import { titreObservation, TITRES_VUES } from "./pages/observation/titres";
 
-// Pages à graphiques chargées à la demande : ECharts ne pèse que sur ces pages.
-const PageCouts = lazy(() => import("./pages/Couts").then((m) => ({ default: m.PageCouts })));
-const PageMachine = lazy(() => import("./pages/Machine").then((m) => ({ default: m.PageMachine })));
-const PageObservation = lazy(() =>
-  import("./pages/observation/Observation").then((m) => ({ default: m.PageObservation })),
+// Pages à graphiques chargées à la demande : ECharts ne pèse que sur ces pages. Un échec de
+// chargement est réessayé une fois (cœur en train de redémarrer), puis montré par la limite
+// d'erreur de la page au lieu d'emporter toute l'interface (ADR 0053).
+function aLaDemande<T>(charger: () => Promise<T>): () => Promise<T> {
+  return () =>
+    charger().catch(
+      () => new Promise<T>((resolu, rejete) => window.setTimeout(() => charger().then(resolu, rejete), 1000)),
+    );
+}
+const PageCouts = lazy(aLaDemande(() => import("./pages/Couts").then((m) => ({ default: m.PageCouts }))));
+const PageMachine = lazy(aLaDemande(() => import("./pages/Machine").then((m) => ({ default: m.PageMachine }))));
+const PageObservation = lazy(
+  aLaDemande(() => import("./pages/observation/Observation").then((m) => ({ default: m.PageObservation }))),
 );
 
 type Page = { chemin: string; titre: string; contenu: (chemin: string) => ReactNode; titreDe?: (chemin: string) => string };
@@ -152,7 +161,9 @@ export function App() {
           {titrePage}
         </h1>
         {page ? (
-          <Suspense fallback={<p>Chargement de la page…</p>}>{page.contenu(chemin)}</Suspense>
+          <LimiteErreur key={page.chemin} titre={page.titre}>
+            <Suspense fallback={<p>Chargement de la page…</p>}>{page.contenu(chemin)}</Suspense>
+          </LimiteErreur>
         ) : (
           <p>
             Cette page n'existe pas. <a href="#/">Revenir aux agents</a>.

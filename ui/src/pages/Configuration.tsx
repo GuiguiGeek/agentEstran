@@ -14,6 +14,7 @@ import { ChampTexte } from "../composants/Champs";
 import { ModelesLocauxProposes } from "../composants/ModelesLocaux";
 import { useAcces } from "../Portail";
 import { clesPossibles, inscrireCle } from "../webauthn";
+import { MessageErreur } from "../composants/Erreur";
 
 const LIBELLES: Record<string, string> = { a_faire: "À faire", faite: "Faite", passee: "Passée" };
 
@@ -171,9 +172,7 @@ function ListeFichiers() {
     <section aria-labelledby="titre-fichiers-config" className="carte-surface">
       <h2 id="titre-fichiers-config">Fichiers de configuration</h2>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {fichiers === null ? (
         <p>Chargement…</p>
@@ -244,9 +243,7 @@ function EditeurConfiguration({ nom }: { nom: string }) {
 
   if (!description)
     return message ? (
-      <p className="message erreur" role="alert">
-        {message.texte}
-      </p>
+      <MessageErreur message={message.texte} />
     ) : (
       <p>Chargement…</p>
     );
@@ -329,7 +326,7 @@ function Assistant() {
       .catch((e: Error) => setErreur(e.message));
   }, []);
 
-  if (erreur) return <p className="message erreur">{erreur}</p>;
+  if (erreur) return <MessageErreur message={erreur} />;
   if (!etat) return <p>Chargement…</p>;
   if (!etat.disponible) return <p>L'assistant de configuration n'est pas disponible ici.</p>;
 

@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { Button, Dialog, DialogTrigger, Heading, Modal, ModalOverlay } from "react-aria-components";
+import { MessageErreur } from "./Erreur";
 
 export function BoutonSuppression(props: {
   /** Texte du bouton, par exemple « Supprimer ». */
@@ -37,9 +38,7 @@ export function BoutonSuppression(props: {
                 </Heading>
                 <p>{props.consequence}</p>
                 {erreur ? (
-                  <p className="message erreur" role="alert">
-                    {erreur}
-                  </p>
+                  <MessageErreur message={erreur} />
                 ) : null}
                 <div className="actions">
                   <Button className="bouton secondaire" onPress={close} autoFocus>

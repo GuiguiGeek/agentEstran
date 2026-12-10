@@ -123,6 +123,19 @@ class ReglagesAdaptation(Strict):
     sons: bool = Field(default=False, description="Sons d'interface, coupés par défaut")
 
 
+class Actualisation(Strict):
+    """Fréquences d'actualisation de l'interface, en secondes (ADR 0053)."""
+
+    flux_s: float = Field(
+        default=1.0, ge=0.2, le=10, description="Relève des nouveautés pour le flux en direct"
+    )
+    tableau_de_bord_s: int = Field(default=15, ge=2, le=3600)
+    agents_s: int = Field(default=15, ge=2, le=3600)
+    machine_s: int = Field(default=15, ge=2, le=3600)
+    planification_s: int = Field(default=60, ge=2, le=3600)
+    observation_s: int = Field(default=30, ge=2, le=3600)
+
+
 class ConfigInterface(Strict):
     """Contenu de ``interface.yaml`` (rechargé à chaud)."""
 
@@ -133,6 +146,7 @@ class ConfigInterface(Strict):
     )
     langue: str = "fr"
     reglages: ReglagesAdaptation = Field(default_factory=ReglagesAdaptation)
+    actualisation: Actualisation = Field(default_factory=Actualisation)
 
 
 def charger_config_interface(fichier: Path) -> ConfigInterface:

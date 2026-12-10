@@ -45,6 +45,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
+import mimetypes
 import sqlite3
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -76,6 +78,7 @@ from estran.api.donnees import (
     projets_de_la_bible,
 )
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
+from estran.core.evenements import signaler
 from estran.core.liaison import TypeMessage
 from estran.interfaces.erreurs import (
     CarteIntrouvable,
@@ -84,13 +87,27 @@ from estran.interfaces.erreurs import (
     ErreurPermanente,
     TransitionInterdite,
 )
-from estran.interfaces.types import Carte, EtatCarte
+from estran.interfaces.types import Carte, EtatCarte, StatutEvenement
 from estran.themes.catalogue import ErreurTheme
 from estran.themes.compilateur import compiler_css
 from estran.themes.modele import ConfigInterface
 from estran.themes.polices import DOSSIER_POLICES, regles_font_face
 
-__all__ = ["DOSSIER_STATIQUE", "EN_TETE_REQUETE", "creer_application"]
+__all__ = ["DOSSIER_STATIQUE", "EN_TETE_REQUETE", "creer_application", "erreur_expliquee"]
+
+journal_api = logging.getLogger("estran.api")
+
+# Sous Windows, Python lit les types MIME dans le registre, où « .js » vaut parfois
+# « text/plain » : avec « nosniff », le navigateur refuserait alors les modules de l'interface.
+for _type, _extension in (
+    ("text/javascript", ".js"),
+    ("text/javascript", ".mjs"),
+    ("text/css", ".css"),
+    ("image/svg+xml", ".svg"),
+    ("font/woff2", ".woff2"),
+    ("application/json", ".json"),
+):
+    mimetypes.add_type(_type, _extension)
 
 DOSSIER_STATIQUE = Path(__file__).resolve().parent / "statique"
 EN_TETE_REQUETE = "x-estran"
@@ -224,6 +241,28 @@ def _nom_hote(hote: str) -> str:
     return hote.rsplit(":", 1)[0] if hote.count(":") == 1 else hote
 
 
+def erreur_expliquee(
+    statut: int, message: str, causes: list[tuple[str, str]], detail: str | None = None
+) -> HTTPException:
+    """Erreur avec ses causes possibles et une résolution pour chacune (ADR 0053)."""
+    return HTTPException(
+        statut,
+        {
+            "message": message,
+            "causes": [{"cause": c, "resolution": r} for c, r in causes],
+            "detail": detail,
+        },
+    )
+
+
+class ErreurInterface(BaseModel):
+    """Erreur JavaScript remontée par l'interface pour le journal (ADR 0053)."""
+
+    message: str = Field(max_length=2000)
+    page: str = Field(default="", max_length=300)
+    pile: str | None = Field(default=None, max_length=8000)
+
+
 def _erreur(statut: int, message: str) -> JSONResponse:
     return JSONResponse({"detail": message}, status_code=statut)
 
@@ -261,6 +300,39 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+
+    @app.exception_handler(Exception)
+    async def erreur_inattendue(request: Request, exc: Exception) -> JSONResponse:
+        """Toute panne non prévue : message lisible, causes et détail, et trace au journal."""
+        journal_api.exception("Erreur inattendue sur %s %s", request.method, request.url.path)
+        signaler(
+            "api.erreur",
+            statut=StatutEvenement.ERREUR,
+            chemin=request.url.path,
+            erreur=f"{type(exc).__name__}: {exc}"[:500],
+        )
+        return JSONResponse(
+            {
+                "detail": {
+                    "message": f"Le cœur a rencontré une erreur inattendue ({type(exc).__name__}).",
+                    "causes": [
+                        {
+                            "cause": "Un défaut du cœur sur cette opération.",
+                            "resolution": "Réessayez ; si l'erreur revient, l'événement "
+                            "« api.erreur » du Journal et superviseur.log (dossier de données) "
+                            "donnent l'origine.",
+                        },
+                        {
+                            "cause": "Une base de données verrouillée ou un disque plein.",
+                            "resolution": "Vérifiez l'espace disque libre (page Machine), puis "
+                            "réessayez.",
+                        },
+                    ],
+                    "detail": f"{type(exc).__name__}: {exc}"[:600],
+                }
+            },
+            status_code=500,
+        )
 
     @app.middleware("http")
     async def securite(
@@ -386,13 +458,32 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             adresse_ip = False
         port = f":{parties.port}" if parties.port else ""
         if not hote or adresse_ip:
-            raise HTTPException(
+            raise erreur_expliquee(
                 409,
-                "Les clés d'accès demandent une adresse nommée, pas une adresse IP : "
-                f"ouvrez http://localhost{port}/.",
+                "Les clés d'accès demandent une adresse nommée, pas une adresse IP.",
+                [
+                    (
+                        "L'interface est ouverte par http://127.0.0.1 : les navigateurs "
+                        "refusent les clés d'accès sur une adresse IP.",
+                        f"Ouvrez http://localhost{port}/ (même cœur, même mot de passe). "
+                        "L'application de bureau l'ouvre déjà ainsi depuis cette version.",
+                    ),
+                ],
             )
         if parties.scheme != "https" and hote != "localhost":
-            raise HTTPException(409, "Les clés d'accès demandent HTTPS hors de localhost.")
+            raise erreur_expliquee(
+                409,
+                "Les clés d'accès demandent HTTPS hors de localhost.",
+                [
+                    (
+                        "L'interface est ouverte depuis un autre appareil, en HTTP.",
+                        "Ouvrez-la sur la machine d'Estran par http://localhost, ou depuis "
+                        "l'autre appareil par un tunnel SSH (ssh -L 8765:127.0.0.1:8765 "
+                        "machine) puis http://localhost:8765/. Le mot de passe reste "
+                        "utilisable partout.",
+                    ),
+                ],
+            )
         return acces, origine, hote
 
     def refus_cle(action: Callable[[], Any]) -> Any:
@@ -954,6 +1045,25 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         return {"recus": liste}
 
     # --- Journal -------------------------------------------------------------------------
+
+    signalements: list[float] = []
+
+    @app.post("/api/erreurs-interface", status_code=204)
+    async def erreur_interface(erreur: ErreurInterface) -> Response:
+        """Erreur de l'interface (page plantée, promesse oubliée) mise au journal du cœur."""
+        instant = time.monotonic()
+        signalements[:] = [t for t in signalements if instant - t < 60]
+        if len(signalements) < 30:
+            signalements.append(instant)
+            journal_api.warning("Interface %s : %s", erreur.page or "#/", erreur.message)
+            signaler(
+                "interface.erreur",
+                statut=StatutEvenement.ERREUR,
+                page=erreur.page,
+                message=erreur.message,
+                pile=(erreur.pile or "")[:4000],
+            )
+        return Response(status_code=204)
 
     @app.get("/api/journal")
     async def journal(

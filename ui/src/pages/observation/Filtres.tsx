@@ -7,6 +7,7 @@ import { Button } from "react-aria-components";
 import type { FiltresVue } from "../../api";
 import { ChampTexte, Liste } from "../../composants/Champs";
 import { useDirect } from "../../direct";
+import { useFrequence } from "../../frequences";
 
 export const PERIODES = [
   { id: "15", libelle: "15 dernières minutes" },
@@ -55,6 +56,7 @@ export function useVue<T>(charger: (f: FiltresVue) => Promise<T>): { donnees: T 
   const { filtres } = useFiltres();
   const [donnees, setDonnees] = useState<T | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const periode = useFrequence("observation_s");
   useEffect(() => {
     let actif = true;
     const lire = () =>
@@ -66,12 +68,12 @@ export function useVue<T>(charger: (f: FiltresVue) => Promise<T>): { donnees: T 
         })
         .catch((e: Error) => actif && setErreur(e.message));
     void lire();
-    const minuterie = window.setInterval(() => void lire(), 15_000);
+    const minuterie = window.setInterval(() => void lire(), periode);
     return () => {
       actif = false;
       window.clearInterval(minuterie);
     };
-  }, [charger, filtres]);
+  }, [charger, filtres, periode]);
   return { donnees, erreur };
 }
 

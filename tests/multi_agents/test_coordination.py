@@ -393,3 +393,24 @@ def test_cycle_reveille_l_agent(monde: Monde) -> None:
     run(alpha.deleguer("beta", "Relire", "x"))
     run(beta.cycle())
     assert reveils == [1]
+
+
+def test_le_kanban_partage_est_regarde_au_plus_une_fois_par_periode(monde: Monde) -> None:
+    """ADR 0053 : la relève du bus reste rapide, le regard sur le kanban partagé non."""
+    alpha, beta = monde.agent("alpha"), monde.agent("beta")
+    regards: list[int] = []
+    original = beta.prendre_partagee
+
+    async def compter() -> Any:
+        regards.append(1)
+        return await original()
+
+    beta.prendre_partagee = compter  # type: ignore[method-assign]
+    run(beta.cycle())
+    run(beta.cycle())
+    assert len(regards) == 1
+    run(alpha.partager("Doc", "Écrire la doc", projet="Estran"))
+    periode = beta.config.limites.intervalle_kanban_partage_s
+    monde.horloge.t += timedelta(seconds=periode + 1)
+    run(beta.cycle())
+    assert len(regards) == 2

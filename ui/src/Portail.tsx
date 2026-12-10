@@ -9,6 +9,7 @@ import { api, assistant } from "./api";
 import type { EtatAssistant, Session } from "./api";
 import { Assistant, EcranCode } from "./assistant/Assistant";
 import { clesPossibles, connecterAvecCle } from "./webauthn";
+import { MessageErreur } from "./composants/Erreur";
 
 type Acces = { authentification: boolean; deconnecter: () => Promise<void> };
 const ContexteAcces = createContext<Acces>({ authentification: false, deconnecter: async () => {} });
@@ -66,9 +67,7 @@ export function Portail({ children }: { children: ReactNode }) {
         <span className="petit attenue"> · agent autonome</span>
       </p>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          Interface injoignable : {erreur}
-        </p>
+        <MessageErreur prefixe="Interface injoignable : " message={erreur} />
       ) : session === null ? (
         <p>Vérification de la session…</p>
       ) : (
@@ -135,9 +134,7 @@ function Connexion({ premiere, apres }: { premiere: boolean; apres: () => void }
           </TextField>
         ) : null}
         {erreur ? (
-          <p className="message erreur" role="alert">
-            {erreur}
-          </p>
+          <MessageErreur message={erreur} />
         ) : null}
         <Button type="submit" className="bouton" isDisabled={envoi}>
           {premiere ? "Créer et se connecter" : "Se connecter"}
@@ -176,9 +173,7 @@ function ConnexionCle({ apres }: { apres: () => void }) {
         <p className="petit attenue">{conseil}</p>
       )}
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
     </section>
   );
