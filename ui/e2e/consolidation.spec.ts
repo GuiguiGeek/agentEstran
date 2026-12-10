@@ -35,3 +35,15 @@ test("EF-TDB-08 interface en français, thèmes clair et sombre", async ({ page 
   }
   expect(fonds[0]).not.toBe(fonds[1]);
 });
+
+test("EF-RAG-12 tester une requête et voir la contribution de chaque niveau", async ({ page }) => {
+  await page.goto("/#/observation/rag");
+  const essai = page.getByRole("region", { name: "Tester une requête" });
+  await expect(essai).toBeVisible();
+  await essai.getByRole("textbox", { name: "Requête" }).fill("marée Douarnenez");
+  await essai.getByRole("button", { name: "Chercher" }).click();
+  await expect(essai.getByRole("status")).toContainText(/Contribution : Vectoriel \d+, Hashtags \d+, Plein texte \d+/);
+  const premier = essai.getByRole("row").nth(1);
+  await expect(premier.getByRole("rowheader")).toContainText("documents/marees.md");
+  await expect(premier).toContainText("Plein texte");
+});

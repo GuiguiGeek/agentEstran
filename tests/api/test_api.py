@@ -312,3 +312,38 @@ def test_cli_interface_refuse_une_adresse_reseau(
     code = main(["interface", "--racine", str(tmp_path / "d"), "--hote", "0.0.0.0"])
     assert code == 1
     assert "ET-SEC-06" in capsys.readouterr().err
+
+
+# --- Requête d'essai du RAG (EF-RAG-12) --------------------------------------------------
+
+
+def test_ef_rag_12_requete_d_essai_et_contribution_de_chaque_niveau(
+    contexte: ContexteApi, client: TestClient, tmp_path: Path
+) -> None:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rag"))
+    from test_pipeline import FauxEmbedder, ecrire
+
+    from estran.modules.rag.connecteurs import ConnecteurDossier
+    from estran.modules.rag.pipeline import MoteurRag
+
+    essai = {"agent": "principal", "requete": "marée Douarnenez"}
+    assert client.post("/api/rag/essai", json=essai, headers=ECRITURE).status_code == 409
+    ecrire(tmp_path / "docs", "marees.md", "# Estran\n\nLa marée découvre l'estran à Douarnenez.")
+    ecrire(tmp_path / "docs", "phare.md", "# Phare\n\nLe phare de Kerbel est rouge.")
+    moteur = MoteurRag(tmp_path / "rag.db", FauxEmbedder())
+    asyncio.run(moteur.indexer("docs", ConnecteurDossier(tmp_path / "docs")))
+    contexte.moteur_rag = lambda agent: moteur
+
+    reponse = client.post("/api/rag/essai", json=essai, headers=ECRITURE)
+    assert reponse.status_code == 200
+    donnees = reponse.json()
+    premier = donnees["resultats"][0]
+    assert (premier["rang"], premier["chemin"]) == (1, "marees.md")
+    assert set(premier["niveaux"]) >= {"vectoriel", "texte"}
+    contributions = {c["niveau"]: c["resultats"] for c in donnees["contributions"]}
+    assert set(contributions) == {"vectoriel", "hashtags", "texte"}
+    assert contributions["texte"] >= 1 and donnees["duree_ms"] >= 0
+    inconnu = {**essai, "agent": "fantome"}
+    assert client.post("/api/rag/essai", json=inconnu, headers=ECRITURE).status_code == 404

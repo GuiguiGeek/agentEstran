@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 NOM_FICHIER = "sources.yaml"
 ENTETE = (
@@ -30,12 +30,34 @@ class Source(BaseModel):
 
     agent: str
     nom: str
-    type: Literal["dossier", "depot", "web"]
-    #: Dossier, adresse du dépôt, ou pages de départ du site.
+    type: Literal["dossier", "depot", "web", "email"]
+    #: Dossier, adresse du dépôt, pages de départ du site, ou serveur IMAP (``imaps://hote``).
     cible: str | list[str]
     branche: str | None = None
     profondeur: int | None = Field(default=None, ge=0)
     pages_max: int | None = Field(default=None, ge=1)
+    #: E-mail (EF-RAG-02) : identifiant IMAP, nom du secret du mot de passe dans le coffre,
+    #: boîtes lues et fenêtre en jours (``null`` : tout).
+    utilisateur: str | None = None
+    secret: str | None = None
+    boites: list[str] | None = None
+    jours: int | None = Field(default=None, ge=1)
+    #: Réindexation automatique (EF-RAG-03) : minutes entre deux passages ; ``null`` : la
+    #: valeur par défaut du type (fichiers et dépôts 5, e-mail 60, web 1440 soit chaque jour).
+    intervalle_minutes: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _email_complet(self) -> Source:
+        if self.type == "email" and not (self.utilisateur and self.secret):
+            raise ValueError("une source e-mail demande « utilisateur » et « secret »")
+        return self
+
+    @property
+    def intervalle(self) -> int:
+        """Minutes entre deux réindexations automatiques (EF-RAG-03)."""
+        if self.intervalle_minutes is not None:
+            return self.intervalle_minutes
+        return {"dossier": 5, "depot": 5, "email": 60, "web": 1440}[self.type]
 
 
 class FichierSources(BaseModel):
@@ -56,7 +78,10 @@ def inscrire(dossier_config: Path, source: Source) -> None:
     """Ajoute ou remplace la source ``(agent, nom)``."""
     fichier = charger(dossier_config)
     autres = [s for s in fichier.sources if (s.agent, s.nom) != (source.agent, source.nom)]
-    contenu = FichierSources(sources=[*autres, source])
+    _ecrire(dossier_config, FichierSources(sources=[*autres, source]))
+
+
+def _ecrire(dossier_config: Path, contenu: FichierSources) -> None:
     corps = yaml.safe_dump(
         contenu.model_dump(mode="json", exclude_none=True), allow_unicode=True, sort_keys=False
     )
@@ -65,6 +90,58 @@ def inscrire(dossier_config: Path, source: Source) -> None:
     provisoire = chemin.with_name(chemin.name + ".tmp")
     provisoire.write_text(ENTETE + corps, encoding="utf-8", newline="\n")
     provisoire.replace(chemin)
+
+
+def retirer(dossier_config: Path, agent: str, nom: str) -> bool:
+    """Retire la source ``(agent, nom)`` de ``sources.yaml`` ; ``False`` si elle n'y était pas."""
+    fichier = charger(dossier_config)
+    autres = [s for s in fichier.sources if (s.agent, s.nom) != (agent, nom)]
+    if len(autres) == len(fichier.sources):
+        return False
+    _ecrire(dossier_config, FichierSources(sources=autres))
+    return True
+
+
+def connecteur_pour(
+    source: Source,
+    dossier_agent: Path,
+    lire_secret: Callable[[str], str | None] | None = None,
+) -> Any:
+    """Connecteur d'une source déclarée (dossier, dépôt, site ou boîte e-mail)."""
+    from estran.modules.rag.connecteurs import ConnecteurDepotGit, ConnecteurDossier
+
+    if source.type == "dossier":
+        chemin = Path(str(source.cible)).expanduser()
+        if not chemin.is_dir():
+            raise FileNotFoundError(f"dossier introuvable : {chemin}")
+        return ConnecteurDossier(chemin)
+    if source.type == "depot":
+        copie = dossier_agent / "sources" / source.nom
+        return ConnecteurDepotGit(str(source.cible), copie, source.branche)
+    if source.type == "email":
+        from estran.modules.rag.connecteurs_email import ConnecteurEmail
+
+        if lire_secret is None:
+            from estran.modules.coffre import lire_secret as lire_du_coffre
+
+            lire_secret = lire_du_coffre
+        nom_secret = str(source.secret)
+        lecteur = lire_secret
+        return ConnecteurEmail(
+            str(source.cible),
+            str(source.utilisateur),
+            lambda: lecteur(nom_secret),
+            boites=tuple(source.boites or ["INBOX"]),
+            jours=source.jours if source.jours is not None else 365,
+        )
+    from estran.modules.rag.web import ConnecteurWeb
+
+    pages = [source.cible] if isinstance(source.cible, str) else source.cible
+    return ConnecteurWeb(
+        pages,
+        profondeur_max=source.profondeur if source.profondeur is not None else 2,
+        pages_max=source.pages_max or 200,
+    )
 
 
 @dataclass
@@ -87,7 +164,6 @@ async def reconstruire(
     Une source en erreur (dossier absent, dépôt injoignable) n'arrête pas les autres.
     """
     from estran.modules.memoire import MemoireSQLite
-    from estran.modules.rag.connecteurs import ConnecteurDepotGit, ConnecteurDossier
     from estran.modules.rag.embedding import (
         E5_SMALL_INT8,
         EmbedderONNX,
@@ -96,7 +172,6 @@ async def reconstruire(
     )
     from estran.modules.rag.file_embedding import FileEmbedding
     from estran.modules.rag.pipeline import MoteurRag
-    from estran.modules.rag.web import ConnecteurWeb
 
     bilan = BilanReconstruction()
     dossier = dossier_modele(racine)
@@ -126,23 +201,8 @@ async def reconstruire(
         for source in (s for s in sources if s.agent == nom_agent):
             cle = f"{nom_agent}/{source.nom}"
             signaler(f"{cle} : réindexation")
-            connecteur: ConnecteurDossier | ConnecteurDepotGit | ConnecteurWeb
             try:
-                if source.type == "dossier":
-                    chemin = Path(str(source.cible)).expanduser()
-                    if not chemin.is_dir():
-                        raise FileNotFoundError(f"dossier introuvable : {chemin}")
-                    connecteur = ConnecteurDossier(chemin)
-                elif source.type == "depot":
-                    copie = base / "sources" / source.nom
-                    connecteur = ConnecteurDepotGit(str(source.cible), copie, source.branche)
-                else:
-                    pages = [source.cible] if isinstance(source.cible, str) else source.cible
-                    connecteur = ConnecteurWeb(
-                        pages,
-                        profondeur_max=source.profondeur if source.profondeur is not None else 2,
-                        pages_max=source.pages_max or 200,
-                    )
+                connecteur = connecteur_pour(source, base)
                 resultat = await moteur.indexer(source.nom, connecteur)
                 bilan.sources[cle] = f"{resultat.portions_nouvelles} portions indexées"
             except Exception as exc:

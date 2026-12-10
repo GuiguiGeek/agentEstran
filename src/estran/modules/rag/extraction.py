@@ -112,6 +112,10 @@ def extraire(contenu: bytes, type_document: str) -> tuple[str, str] | None:
 
     if type_document in TYPES_BUREAUTIQUES:
         return bureautique_vers_markdown(contenu, type_document), "markdown"
+    if type_document == "courriel":  # EF-RAG-02 : message RFC 5322
+        from estran.modules.rag.connecteurs_email import courriel_vers_markdown
+
+        return courriel_vers_markdown(contenu), "markdown"
     texte = decoder(contenu)
     return None if texte is None else (texte, type_document)
 

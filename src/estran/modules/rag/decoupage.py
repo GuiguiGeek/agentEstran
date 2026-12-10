@@ -39,6 +39,7 @@ EXTENSIONS: dict[str, str] = {
     ".txt": "texte",
     ".html": "html",
     ".htm": "html",
+    ".eml": "courriel",
     ".py": "python",
     ".pyi": "python",
     **{

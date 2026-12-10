@@ -260,6 +260,20 @@ export type VueRoutage = {
   flux: { initial: string; final: string; cartes: number }[];
 };
 
+export type EssaiRag = {
+  duree_ms: number;
+  contributions: { niveau: string; resultats: number }[];
+  resultats: {
+    rang: number;
+    source: string;
+    chemin: string;
+    titres: string[];
+    score: number;
+    niveaux: string[];
+    extrait: string;
+  }[];
+};
+
 export type VueRag = {
   requetes: number;
   erreurs: number;
@@ -444,6 +458,8 @@ export const api = {
   vueContexte: (f: FiltresVue) => requete<VueContexte>(`/api/vues/contexte?${parametresVue(f)}`),
   vueRoutage: (f: FiltresVue) => requete<VueRoutage>(`/api/vues/routage?${parametresVue(f)}`),
   vueRag: (f: FiltresVue) => requete<VueRag>(`/api/vues/rag?${parametresVue(f)}`),
+  essaiRag: (agent: string, requete_: string) =>
+    requete<EssaiRag>("/api/rag/essai", { method: "POST", body: JSON.stringify({ agent, requete: requete_ }) }),
   vueMemoire: (f: FiltresVue) => requete<VueMemoire>(`/api/vues/memoire?${parametresVue(f)}`),
   vueKanban: (f: FiltresVue) => requete<VueKanban>(`/api/vues/kanban?${parametresVue(f)}`),
   vueInterAgents: (f: FiltresVue) => requete<VueInterAgents>(`/api/vues/inter-agents?${parametresVue(f)}`),

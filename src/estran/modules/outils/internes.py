@@ -37,11 +37,19 @@ class _Lecture(OutilBase):
         return str(await self.executer(parametres, contexte))
 
 
+#: EF-RAG-09 : toute réponse fondée sur le RAG cite ses sources.
+CONSIGNE_CITATION = (
+    "Cite dans ta réponse chaque extrait utilisé : source, chemin (et titres) et date "
+    "d'indexation, par exemple [depot/docs/plan.md, indexé le 2026-12-08]."
+)
+
+
 class ChercherDocuments(_Lecture):
     NOM = "chercher_documents"
     DESCRIPTION = (
         "Cherche dans les documents indexés (dossiers, dépôts, sites) : recherche "
-        "sémantique, par hashtags et plein texte. Rend des extraits sourcés."
+        "sémantique, par hashtags et plein texte. Rend des extraits sourcés : la réponse "
+        "doit citer chaque source utilisée (document, emplacement, date d'indexation)."
     )
     PARAMETRES: ClassVar[dict[str, Any]] = {
         "type": "object",
@@ -61,7 +69,9 @@ class ChercherDocuments(_Lecture):
         moteur = self.r.rag()
         k = self.entier(parametres, "resultats_max", 8, 1, 30)
         texte = await moteur.contexte(self.texte(parametres, "requete"), budget_tokens=4000, k=k)
-        return texte or "Aucun document pertinent."
+        if not texte:
+            return "Aucun document pertinent."
+        return f"{CONSIGNE_CITATION}\n{texte}"
 
 
 class ListerCartes(_Lecture):

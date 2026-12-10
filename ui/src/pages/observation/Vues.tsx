@@ -1,7 +1,12 @@
 // Vues Contexte, Routage, Mémoire, RAG, Flux du kanban et Inter-agents (EF-VIS-04, 06 à 10).
 // Chaque graphique a sa description et son tableau de données (composant Graphique).
 
+import { useState } from "react";
+import { Button, Form } from "react-aria-components";
 import { api, dateLisible, heureCourte, jourCourt, LIBELLES_ETATS_CARTE } from "../../api";
+import type { EssaiRag } from "../../api";
+import { ChampTexte, Liste } from "../../composants/Champs";
+import { useDirect } from "../../direct";
 import { Graphe } from "../../composants/Graphe";
 import { Graphique } from "../../composants/Graphique";
 import { duree } from "./Chronologie";
@@ -269,10 +274,105 @@ export function VueRag() {
                 <p className="attenue">Aucune indexation sur la période.</p>
               )}
             </section>
+            <EssaiRequeteRag />
           </>
         );
       }}
     </Etat>
+  );
+}
+
+// --- Requête d'essai (EF-RAG-12) --------------------------------------------------------
+
+const LIBELLES_NIVEAUX_RAG: Record<string, string> = {
+  vectoriel: "Vectoriel",
+  hashtags: "Hashtags",
+  texte: "Plein texte",
+};
+
+export function EssaiRequeteRag() {
+  const { etat } = useDirect();
+  const agents = (etat?.agents ?? []).map((a) => ({ id: a.nom, libelle: a.nom }));
+  const [agent, setAgent] = useState("");
+  const [requete, setRequete] = useState("");
+  const [resultat, setResultat] = useState<EssaiRag | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const choisi = agent || agents[0]?.id || "principal";
+
+  const lancer = async () => {
+    setEnCours(true);
+    setErreur(null);
+    try {
+      setResultat(await api.essaiRag(choisi, requete.trim()));
+    } catch (e) {
+      setResultat(null);
+      setErreur((e as Error).message);
+    } finally {
+      setEnCours(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby="titre-essai-rag">
+      <h2 id="titre-essai-rag">Tester une requête</h2>
+      <Form
+        className="barre-outils"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void lancer();
+        }}
+      >
+        {agents.length > 1 ? <Liste label="Agent interrogé" options={agents} valeur={choisi} onChange={setAgent} /> : null}
+        <ChampTexte label="Requête" valeur={requete} onChange={setRequete} requis />
+        <Button type="submit" className="bouton" isDisabled={enCours || !requete.trim()}>
+          {enCours ? "Recherche…" : "Chercher"}
+        </Button>
+      </Form>
+      {erreur ? (
+        <p className="message erreur" role="alert">
+          {erreur}
+        </p>
+      ) : null}
+      {resultat ? (
+        <>
+          <p role="status">
+            {resultat.resultats.length} résultats en {resultat.duree_ms.toLocaleString("fr-FR")} ms. Contribution :{" "}
+            {resultat.contributions.map((c) => `${LIBELLES_NIVEAUX_RAG[c.niveau] ?? c.niveau} ${c.resultats}`).join(", ")}.
+          </p>
+          {resultat.resultats.length ? (
+            <div className="defilement">
+              <table className="tableau">
+                <caption className="visuellement-cache">Résultats de la requête d'essai et niveaux qui les ont trouvés</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Rang</th>
+                    <th scope="col">Document</th>
+                    <th scope="col">Niveaux</th>
+                    <th scope="col">Score</th>
+                    <th scope="col">Extrait</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resultat.resultats.map((r) => (
+                    <tr key={`${r.rang}-${r.chemin}`}>
+                      <td>{r.rang}</td>
+                      <th scope="row">
+                        {r.source}/{r.chemin}
+                        {r.titres.length ? <span className="attenue"> ({r.titres.join(" › ")})</span> : null}
+                      </th>
+                      <td>{r.niveaux.map((n) => LIBELLES_NIVEAUX_RAG[n] ?? n).join(", ")}</td>
+                      <td>{r.score.toLocaleString("fr-FR", { maximumFractionDigits: 4 })}</td>
+                      <td>{r.extrait.slice(0, 160)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </section>
   );
 }
 

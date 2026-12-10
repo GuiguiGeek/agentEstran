@@ -46,6 +46,7 @@ import asyncio
 import contextlib
 import json
 import sqlite3
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import closing
 from pathlib import Path
@@ -95,6 +96,15 @@ CSP = (
     "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; "
     "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
+
+
+class EssaiRag(BaseModel):
+    """Requête d'essai du RAG depuis le tableau de bord (EF-RAG-12)."""
+
+    agent: str = Field(min_length=1, max_length=100)
+    requete: str = Field(min_length=1, max_length=2000)
+    k: int = Field(default=8, ge=1, le=30)
+    source: str | None = Field(default=None, max_length=200)
 
 
 class NouvelleCarte(BaseModel):
@@ -580,6 +590,37 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     @app.get("/api/vues/rag")
     async def vue_rag(f: FiltresVue) -> dict[str, Any]:
         return await asyncio.to_thread(vues.vue_rag, telemetrie, f)
+
+    @app.post("/api/rag/essai")
+    async def essai_rag(essai: EssaiRag) -> dict[str, Any]:
+        """Teste une requête et montre ce que chaque niveau a apporté (EF-RAG-12)."""
+        agent_connu(essai.agent)
+        moteur = await asyncio.to_thread(contexte.ouvrir_moteur_rag, essai.agent)
+        if moteur is None:
+            raise HTTPException(
+                409,
+                "RAG indisponible pour cet agent : aucune source indexée ou modèle "
+                "d'embedding absent (estran rag modele telecharger).",
+            )
+        debut = time.perf_counter()
+        resultats = await moteur.rechercher(essai.requete, essai.k, source=essai.source)
+        duree_ms = round((time.perf_counter() - debut) * 1000, 1)
+        contributions = {niveau: 0 for niveau in ("vectoriel", "hashtags", "texte")}
+        for r in resultats:
+            for niveau in r.niveaux:
+                contributions[niveau] = contributions.get(niveau, 0) + 1
+        return {
+            "duree_ms": duree_ms,
+            "contributions": [{"niveau": n, "resultats": c} for n, c in contributions.items()],
+            "resultats": [
+                {
+                    "rang": rang, "source": r.portion.source, "chemin": r.portion.chemin,
+                    "titres": list(r.portion.titres), "score": round(r.score, 5),
+                    "niveaux": list(r.niveaux), "extrait": r.portion.texte[:400],
+                }
+                for rang, r in enumerate(resultats, start=1)
+            ],
+        }  # fmt: skip
 
     @app.get("/api/vues/memoire")
     async def vue_memoire(f: FiltresVue) -> dict[str, Any]:
