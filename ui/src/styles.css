@@ -1348,3 +1348,84 @@ code.phrase {
 .message-explique .causes li {
   font-weight: normal;
 }
+
+/* Formulaires : grille, pastilles, horaire en clair (refonte des formulaires). */
+
+.grille-12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--estran-espace-m);
+  align-items: start;
+}
+
+.grille-12 > .champ {
+  margin-bottom: 0;
+}
+
+.col-2 { grid-column: span 2; }
+.col-3 { grid-column: span 3; }
+.col-4 { grid-column: span 4; }
+.col-5 { grid-column: span 5; }
+.col-6 { grid-column: span 6; }
+.col-7 { grid-column: span 7; }
+.col-8 { grid-column: span 8; }
+.col-12 { grid-column: 1 / -1; }
+
+/* Sous 40 rem, une seule colonne : ordre de lecture inchangé (RGAA 10.4, 13.9). */
+@media (max-width: 40rem) {
+  .grille-12 > * {
+    grid-column: 1 / -1;
+  }
+}
+
+.pastilles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--estran-espace-xs);
+}
+
+.pastille-choix {
+  min-width: var(--estran-cible-taille-min);
+  min-height: var(--estran-cible-taille-min);
+  padding: 0 var(--estran-espace-s);
+  font: inherit;
+  color: var(--estran-couleur-texte);
+  background: var(--estran-couleur-surface);
+  border: var(--estran-bordure-epaisseur) solid var(--estran-couleur-bordure-controle);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.pastille-choix[data-selected] {
+  color: var(--estran-couleur-texte-sur-accent);
+  background: var(--estran-couleur-accent);
+  border-color: var(--estran-couleur-accent);
+  font-weight: var(--estran-typographie-graisse-titre);
+}
+
+.pastille-choix[data-focus-visible] {
+  outline: var(--estran-focus-epaisseur) solid var(--estran-couleur-focus);
+  outline-offset: var(--estran-focus-decalage);
+}
+
+.resume-clair {
+  margin: var(--estran-espace-s) 0 0;
+  padding: var(--estran-espace-s) var(--estran-espace-m);
+  background: var(--estran-couleur-selection-fond);
+  color: var(--estran-couleur-selection-texte);
+  border-radius: var(--estran-arrondi-moyen);
+}
+
+.lien-bouton {
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--estran-couleur-lien);
+  text-decoration: underline;
+  font-weight: inherit;
+}
+
+.police-code {
+  font-family: var(--estran-typographie-police-code, monospace);
+}
