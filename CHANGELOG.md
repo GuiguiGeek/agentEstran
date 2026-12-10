@@ -7,6 +7,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Demandes en langage courant (ADR 0058) : bouton « Nouvelle demande » sur chaque page et
+  zone de saisie sur l'accueil ; un modèle de répartition (rôle `repartition`, à défaut
+  `classement`) propose l'agent le plus adapté d'après l'annuaire et prépare la carte
+  (titre, projet, priorité, critères) ; on change d'agent ou retouche la carte avant
+  l'envoi. `@nom` vise un agent. Route `POST /api/demandes/proposer`, page `#/kanban/<agent>`.
 - Robustesse sous Windows (ADR 0053) : appels HTTPS vérifiés avec les certificats du
   système (`truststore`), pour les proxys et antivirus d'entreprise qui inspectent le HTTPS ;
   erreurs expliquées partout (causes possibles, résolution de chacune, détail technique),

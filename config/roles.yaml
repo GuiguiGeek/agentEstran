@@ -18,6 +18,7 @@ roles:
   validation: claude-standard   # distinct de l'exécutant (EF-KAN-06)
   resume_forum: local-leger
   controle: gemini-leger        # contrôleur d'approbation, distinct de l'exécutant (ET-SEC-05)
+  repartition: local-leger      # choisit l'agent d'une demande et prépare sa carte (ADR 0058)
 
 # Surcharges par agent : ce qui n'est pas précisé hérite des valeurs ci-dessus.
 agents: {}

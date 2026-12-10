@@ -55,6 +55,9 @@ class Role(StrEnum):
     #: Contrôleur d'approbation indépendant (EF-HUM-03, ET-SEC-05) ; facultatif dans
     #: roles.yaml : à défaut, le modèle du rôle « validation ».
     CONTROLE = "controle"
+    #: Répartiteur des demandes du propriétaire (ADR 0058) ; facultatif dans roles.yaml :
+    #: à défaut, le modèle du rôle « classement ».
+    REPARTITION = "repartition"
 
 
 #: Tokenizers spéciaux ; toute autre valeur est le nom d'un tokenizer local.
@@ -249,11 +252,12 @@ class AffectationRoles(_Strict):
     validation: NomModele
     resume_forum: NomModele
     controle: NomModele | None = None
+    repartition: NomModele | None = None
 
     def pour(self, role: Role) -> str:
         nom: str | None = getattr(self, role.value)
-        if nom is None:  # rôle facultatif : repli sur le modèle de validation
-            return self.validation
+        if nom is None:  # rôle facultatif : repli sur un rôle voisin
+            return self.classement if role is Role.REPARTITION else self.validation
         return nom
 
 

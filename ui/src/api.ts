@@ -1065,3 +1065,35 @@ export function heureCourte(iso: string): string {
 export function montant(v: number): string {
   return v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 4 : 2 });
 }
+
+// --- Demandes en langage courant (ADR 0058) ------------------------------------------------
+
+export type CandidatRepartition = {
+  nom: string;
+  titre: string;
+  role: string;
+  description: string;
+  competences: string[];
+  projets: string[];
+  etat: string;
+};
+
+export type PropositionRepartition = {
+  agent: string;
+  /** mention, impose, unique, modele, mots_cles ou defaut. */
+  decideur: string;
+  motif: string;
+  confiance: number;
+  carte: { projet: string; titre: string; description: string; priorite: number; criteres: string[] };
+  candidats: CandidatRepartition[];
+  modele: string | null;
+  cout: number;
+};
+
+export const apiDemandes = {
+  proposer: (texte: string, agent?: string) =>
+    requete<PropositionRepartition>("/api/demandes/proposer", {
+      method: "POST",
+      body: JSON.stringify({ texte, agent: agent ?? null }),
+    }),
+};

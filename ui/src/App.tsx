@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Button } from "react-aria-components";
 import { useDirect } from "./direct";
 import { useAcces } from "./Portail";
+import { BoutonDemande } from "./composants/Demande";
 import { LimiteErreur } from "./composants/LimiteErreur";
 import { PageAgents } from "./pages/Agents";
 import { PageAlertes } from "./pages/Alertes";
@@ -44,7 +45,16 @@ type Page = { chemin: string; titre: string; contenu: (chemin: string) => ReactN
 const PAGES: Page[] = [
   { chemin: "/tableau-de-bord", titre: "Tableau de bord", contenu: () => <PageTableauDeBord /> },
   { chemin: "/", titre: "Agents", contenu: () => <PageAgents /> },
-  { chemin: "/kanban", titre: "Kanban", contenu: () => <PageKanban /> },
+  {
+    chemin: "/kanban",
+    titre: "Kanban",
+    // « /kanban/<agent> » ouvre le kanban de cet agent (lien après une demande, ADR 0058).
+    contenu: (chemin) => <PageKanban agentInitial={decodeURIComponent(chemin.split("/")[2] ?? "") || undefined} />,
+    titreDe: (chemin) => {
+      const agent = decodeURIComponent(chemin.split("/")[2] ?? "");
+      return agent ? `Kanban de ${agent}` : "Kanban";
+    },
+  },
   { chemin: "/propositions", titre: "Propositions", contenu: () => <PagePropositions /> },
   { chemin: "/bible", titre: "Bible des projets", contenu: () => <PageBible /> },
   { chemin: "/connaissances", titre: "Connaissances", contenu: () => <PageConnaissances /> },
@@ -152,6 +162,7 @@ export function App() {
             ))}
           </ul>
         </nav>
+        <BoutonDemande />
         <p className="petit connexion">
           <span className={`pastille ${etat?.superviseur.en_marche ? "succes" : "attenue"}`}>
             {etat?.superviseur.en_marche ? "Superviseur en marche" : "Superviseur arrêté"}
