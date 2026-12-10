@@ -520,7 +520,7 @@ def _servir_assistant(racine: Path, port: int) -> int:
 
 
 class RepartiteurDemo:
-    """Modèle de répartition simulé (ADR 0058) : réponse fixe, sans appel réseau."""
+    """Modèle de répartition simulé (ADR 0059) : réponse fixe, sans appel réseau."""
 
     async def generer_pour_role(self, role: Any, messages: Any, *args: Any, **kw: Any) -> Any:
         from estran.core.appel_modeles import ResultatAppel

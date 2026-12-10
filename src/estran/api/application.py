@@ -5,7 +5,7 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 - ``GET /api/etat`` : superviseur et agents ;
 - ``GET /api/agents/{agent}/kanban``, ``POST …/cartes``, ``POST …/cartes/{id}/transition`` ;
 - ``POST /api/demandes/proposer`` : agent et carte proposés pour une demande en langage
-  courant (ADR 0058, voir :mod:`estran.api.demandes`) ;
+  courant (ADR 0059, voir :mod:`estran.api.demandes`) ;
 - ``POST /api/agents/{agent}/commandes`` : suspendre, reprendre, message (superviseur requis) ;
 - ``POST /api/agents``, ``POST /api/agents/{agent}/cloner``, ``PUT …/suspension``,
   ``DELETE /api/agents/{agent}`` : créer, cloner, suspendre ou reprendre durablement, et

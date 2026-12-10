@@ -1,4 +1,4 @@
-# ADR 0058 : demandes en langage courant et répartiteur
+# ADR 0059 : demandes en langage courant et répartiteur
 
 - Statut : proposée
 - Date : 2026-12-10

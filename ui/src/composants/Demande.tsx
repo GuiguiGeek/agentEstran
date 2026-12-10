@@ -1,4 +1,4 @@
-// Demande en langage courant (ADR 0058) : une seule zone de saisie, Estran propose l'agent et
+// Demande en langage courant (ADR 0059) : une seule zone de saisie, Estran propose l'agent et
 // prépare la carte, le propriétaire change d'agent ou retouche la carte, puis l'envoie.
 // Rien n'est créé avant « Envoyer ». Le focus suit les étapes (titre de la proposition, puis
 // message de confirmation) et chaque étape est annoncée aux lecteurs d'écran (RGAA 7.5).

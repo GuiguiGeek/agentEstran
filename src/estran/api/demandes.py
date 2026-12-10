@@ -1,4 +1,4 @@
-"""Demandes en langage courant : proposition d'agent et de carte (ADR 0058).
+"""Demandes en langage courant : proposition d'agent et de carte (ADR 0059).
 
 - ``POST /api/demandes/proposer`` : ``{texte, agent?}`` → agent proposé, motif, carte
   pré-remplie et liste des agents disponibles. Rien n'est créé : l'interface montre la

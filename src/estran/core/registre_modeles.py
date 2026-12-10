@@ -55,7 +55,7 @@ class Role(StrEnum):
     #: Contrôleur d'approbation indépendant (EF-HUM-03, ET-SEC-05) ; facultatif dans
     #: roles.yaml : à défaut, le modèle du rôle « validation ».
     CONTROLE = "controle"
-    #: Répartiteur des demandes du propriétaire (ADR 0058) ; facultatif dans roles.yaml :
+    #: Répartiteur des demandes du propriétaire (ADR 0059) ; facultatif dans roles.yaml :
     #: à défaut, le modèle du rôle « classement ».
     REPARTITION = "repartition"
 

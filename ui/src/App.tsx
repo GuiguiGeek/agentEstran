@@ -48,7 +48,7 @@ const PAGES: Page[] = [
   {
     chemin: "/kanban",
     titre: "Kanban",
-    // « /kanban/<agent> » ouvre le kanban de cet agent (lien après une demande, ADR 0058).
+    // « /kanban/<agent> » ouvre le kanban de cet agent (lien après une demande, ADR 0059).
     contenu: (chemin) => <PageKanban agentInitial={decodeURIComponent(chemin.split("/")[2] ?? "") || undefined} />,
     titreDe: (chemin) => {
       const agent = decodeURIComponent(chemin.split("/")[2] ?? "");

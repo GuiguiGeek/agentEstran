@@ -1066,7 +1066,7 @@ export function montant(v: number): string {
   return v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 4 : 2 });
 }
 
-// --- Demandes en langage courant (ADR 0058) ------------------------------------------------
+// --- Demandes en langage courant (ADR 0059) ------------------------------------------------
 
 export type CandidatRepartition = {
   nom: string;

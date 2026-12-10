@@ -1,4 +1,4 @@
-"""Demandes en langage courant : proposition d'agent et de carte (ADR 0058)."""
+"""Demandes en langage courant : proposition d'agent et de carte (ADR 0059)."""
 
 from __future__ import annotations
 
