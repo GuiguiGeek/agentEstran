@@ -22,9 +22,7 @@ ECARTS_LOT_1: dict[str, str] = {}
 
 #: Tous lots confondus : exigences DOIT encore sans test, avec ce qui les fermera (lot 7).
 #: Fermer un écart oblige à le retirer d'ici ; en ouvrir un nouveau fait échouer le test.
-ECARTS: dict[str, str] = {
-    "EF-GUI-03": "formulaires de configuration (lot 7, PR interface 2)",
-}
+ECARTS: dict[str, str] = {}
 
 
 def _tracabilite() -> ModuleType:

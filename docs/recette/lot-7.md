@@ -11,11 +11,10 @@ livré en plusieurs pull requests ; ce rapport est tenu à jour par chacune.
 exigence DOIT a un test qui la cite ou un scénario documenté, sauf les écarts de `ECARTS`.
 
 Au début du lot : 27 exigences DOIT sans test. Après la première pull request : 11 ; après
-la deuxième (RAG) : 5 ; après la troisième (interface) : 1.
+la deuxième (RAG) : 5 ; après la troisième (interface) : 1 ; après la quatrième
+(configuration par formulaires) : aucune.
 
-| Exigence | Écart | Suite |
-| --- | --- | --- |
-| EF-GUI-03 | La configuration ne se modifie pas par formulaires. | Deuxième PR interface (avec WebAuthn). |
+Plus aucun écart admis : `ECARTS` est vide.
 
 ## Fermés par la première pull request
 
@@ -54,6 +53,21 @@ la deuxième (RAG) : 5 ; après la troisième (interface) : 1.
 - Ajouts reportés du lot 5 : flux cumulé par état du kanban (historique `transition_carte`,
   migration agent 0006) et page « Connaissances » (mémoire, sources du RAG, compétences
   partagées dans l'annuaire et propres à chaque agent).
+
+## Fermé par la quatrième pull request (configuration, ADR 0049)
+
+- EF-GUI-03 : pages « Configuration : … » pour agents, registre de modèles, rôles, routage,
+  budgets, règles d'approbation, outils, sources, installation et canaux, alertes, tâches
+  planifiées et recherche proactive. Le formulaire est dessiné par le schéma du modèle,
+  validé en direct par le modèle lui-même (erreur sous le champ), avec l'aide tirée des
+  commentaires du fichier ou du code ; l'enregistrement garde les commentaires et la
+  version précédente.
+
+## Ajouté avec la quatrième pull request (ADR 0050)
+
+- ET-SEC-07 : clés d'accès WebAuthn (inscription, connexion, retrait), vérifiées par un
+  authentificateur logiciel et l'authentificateur virtuel de Chromium. À ouvrir à
+  `http://localhost:<port>/` : les navigateurs refusent les clés sur une adresse IP.
 
 ## Ce qui demande le matériel ou les comptes du propriétaire
 

@@ -8,6 +8,7 @@ import { Button, FieldError, Input, Label, Text, TextField } from "react-aria-co
 import { api, assistant } from "./api";
 import type { EtatAssistant, Session } from "./api";
 import { Assistant, EcranCode } from "./assistant/Assistant";
+import { clesPossibles, connecterAvecCle } from "./webauthn";
 
 type Acces = { authentification: boolean; deconnecter: () => Promise<void> };
 const ContexteAcces = createContext<Acces>({ authentification: false, deconnecter: async () => {} });
@@ -142,6 +143,43 @@ function Connexion({ premiere, apres }: { premiere: boolean; apres: () => void }
           {premiere ? "Créer et se connecter" : "Se connecter"}
         </Button>
       </form>
+      {premiere ? null : <ConnexionCle apres={apres} />}
     </>
+  );
+}
+
+function ConnexionCle({ apres }: { apres: () => void }) {
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [envoi, setEnvoi] = useState(false);
+  const { possible, conseil } = clesPossibles();
+  return (
+    <section aria-labelledby="titre-cle" className="connexion-cle">
+      <h2 id="titre-cle">Clé d'accès</h2>
+      {possible ? (
+        <Button
+          className="bouton secondaire"
+          isDisabled={envoi}
+          onPress={() => {
+            setEnvoi(true);
+            connecterAvecCle()
+              .then(() => {
+                setErreur(null);
+                apres();
+              })
+              .catch((e: Error) => setErreur(e.name === "NotAllowedError" ? "Connexion annulée ou refusée." : e.message))
+              .finally(() => setEnvoi(false));
+          }}
+        >
+          Se connecter avec une clé d'accès
+        </Button>
+      ) : (
+        <p className="petit attenue">{conseil}</p>
+      )}
+      {erreur ? (
+        <p className="message erreur" role="alert">
+          {erreur}
+        </p>
+      ) : null}
+    </section>
   );
 }

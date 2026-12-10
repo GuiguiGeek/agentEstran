@@ -213,7 +213,9 @@ ACC-10, QUA-02. Rapport : [recette du lot 7](recette/lot-7.md).
       confirmations nommées, système de composants vérifié, flux cumulé du kanban par état,
       mémoire, sources et compétences partagées (GUI-04 à 06, QUA-03 ;
       [ADR 0048](adr/0048-interface-de-consolidation.md)).
-- [ ] Interface : formulaires de configuration et clés d'accès WebAuthn (GUI-03).
+- [x] Interface : configuration par formulaires, validation en direct et aide contextuelle
+      (GUI-03 ; [ADR 0049](adr/0049-configuration-par-formulaires.md)).
+- [x] Clés d'accès WebAuthn (ET-SEC-07 ; [ADR 0050](adr/0050-cles-d-acces-webauthn.md)).
 - [ ] Jeu de tâches de référence, audit RGAA et déclaration d'accessibilité, outils
       d'endurance et de charge (QUA-06, ACC-10, QUA-02).
 

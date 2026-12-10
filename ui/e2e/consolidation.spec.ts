@@ -117,3 +117,25 @@ test("compétences partagées visibles dans l'interface", async ({ page }) => {
   await fiche.getByText("Procédure complète de publier-une-version").click();
   await expect(fiche.getByText("1. Vérifier.")).toBeVisible();
 });
+
+test("EF-GUI-03 configuration par formulaire : aide, validation en direct, enregistrement", async ({ page }) => {
+  await page.goto("/#/configuration");
+  await page.getByRole("link", { name: "Budgets" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Configuration : Budgets" })).toBeVisible();
+  const seuil = page.getByRole("textbox", { name: "Seuil alerte" });
+  await expect(seuil).toHaveValue("0.8");
+  // Aide contextuelle tirée des commentaires du fichier.
+  await expect(page.getByText(/Plafond d'une carte/).first()).toBeVisible();
+  const enregistrer = page.getByRole("button", { name: "Enregistrer budgets.yaml" });
+  await expect(enregistrer).toBeDisabled();
+  await seuil.fill("beaucoup");
+  await expect(page.getByText("type incorrect ; attendu : un nombre").first()).toBeVisible();
+  await expect(seuil).toHaveAttribute("aria-invalid", "true");
+  await expect(enregistrer).toBeDisabled();
+  await seuil.fill("0,9");
+  await expect(page.getByRole("status").filter({ hasText: "Configuration valide, pas encore enregistrée." })).toBeVisible();
+  await enregistrer.click();
+  await expect(page.getByText("budgets.yaml enregistré ; le superviseur le relit de lui-même.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Seuil alerte" })).toHaveValue("0.9");
+});

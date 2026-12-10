@@ -433,6 +433,24 @@ export type Souvenir = {
   modifie_le: string | null;
 };
 
+export type FichierConfig = {
+  nom: string;
+  titre: string;
+  description: string;
+  fichier: string;
+  existe: boolean;
+  a_chaud: boolean;
+};
+
+export type ErreurConfig = { chemin: (string | number)[]; message: string };
+
+export type DescriptionConfig = FichierConfig & {
+  schema: import("./composants/FormulaireSchema").Schema;
+  valeur: Record<string, unknown>;
+  aides: Record<string, string>;
+  erreurs: ErreurConfig[];
+};
+
 export type SourceRag = { agent: string; nom: string; type: string; cible: string; intervalle_minutes: number };
 
 export type Competence = {
@@ -458,6 +476,17 @@ export const api = {
       body: JSON.stringify({ mot_de_passe }),
     }),
   deconnecter: () => requete<{ connecte: boolean }>("/api/session", { method: "DELETE" }),
+  clesAcces: () =>
+    requete<{ cles: { id: string; nom: string; cree_le: string; derniere_utilisation: string | null }[] }>(
+      "/api/session/cles",
+    ),
+  optionsInscriptionCle: () => requete<any>("/api/session/cles/options", { method: "POST" }),
+  inscrireCle: (nom: string, reponse: unknown) =>
+    requete<unknown>("/api/session/cles", { method: "POST", body: JSON.stringify({ nom, reponse }) }),
+  retirerCle: (id: string) => requete<unknown>(`/api/session/cles/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  optionsConnexionCle: () => requete<any>("/api/session/cle/options", { method: "POST" }),
+  connecterCle: (reponse: unknown) =>
+    requete<{ connecte: boolean }>("/api/session/cle", { method: "POST", body: JSON.stringify({ reponse }) }),
   etat: () => requete<Etat>("/api/etat"),
   kanban: (agent: string) => requete<Kanban>(`/api/agents/${encodeURIComponent(agent)}/kanban`),
   creerCarte: (
@@ -528,6 +557,18 @@ export const api = {
   vueContexte: (f: FiltresVue) => requete<VueContexte>(`/api/vues/contexte?${parametresVue(f)}`),
   vueRoutage: (f: FiltresVue) => requete<VueRoutage>(`/api/vues/routage?${parametresVue(f)}`),
   vueRag: (f: FiltresVue) => requete<VueRag>(`/api/vues/rag?${parametresVue(f)}`),
+  configuration: () => requete<{ dossier: string; fichiers: FichierConfig[] }>("/api/configuration"),
+  lireConfiguration: (nom: string) => requete<DescriptionConfig>(`/api/configuration/${encodeURIComponent(nom)}`),
+  validerConfiguration: (nom: string, valeur: Record<string, unknown>) =>
+    requete<{ erreurs: ErreurConfig[] }>(`/api/configuration/${encodeURIComponent(nom)}/valider`, {
+      method: "POST",
+      body: JSON.stringify({ valeur }),
+    }),
+  enregistrerConfiguration: (nom: string, valeur: Record<string, unknown>) =>
+    requete<{ redemarrage_requis: boolean }>(`/api/configuration/${encodeURIComponent(nom)}`, {
+      method: "PUT",
+      body: JSON.stringify({ valeur }),
+    }),
   approbations: () => requete<{ demandes: DemandeApprobation[] }>("/api/approbations"),
   repondreApprobation: (id: string, reponse: "approuvee" | "refusee" | "modifiee", commentaire = "") =>
     requete<{ agent_reveille: boolean }>(`/api/approbations/${encodeURIComponent(id)}`, {
