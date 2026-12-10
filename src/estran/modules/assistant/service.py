@@ -13,7 +13,8 @@ Ce que chaque étape écrit :
   impossible à passer ;
 - machine : ``profil_materiel`` dans ``estran.yaml`` ;
 - modèles : clés dans le coffre (ADR 0041), adresse du serveur local dans ``modeles.yaml``,
-  puis affectations de ``roles.yaml`` refaites avec les seuls modèles utilisables ;
+  modèles locaux proposés selon la machine et ajoutés au registre (ADR 0055), puis
+  affectations de ``roles.yaml`` refaites avec les seuls modèles utilisables ;
 - agent : créé par ``GestionAgents`` (ADR 0036) ;
 - Telegram : jeton dans le coffre, ``canaux.telegram`` dans ``estran.yaml`` ;
 - source : ``config/sources.yaml`` (ADR 0042), puis indexation en tâche de fond.
@@ -40,9 +41,10 @@ from estran.core.config import ProfilMateriel, charger_config
 from estran.core.registre_modeles import EntreeModele, Fournisseur, charger_registre
 from estran.interfaces.erreurs import ErreurConfiguration, ErreurEstran
 from estran.modules.assistant import machine as detection
+from estran.modules.assistant import modeles_locaux as locaux
 from estran.modules.assistant import verifications
 from estran.modules.assistant.verifications import Verification
-from estran.modules.assistant.yaml_edition import ecrire_valeurs
+from estran.modules.assistant.yaml_edition import ajouter_element, ecrire_valeurs
 from estran.modules.coffre import CoffreCompose, coffre_du_processus
 
 __all__ = ["ETAPES", "Assistant", "EtapeInconnue", "affectations"]
@@ -80,8 +82,8 @@ AIDES_FOURNISSEURS = {
     Fournisseur.ANTHROPIC: "Modèles Claude, les plus capables pour les tâches longues.",
     Fournisseur.GOOGLE: "Modèles Gemini ; un palier gratuit existe chez Google.",
     Fournisseur.OPENAI: "Modèles GPT.",
-    Fournisseur.COMPATIBLE_OPENAI: "Gratuit et privé, mais demande une machine avec une "
-    "carte graphique (celle-ci ou une autre du réseau).",
+    Fournisseur.COMPATIBLE_OPENAI: "Gratuit et privé : un serveur Ollama sur cette machine ou "
+    "une autre du réseau. Sans carte graphique, un petit modèle tourne sur le processeur.",
 }
 
 
@@ -158,6 +160,9 @@ class Assistant:
         self._indexation: dict[str, Any] = {"etat": "aucune"}
         self._fil_indexation: threading.Thread | None = None
         self._restauration: dict[str, Any] | None = None
+        #: Téléchargements de modèles locaux en cours ou finis, par identifiant Ollama.
+        self._telechargements: dict[str, dict[str, Any]] = {}
+        self._taches: set[asyncio.Task[None]] = set()
 
     # --- fichiers ----------------------------------------------------------------------------
 
@@ -405,6 +410,125 @@ class Assistant:
 
             self._modifier(noter)
         return resultat
+
+    # --- modèles locaux proposés (ADR 0055) ---------------------------------------------------
+
+    def _catalogue(self) -> list[locaux.ModeleLocal]:
+        return locaux.charger_catalogue(self.dossier_config)
+
+    def _points_locaux(self) -> tuple[tuple[str, str], ...]:
+        """Serveurs du registre déjà vérifiés, cherchés en plus des adresses habituelles.
+
+        Les adresses jamais vérifiées (``serveur-gpu.local`` de l'exemple) ne sont pas
+        essayées : leur résolution de nom peut bloquer plusieurs secondes.
+        """
+        verifies = self._locaux_verifies()
+        return tuple(
+            ("Ollama" if ":11434" in m.point_acces else "Serveur du registre", m.point_acces)
+            for m in self._registre()
+            if m.fournisseur is Fournisseur.COMPATIBLE_OPENAI
+            and m.point_acces
+            and m.nom in verifies
+        )
+
+    async def modeles_locaux(self) -> dict[str, Any]:
+        """Modèles locaux évalués pour cette machine, serveurs trouvés, aide à l'installation."""
+        trouvee = await asyncio.to_thread(self._detecteur)
+        serveurs = await locaux.detecter_serveurs(
+            transport=self.transport, supplementaires=self._points_locaux()
+        )
+        ollama = next((s for s in serveurs if s.nom == "Ollama"), None)
+        installes = set(ollama.modeles) if ollama else set()
+        recommandations = locaux.recommander(trouvee, self._catalogue(), installes)
+        dans_registre = {m.identifiant for m in self._registre()}
+        verifies = self._locaux_verifies()
+        modeles = []
+        for reco in recommandations:
+            donnees = reco.en_dict()
+            donnees["dans_registre"] = reco.modele.identifiant in dans_registre
+            donnees["utilisable"] = donnees["nom_registre"] in verifies
+            donnees["telechargement"] = self._telechargements.get(reco.modele.identifiant)
+            modeles.append(donnees)
+        return {
+            "machine": {
+                "ram_go": trouvee.ram_go,
+                "memoire_disponible_go": round(locaux.memoire_disponible_go(trouvee), 1),
+                "gpus": [g.nom for g in trouvee.gpus],
+            },
+            "modeles": modeles,
+            "serveurs": [s.en_dict() for s in serveurs],
+            "point_acces": ollama.point_acces if ollama else locaux.OLLAMA_LOCAL,
+            "installation": locaux.aide_installation(trouvee.systeme),
+        }
+
+    def _modele_catalogue(self, identifiant: str) -> locaux.ModeleLocal:
+        modele = next((m for m in self._catalogue() if m.identifiant == identifiant), None)
+        if modele is None:
+            raise ValueError(f"Modèle absent du catalogue des modèles locaux : {identifiant}")
+        return modele
+
+    async def ajouter_modele_local(self, identifiant: str, point_acces: str) -> Verification:
+        """Inscrit le modèle au registre, puis vérifie qu'Ollama le sert (il devient utilisable)."""
+        modele = self._modele_catalogue(identifiant)
+        point_acces = point_acces.strip().rstrip("/") or locaux.OLLAMA_LOCAL
+        if not point_acces.startswith(("http://", "https://")):
+            return Verification(
+                False,
+                "L'adresse doit commencer par http:// ou https://.",
+                [f"Ollama sur cette machine : {locaux.OLLAMA_LOCAL}"],
+            )
+        entree = locaux.entree_registre(modele, point_acces)
+        await asyncio.to_thread(ajouter_element, self.fichier_modeles, ("modeles",), entree)
+        resultat = await self.verifier_local(entree["nom"], point_acces, identifiant)
+        resultat.details["nom"] = entree["nom"]
+        if resultat.ok:
+            resultat.message = (
+                f"{modele.libelle} est inscrit au registre sous le nom « {entree['nom']} » et "
+                "répond : il est utilisable."
+            )
+        return resultat
+
+    def telecharger_modele_local(self, identifiant: str, point_acces: str) -> dict[str, Any]:
+        """Lance en tâche de fond le téléchargement par Ollama ; l'avancement se relit ensuite."""
+        self._modele_catalogue(identifiant)
+        en_cours = self._telechargements.get(identifiant)
+        if en_cours and en_cours["etat"] == "en_cours":
+            return en_cours
+        point_acces = point_acces.strip().rstrip("/") or locaux.OLLAMA_LOCAL
+        etat: dict[str, Any] = {
+            "etat": "en_cours", "statut": "démarrage", "pourcent": None, "message": None,
+        }  # fmt: skip
+        self._telechargements[identifiant] = etat
+
+        async def suivre() -> None:
+            try:
+                async for avance in locaux.telecharger(
+                    point_acces, identifiant, transport=self.transport
+                ):
+                    etat["statut"] = avance["statut"]
+                    fait, total = avance["fait"], avance["total"]
+                    if isinstance(fait, int) and isinstance(total, int) and total > 0:
+                        etat["pourcent"] = round(100 * fait / total)
+                etat.update(statut="inscription au registre", pourcent=100)
+                verification = await self.ajouter_modele_local(identifiant, point_acces)
+                etat.update(
+                    etat="fini" if verification.ok else "echec",
+                    message=verification.message
+                    if verification.ok
+                    else f"Téléchargé, mais pas encore utilisable : {verification.message}",
+                )
+            except (httpx.HTTPError, RuntimeError, ErreurEstran, ValueError) as exc:
+                aide = (
+                    " Vérifiez qu'Ollama est lancé et joignable à cette adresse."
+                    if isinstance(exc, httpx.HTTPError)
+                    else ""
+                )
+                etat.update(etat="echec", message=f"Échec du téléchargement : {exc}.{aide}")
+
+        tache = asyncio.get_running_loop().create_task(suivre())
+        self._taches.add(tache)
+        tache.add_done_callback(self._taches.discard)
+        return etat
 
     def affecter_modeles(self) -> dict[str, Any]:
         """Refait niveaux et rôles de ``roles.yaml`` avec les modèles utilisables."""

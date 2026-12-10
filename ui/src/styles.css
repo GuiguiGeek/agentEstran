@@ -1173,6 +1173,15 @@ code.phrase {
   margin-bottom: var(--estran-espace-s);
 }
 
+.liste-modeles-locaux {
+  display: grid;
+  gap: var(--estran-espace-m);
+  margin: var(--estran-espace-m) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fournisseur h4,
 .fournisseur h3 {
   display: flex;
   flex-wrap: wrap;

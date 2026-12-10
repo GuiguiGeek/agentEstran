@@ -11,6 +11,7 @@ import type { Erreur } from "../composants/FormulaireSchema";
 import { useDirect } from "../direct";
 import { BoutonSuppression } from "../composants/Confirmation";
 import { ChampTexte } from "../composants/Champs";
+import { ModelesLocauxProposes } from "../composants/ModelesLocaux";
 import { useAcces } from "../Portail";
 import { clesPossibles, inscrireCle } from "../webauthn";
 
@@ -38,12 +39,25 @@ export const TITRES_CONFIGURATION: Record<string, string> = {
 
 export function PageConfiguration({ chemin }: { chemin: string }) {
   const nom = chemin.split("/")[2];
+  if (nom === "modeles") return <RegistreModeles />;
   if (nom) return <EditeurConfiguration nom={nom} />;
   return (
     <>
       <ListeFichiers />
       <ClesAcces />
       <Assistant />
+    </>
+  );
+}
+
+/** Registre : modèles locaux proposés d'abord ; un ajout recharge le formulaire (ADR 0055). */
+function RegistreModeles() {
+  const [version, setVersion] = useState(0);
+  return (
+    <>
+      <h2>Modèles locaux</h2>
+      <ModelesLocauxProposes apres={() => setVersion((v) => v + 1)} />
+      <EditeurConfiguration key={version} nom="modeles" />
     </>
   );
 }

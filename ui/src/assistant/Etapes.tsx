@@ -6,6 +6,7 @@ import { Button, FieldError, Form, Input, Label, Text, TextField } from "react-a
 import { api, assistant } from "../api";
 import type { ConfigInterface, FournisseurModeles, InfoMachine, Theme, Verification } from "../api";
 import { ChampTexte, Choix, Liste } from "../composants/Champs";
+import { ModelesLocauxProposes } from "../composants/ModelesLocaux";
 import { ReglagesAdaptation } from "../composants/ReglagesAdaptation";
 import { rechargerTheme } from "../theme";
 import { ActionsEtape, Erreur, ResultatVerification } from "./communs";
@@ -394,6 +395,8 @@ export function EtapeModeles({ suite }: PropsEtape) {
         Une seule clé suffit pour commencer. Chaque clé est essayée tout de suite, sans frais, puis rangée
         dans le coffre ({donnees.coffre}), jamais dans les fichiers de configuration.
       </p>
+      <h2>Modèles locaux</h2>
+      <ModelesLocauxProposes apres={() => void charger()} />
       <h2>Fournisseurs</h2>
       {donnees.fournisseurs.map((f) =>
         f.id === "compatible-openai" ? (

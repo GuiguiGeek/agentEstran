@@ -63,6 +63,11 @@ class ServeurLocal(BaseModel):
     identifiant: str = Field(default="", max_length=200)
 
 
+class ModeleLocal(BaseModel):
+    identifiant: str = Field(min_length=1, max_length=200)
+    point_acces: str = Field(default="", max_length=500)
+
+
 class NouvelAgent(BaseModel):
     nom: str = Field(min_length=1, max_length=63)
     titre: str = Field(default="", max_length=200)
@@ -231,6 +236,28 @@ def ajouter_routes_assistant(app: FastAPI, contexte: ContexteApi) -> None:
             assistant().verifier_local(donnees.nom, donnees.point_acces, donnees.identifiant)
         )
         return dict(verification.en_dict())
+
+    @app.get("/api/assistant/modeles/locaux")
+    async def locaux() -> dict[str, Any]:
+        resultat: dict[str, Any] = await attendre(assistant().modeles_locaux())
+        return resultat
+
+    @app.post("/api/assistant/modeles/locaux")
+    async def ajouter_local(donnees: ModeleLocal) -> dict[str, Any]:
+        verification = await attendre(
+            assistant().ajouter_modele_local(donnees.identifiant, donnees.point_acces)
+        )
+        return dict(verification.en_dict())
+
+    @app.post("/api/assistant/modeles/locaux/telecharger")
+    async def telecharger_local(donnees: ModeleLocal) -> dict[str, Any]:
+        try:
+            etat: dict[str, Any] = assistant().telecharger_modele_local(
+                donnees.identifiant, donnees.point_acces
+            )
+        except (ValueError, ErreurEstran) as exc:
+            raise HTTPException(422, str(exc)) from None
+        return etat
 
     @app.post("/api/assistant/modeles/affecter")
     async def affecter() -> dict[str, Any]:
