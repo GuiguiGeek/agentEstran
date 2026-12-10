@@ -94,7 +94,9 @@ Plus aucun écart admis : `ECARTS` est vide.
 
 ## Ce qui demande le matériel ou les comptes du propriétaire
 
-Rien de ceci n'est simulé ni déclaré réussi par la recette :
+Rien de ceci n'est simulé ni déclaré réussi par la recette : ; chaque essai est déroulé pas à pas dans le
+[guide de recette matériel](guide-materiel.md), résultats dans la
+[fiche](resultats-materiel.md).
 
 - **Raspberry Pi 5** : performances (`evals/performance/mesurer.py`), RAM sous 1 Go pour
   2 agents (EF-QUA-02, `evals/endurance/endurance.py charge`), Raspberry Pi OS 64 bits,

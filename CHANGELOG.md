@@ -7,6 +7,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Guide de recette matériel (`docs/recette/guide-materiel.md`) et fiche de résultats :
+  essais pas à pas sur le Raspberry Pi 5 (mesures, charge, endurance de 72 h), jeu de
+  tâches réel, clés d'API, Telegram, IMAP, WebAuthn, lecteurs d'écran et Luciole, clé de
+  signature des mises à jour.
 - Assistant de premier lancement, lot 5 (ADR 0043) : partie de l'interface web, dans la
   fenêtre de bureau ou un navigateur ; réglages d'adaptation et langue dès le premier écran,
   avant le mot de passe ; compte propriétaire ; nouvelle installation ou restauration depuis
@@ -232,6 +236,8 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Corrigé
 
+- `evals/performance/mesurer.py` attendait sans fin le tableau de bord depuis l'ajout du
+  mot de passe de l'interface : il désactive l'authentification de son installation de test.
 - Une panne entre la conclusion de la validation et la clôture d'une boucle laissait la
   carte « Terminé » sans reçu et sa boucle ouverte pour toujours (trouvé par la recette 1.10).
 - Aucun point de sauvegarde automatique n'était créé pendant le fonctionnement : la section
