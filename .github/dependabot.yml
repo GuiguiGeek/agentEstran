@@ -1,0 +1,17 @@
+# Mises à jour automatiques des actions GitHub utilisées par les workflows.
+# Les dépendances Python, npm et Cargo restent mises à jour à la main : LiteLLM est épinglé
+# exactement et toute montée de version passe d'abord par la lecture des avis de sécurité
+# (voir pyproject.toml, [tool.uv] exclude-newer). Les alertes de sécurité Dependabot,
+# elles, couvrent toutes les dépendances dès qu'elles sont activées dans les réglages.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Même délai de prudence que uv : une version de moins de 7 jours n'est pas proposée.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"

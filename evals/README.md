@@ -14,3 +14,6 @@ Premières tâches au lot 1, jeu complet au lot 7.
   (`uv run python evals/endurance/endurance.py endurance|charge`, ADR 0051) ; à lancer
   sur le Raspberry Pi.
 - `performance/` : mesures de la section 13.3 (démarrage, RAM, surcoût par tour, RAG).
+
+Essais sur le matériel du propriétaire (Pi 5, 72 h, vraies clés) : voir le
+[guide de recette matériel](../docs/recette/guide-materiel.md).
