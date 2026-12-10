@@ -373,6 +373,9 @@ def main(arguments: Sequence[str] | None = None) -> int:
     analyseur.add_argument("--racine", type=Path, required=True)
     analyseur.add_argument("--env", type=Path)
     args = analyseur.parse_args(arguments)
+    from estran.certificats import utiliser_magasin_systeme
+
+    utiliser_magasin_systeme()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stderr)
     if args.env is not None and args.env.is_file():
         from dotenv import load_dotenv

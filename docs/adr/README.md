@@ -57,3 +57,4 @@ celle qui la remplace.
 | [0050](0050-cles-d-acces-webauthn.md) | Clés d'accès WebAuthn | proposée |
 | [0051](0051-qualite-mesuree-accessibilite-et-endurance.md) | Jeu de tâches de référence, audit RGAA et outils d'endurance | proposée |
 | [0052](0052-passerelle-des-modeles-et-agents-allages.md) | Passerelle des modèles partagée et processus d'agents allégés | proposée |
+| [0053](0053-robustesse-de-l-interface-sous-windows.md) | Robustesse de l'interface et des appels sortants sous Windows | proposée |

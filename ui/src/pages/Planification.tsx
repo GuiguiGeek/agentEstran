@@ -6,6 +6,8 @@ import { Button } from "react-aria-components";
 import { api, dateLisible } from "../api";
 import type { Declencheur } from "../api";
 import { useDirect } from "../direct";
+import { MessageErreur } from "../composants/Erreur";
+import { useFrequence } from "../frequences";
 
 const LIBELLES_TYPE: Record<string, string> = {
   cron: "Horaire (cron)",
@@ -32,11 +34,12 @@ export function PagePlanification() {
       .catch((e: Error) => setErreur(e.message));
   }, []);
 
+  const periode = useFrequence("planification_s");
   useEffect(() => {
     charger();
-    const minuterie = window.setInterval(charger, 30_000);
+    const minuterie = window.setInterval(charger, periode);
     return () => window.clearInterval(minuterie);
-  }, [charger]);
+  }, [charger, periode]);
 
   async function declencher(d: Declencheur) {
     setRetour(null);
@@ -53,9 +56,7 @@ export function PagePlanification() {
 
   if (donnees === null) {
     return erreur ? (
-      <p className="message erreur" role="alert">
-        {erreur}
-      </p>
+      <MessageErreur message={erreur} />
     ) : (
       <p>Chargement des tâches planifiées…</p>
     );
@@ -70,9 +71,7 @@ export function PagePlanification() {
         Déclencheurs de <code>config/planification.yaml</code>, relus à chaud.
       </p>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {retour ? (
         <p className="message succes" role="status">
@@ -84,7 +83,7 @@ export function PagePlanification() {
       ) : (
         <div className="defilement" tabIndex={0} role="region" aria-labelledby="legende-planif">
           <table className="tableau">
-            <caption id="legende-planif">{donnees.declencheurs.length} déclencheurs</caption>
+            <caption id="legende-planif">{donnees.declencheurs.length} déclencheur{donnees.declencheurs.length > 1 ? "s" : ""}</caption>
             <thead>
               <tr>
                 <th scope="col">Nom</th>
@@ -112,7 +111,8 @@ export function PagePlanification() {
                   <td>
                     {dateLisible(d.derniere)}
                     <span className="bloc petit attenue">
-                      {d.declenchements} déclenchement(s){d.ignores ? `, ${d.ignores} ignoré(s)` : ""}
+                      {d.declenchements} déclenchement{d.declenchements > 1 ? "s" : ""}
+                      {d.ignores ? `, ${d.ignores} ignoré${d.ignores > 1 ? "s" : ""}` : ""}
                     </span>
                   </td>
                   <td>{d.resume_cout}</td>

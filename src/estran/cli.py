@@ -1144,6 +1144,9 @@ def _tester_modele(config: ConfigModeles, nom: str, fichier_env: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     _forcer_utf8()
+    from estran.certificats import utiliser_magasin_systeme
+
+    utiliser_magasin_systeme()
     args = _analyseur().parse_args(argv)
 
     if args.commande == "config" and args.action == "verifier":

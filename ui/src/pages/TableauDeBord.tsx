@@ -7,6 +7,7 @@ import type { Alertes, Couts, Declencheur, Machine } from "../api";
 import { useDirect } from "../direct";
 import { FicheAlerte } from "./Alertes";
 import { JaugesBudgets, JaugesMachine } from "../composants/Jauges";
+import { useFrequence } from "../frequences";
 
 type Resume = {
   alertes: Alertes | null;
@@ -49,11 +50,12 @@ export function PageTableauDeBord() {
     });
   }, []);
 
+  const periode = useFrequence("tableau_de_bord_s");
   useEffect(() => {
     charger();
-    const minuterie = window.setInterval(charger, 10_000);
+    const minuterie = window.setInterval(charger, periode);
     return () => window.clearInterval(minuterie);
-  }, [charger]);
+  }, [charger, periode]);
   useEffect(() => ecouter({ alertes: charger }), [ecouter, charger]);
 
   if (!charge) return <p>Chargement du tableau de bord…</p>;

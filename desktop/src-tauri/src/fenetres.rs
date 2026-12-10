@@ -1,8 +1,9 @@
 //! Fenêtres de l'application (EF-GUI-01, ADR 0044).
 //!
 //! - « principal » : la page de chargement livrée avec l'application tant que le cœur n'est
-//!   pas prêt, puis l'interface web du cœur (http://127.0.0.1:<port>/), la même que dans un
-//!   navigateur (ET-UI-01). Si le cœur tombe, la fenêtre revient à la page de chargement, qui
+//!   pas prêt, puis l'interface web du cœur (http://localhost:<port>/), la même que dans un
+//!   navigateur (ET-UI-01). Le nom « localhost » plutôt que 127.0.0.1 : les clés d'accès
+//!   (WebAuthn) refusent une adresse IP (ADR 0053). Si le cœur tombe, la fenêtre revient à la page de chargement, qui
 //!   explique l'état et propose de relancer.
 //! - « maj » et « desinstaller » : pages locales des mises à jour et de la désinstallation.
 //!
@@ -26,6 +27,15 @@ pub fn est_coeur(url: &Url) -> bool {
             url.host_str(),
             Some("127.0.0.1") | Some("localhost") | Some("[::1]")
         )
+}
+
+/// Adresse de l'interface pour la fenêtre : même port, nom « localhost » (clés d'accès).
+pub fn adresse_fenetre(url: &str) -> Option<Url> {
+    let mut cible = Url::parse(url).ok()?;
+    if matches!(cible.host_str(), Some("127.0.0.1") | Some("[::1]")) {
+        let _ = cible.set_host(Some("localhost"));
+    }
+    Some(cible)
 }
 
 /// Refuse un appel de commande qui ne vient pas d'une page livrée avec l'application.
@@ -79,7 +89,7 @@ pub fn montrer(app: &AppHandle, fragment: Option<&str>) {
         return;
     };
     if let (Some(fragment), Statut::Pret { url, .. }) = (fragment, app.state::<Coeur>().statut()) {
-        if let Ok(mut cible) = Url::parse(&url) {
+        if let Some(mut cible) = adresse_fenetre(&url) {
             cible.set_fragment(Some(fragment));
             let _ = fenetre.navigate(cible);
         }
@@ -100,11 +110,11 @@ pub fn suivre_statut(app: &AppHandle, statut: &Statut) {
     };
     match statut {
         Statut::Pret { url, .. } => {
-            let deja = Url::parse(url)
+            let deja = adresse_fenetre(url)
                 .map(|cible| actuelle.origin() == cible.origin())
                 .unwrap_or(false);
             if !deja {
-                if let Ok(cible) = Url::parse(url) {
+                if let Some(cible) = adresse_fenetre(url) {
                     let _ = fenetre.navigate(cible);
                 }
             }
@@ -131,5 +141,19 @@ fn retour_chargement(app: &AppHandle) {
     };
     if let Ok(url) = Url::parse(base).and_then(|b| b.join("chargement.html")) {
         let _ = fenetre.navigate(url);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn la_fenetre_ouvre_l_interface_sous_le_nom_localhost() {
+        let url = adresse_fenetre("http://127.0.0.1:8765/").unwrap();
+        assert_eq!(url.as_str(), "http://localhost:8765/");
+        assert!(est_coeur(&url));
+        let deja = adresse_fenetre("http://localhost:8800/").unwrap();
+        assert_eq!(deja.as_str(), "http://localhost:8800/");
     }
 }

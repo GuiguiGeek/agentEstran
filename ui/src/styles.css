@@ -1281,3 +1281,44 @@ code.phrase {
 .plan-site ul {
   margin-block: var(--estran-espace-s);
 }
+
+/* Erreurs expliquées (ADR 0053) : causes possibles et résolutions, détail repliable. */
+.message-explique {
+  border: var(--estran-bordure-epaisseur, 2px) solid currentColor;
+  border-radius: var(--estran-rayon-m, 6px);
+  padding: var(--estran-espace-s) var(--estran-espace-m);
+  margin: var(--estran-espace-m) 0;
+}
+
+.message-explique p {
+  margin: 0 0 var(--estran-espace-xs);
+}
+
+.message-explique .causes {
+  margin: 0 0 var(--estran-espace-s);
+  color: var(--estran-couleur-texte);
+}
+
+.message-explique .causes li + li {
+  margin-top: var(--estran-espace-xs);
+}
+
+.message-explique details {
+  color: var(--estran-couleur-texte-attenue);
+}
+
+.detail-technique {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.grille-actualisation {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--estran-espace-m);
+}
+
+.message-explique .causes li {
+  font-weight: normal;
+}

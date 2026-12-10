@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button, Dialog, DialogTrigger, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { api, dateLisible, montant } from "../api";
 import type { RecuBoucle } from "../api";
+import { MessageErreur } from "./Erreur";
 
 const STATUTS: Record<string, string> = {
   terminee: "Terminée",
@@ -38,7 +39,7 @@ function Contenu({ agent, carte }: { agent: string; carte: string }) {
       .then((r) => setRecus(r.recus))
       .catch((e: Error) => setErreur(e.message));
   }, [agent, carte]);
-  if (erreur) return <p className="message erreur" role="alert">{erreur}</p>;
+  if (erreur) return <MessageErreur message={erreur} />;
   if (!recus) return <p>Chargement du reçu…</p>;
   if (!recus.length) return <p>Aucune boucle n'a encore traité cette carte.</p>;
   return (

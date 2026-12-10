@@ -19,6 +19,7 @@ from typing import Any
 import httpx
 
 from estran.core.registre_modeles import Fournisseur
+from estran.diagnostic_reseau import Cause, diagnostiquer
 
 __all__ = [
     "PAGES_CLES",
@@ -54,9 +55,20 @@ class Verification:
     #: Marche à suivre, une étape par élément.
     aide: list[str] = field(default_factory=list)
     details: dict[str, Any] = field(default_factory=dict)
+    #: Causes possibles d'un échec, chacune avec sa résolution (ADR 0053).
+    causes: list[dict[str, str]] = field(default_factory=list)
+    #: Erreur technique exacte, pour chercher plus loin.
+    detail_technique: str = ""
 
     def en_dict(self) -> dict[str, Any]:
-        return {"ok": self.ok, "message": self.message, "aide": self.aide, "details": self.details}
+        return {
+            "ok": self.ok,
+            "message": self.message,
+            "aide": self.aide,
+            "details": self.details,
+            "causes": self.causes,
+            "detail_technique": self.detail_technique,
+        }
 
 
 def _client(transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
@@ -64,19 +76,12 @@ def _client(transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
 
 
 def _injoignable(nom: str, exc: Exception) -> Verification:
-    if isinstance(exc, httpx.TimeoutException):
-        cause = "pas de réponse dans les 10 secondes"
-    else:
-        cause = "connexion impossible"
+    diagnostic = diagnostiquer(exc, nom)
     return Verification(
         False,
-        f"Impossible de joindre {nom} : {cause}.",
-        [
-            "Vérifiez que cette machine est connectée à Internet.",
-            "Si vous passez par un proxy d'entreprise, renseignez HTTPS_PROXY avant de lancer "
-            "Estran.",
-            "Réessayez dans un instant : le service peut être momentanément indisponible.",
-        ],
+        f"Impossible de joindre {nom} : {diagnostic.resume}.",
+        causes=[c.en_dict() for c in diagnostic.causes],
+        detail_technique=diagnostic.detail,
     )
 
 
@@ -157,13 +162,22 @@ async def verifier_serveur_local(
             reponse = await client.get(f"{point_acces}/models")
     except httpx.HTTPError as exc:
         verification = _injoignable(point_acces, exc)
-        verification.aide = [
-            "Vérifiez que le serveur de modèles est lancé (pour Ollama : « ollama serve »).",
-            "Vérifiez l'adresse et le port (Ollama : 11434, LM Studio : 1234, vLLM : 8000), "
-            "suivis de /v1.",
-            "Si le serveur est sur une autre machine, il doit écouter sur le réseau (Ollama : "
-            "OLLAMA_HOST=0.0.0.0) et le pare-feu doit laisser passer le port.",
+        locales = [
+            Cause(
+                "Le serveur de modèles n'est pas lancé.",
+                "Lancez-le (Ollama : « ollama serve », ou ouvrez l'application Ollama).",
+            ),
+            Cause(
+                "L'adresse ou le port est faux.",
+                "Ports usuels : Ollama 11434, LM Studio 1234, vLLM 8000, suivis de /v1.",
+            ),
+            Cause(
+                "Le serveur est sur une autre machine et n'écoute que sur elle-même.",
+                "Faites-le écouter sur le réseau (Ollama : OLLAMA_HOST=0.0.0.0) et ouvrez "
+                "le port dans son pare-feu.",
+            ),
         ]
+        verification.causes = [c.en_dict() for c in locales] + verification.causes
         return verification
     if reponse.status_code != 200:
         return Verification(

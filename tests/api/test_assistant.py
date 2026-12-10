@@ -298,7 +298,7 @@ def test_ef_ins_06_serveur_local_et_cle_injoignable(
     assert local.point_acces == "http://ollama.local/v1"
     assert [m.nom for m in assistant.utilisables()] == ["local-leger"]
     panne = asyncio.run(assistant.verifier_local("local-leger", "http://ailleurs:11434/v1", ""))
-    assert not panne.ok and any("ollama serve" in e for e in panne.aide)
+    assert not panne.ok and any("ollama serve" in c["resolution"] for c in panne.causes)
     google = asyncio.run(assistant.verifier_cle("google", "AIza-cle"))
     assert google.ok and "limite" in google.message
 

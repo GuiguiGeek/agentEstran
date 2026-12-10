@@ -10,6 +10,7 @@ import type { PointSauvegarde } from "../api";
 import { ChampTexte, Liste } from "../composants/Champs";
 import { DepotDistant } from "../composants/DepotDistant";
 import { useDirect } from "../direct";
+import { MessageErreur } from "../composants/Erreur";
 
 const LIBELLES_DECLENCHEUR: Record<string, string> = {
   manuel: "Manuel",
@@ -92,9 +93,7 @@ export function PageSauvegardes() {
   return (
     <>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {!disponible ? (
         <p>Les points de sauvegarde ne sont pas disponibles depuis cette interface.</p>
@@ -137,7 +136,7 @@ export function PageSauvegardes() {
               <div className="defilement" tabIndex={0} role="region" aria-labelledby="legende-points">
                 <table className="tableau">
                   <caption id="legende-points">
-                    {points.length} points, du plus récent au plus ancien
+                    {points.length} point{points.length > 1 ? "s" : ""}, du plus récent au plus ancien
                   </caption>
                   <thead>
                     <tr>

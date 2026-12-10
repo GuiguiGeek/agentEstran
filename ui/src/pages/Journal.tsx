@@ -6,6 +6,7 @@ import { api, dateLisible } from "../api";
 import type { Span } from "../api";
 import { Liste } from "../composants/Champs";
 import { useDirect } from "../direct";
+import { MessageErreur } from "../composants/Erreur";
 
 const TOUS = "__tous__";
 const MAXIMUM = 500;
@@ -87,9 +88,7 @@ export function PageJournal() {
         </Switch>
       </div>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {spans === null ? (
         <p>Chargement du journal…</p>

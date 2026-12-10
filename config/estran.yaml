@@ -76,6 +76,10 @@ telemetrie:
   retention_minutes_jours: 30   # agrégats par minute
   retention_jours_jours: 365    # agrégats par jour
   machine_intervalle_s: 10      # relevés CPU, RAM, disque, température (null : coupés)
+  # Lectures répétées tracées seulement en erreur ou au-delà du seuil (liste vide : tout tracer).
+  operations_discretes: [kanban.lister, kanban.lire, kanban.eligible, registreconsommation.totaux,
+                         sessionsproactives.lister, journalboucle.boucles_ouvertes]
+  seuil_lecture_lente_ms: 250
   # Copie des spans vers un outil externe (EF-MON-05) : Jaeger, Tempo, SigNoz, collecteur
   # OpenTelemetry… en OTLP/HTTP JSON. La base locale reste la référence.
   otlp:

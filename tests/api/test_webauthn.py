@@ -219,7 +219,9 @@ def test_adresse_ip_refusee_avec_le_bon_conseil(racine: Path, tmp_path: Path) ->
     entetes = {"X-Estran": "1", "Origin": "http://127.0.0.1:8765"}
     reponse = client.post("/api/session/cle/options", headers=entetes)
     assert reponse.status_code == 409
-    assert "http://localhost:8765/" in reponse.json()["detail"]
+    detail = reponse.json()["detail"]
+    assert "adresse IP" in detail["message"]
+    assert any("http://localhost:8765/" in c["resolution"] for c in detail["causes"])
 
 
 def test_inscription_exige_une_session_et_retrait(client: TestClient, racine: Path) -> None:

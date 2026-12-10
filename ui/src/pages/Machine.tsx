@@ -7,6 +7,8 @@ import type { Machine } from "../api";
 import { JaugesMachine } from "../composants/Jauges";
 import { Liste } from "../composants/Champs";
 import { Graphique } from "../composants/Graphique";
+import { MessageErreur } from "../composants/Erreur";
+import { useFrequence } from "../frequences";
 
 const PERIODES = [
   { id: "60", libelle: "Dernière heure" },
@@ -23,6 +25,7 @@ export function PageMachine() {
   const [donnees, setDonnees] = useState<Machine | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
+  const periode = useFrequence("machine_s");
   useEffect(() => {
     let actif = true;
     const charger = () =>
@@ -35,12 +38,12 @@ export function PageMachine() {
         })
         .catch((e: Error) => actif && setErreur(e.message));
     void charger();
-    const minuterie = window.setInterval(() => void charger(), 10_000);
+    const minuterie = window.setInterval(() => void charger(), periode);
     return () => {
       actif = false;
       window.clearInterval(minuterie);
     };
-  }, [minutes]);
+  }, [minutes, periode]);
 
   const vue = useMemo(() => {
     const points = donnees?.points ?? [];
@@ -70,9 +73,7 @@ export function PageMachine() {
         <Liste label="Période" options={PERIODES} valeur={minutes} onChange={setMinutes} />
       </div>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {donnees === null ? (
         <p>Chargement des relevés…</p>

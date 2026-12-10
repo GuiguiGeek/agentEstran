@@ -37,7 +37,7 @@ from estran.core.alertes import ConfigAlertes, MoteurAlertes, charger_alertes
 from estran.core.budgets import ConfigBudgets, GardienBudgets
 from estran.core.config import ConfigEstran
 from estran.core.controle import CentreControle
-from estran.core.evenements import BusEvenements, bus, definir_bus
+from estran.core.evenements import bus, bus_du_processus, definir_bus
 from estran.core.liaison import TypeMessage
 from estran.core.planification import (
     ConfigPlanification,
@@ -166,7 +166,7 @@ def executer_superviseur(lancement: Lancement) -> int:
         print(exc, file=sys.stderr)
         return 0
     gestionnaires = configurer_journal(dossier)
-    ancien_bus = definir_bus(BusEvenements())
+    ancien_bus = definir_bus(bus_du_processus(lancement.config.telemetrie))
     puits: PuitsSQLite | None = None
     if lancement.config.telemetrie.actif:
         puits = PuitsSQLite(dossier.telemetrie_db, lancement.config.telemetrie)

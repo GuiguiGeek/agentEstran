@@ -72,11 +72,21 @@ export type Reglages = {
   [cle: string]: unknown;
 };
 
+export type Actualisation = {
+  flux_s: number;
+  tableau_de_bord_s: number;
+  agents_s: number;
+  machine_s: number;
+  planification_s: number;
+  observation_s: number;
+};
+
 export type ConfigInterface = {
   version_format: number;
   theme: string;
   langue: string;
   reglages: Reglages;
+  actualisation?: Actualisation;
 };
 
 export type EtatDepot = {
@@ -342,37 +352,200 @@ function parametresVue(f: FiltresVue): string {
   return p.toString();
 }
 
+export type CauseErreur = { cause: string; resolution: string };
+export type Explication = { causes: CauseErreur[]; detail?: string | null };
+
 export class ErreurApi extends Error {
   constructor(
     message: string,
     readonly statut: number,
+    readonly explication: Explication | null = null,
   ) {
     super(message);
   }
 }
 
+// Dernières explications, retrouvées d'après le message affiché par une page (MessageErreur).
+const explications = new Map<string, Explication>();
+
+export function explicationDe(message: string): Explication | null {
+  return explications.get(message) ?? null;
+}
+
+function retenir(erreur: ErreurApi): ErreurApi {
+  if (erreur.explication) {
+    explications.set(erreur.message, erreur.explication);
+    if (explications.size > 50) explications.delete(explications.keys().next().value as string);
+  }
+  return erreur;
+}
+
+const RELANCER: CauseErreur = {
+  cause: "Le cœur d'Estran est arrêté ou en train de redémarrer.",
+  resolution:
+    "Attendez quelques secondes puis réessayez. Dans l'application de bureau : icône d'Estran près de l'horloge, « Relancer le cœur ». Sans elle : relancez « estran superviseur ».",
+};
+
+/** Explications par code HTTP quand l'API n'en donne pas (ADR 0053). */
+export function explicationParStatut(statut: number, chemin: string): Explication | null {
+  const journal: CauseErreur = {
+    cause: "Une erreur interne s'est produite dans le cœur.",
+    resolution:
+      "Ouvrez Journal (statut « Erreur ») ou le fichier superviseur.log du dossier de données pour en voir l'origine, puis réessayez.",
+  };
+  switch (statut) {
+    case 0:
+      return {
+        causes: [
+          RELANCER,
+          {
+            cause: "Le cœur a changé de port (le port habituel était pris au démarrage).",
+            resolution:
+              "Rechargez la page depuis l'application de bureau, ou ouvrez l'adresse indiquée dans interface.json du dossier de données.",
+          },
+          {
+            cause: "Un antivirus ou un pare-feu bloque la connexion locale.",
+            resolution: "Autorisez estran-coeur (ou python) sur l'adresse 127.0.0.1 dans votre antivirus.",
+          },
+        ],
+      };
+    case 401:
+      return {
+        causes: [
+          {
+            cause: "La session a expiré (2 h sans activité, 12 h au plus) ou a été fermée ailleurs.",
+            resolution: "Reconnectez-vous avec le mot de passe ou une clé d'accès.",
+          },
+        ],
+      };
+    case 403:
+      return {
+        causes: [
+          {
+            cause: "La requête ne vient pas de l'interface d'Estran (protection contre les sites tiers).",
+            resolution: "Ouvrez l'interface par son adresse locale (http://localhost:<port>/) et réessayez.",
+          },
+        ],
+      };
+    case 404:
+      return {
+        causes: [
+          {
+            cause: "L'élément demandé n'existe plus (supprimé, ou agent renommé).",
+            resolution: "Rechargez la page pour repartir de l'état actuel.",
+          },
+          {
+            cause: "L'interface et le cœur n'ont pas la même version.",
+            resolution: "Rechargez la page (Ctrl+F5) ; si l'erreur persiste, réinstallez la même version partout.",
+          },
+        ],
+      };
+    case 409:
+      return {
+        causes: [
+          {
+            cause: "Quelqu'un d'autre (un agent, une autre fenêtre) a modifié la même chose entre-temps.",
+            resolution: "Rechargez la page et refaites l'action sur l'état à jour.",
+          },
+        ],
+      };
+    case 421:
+      return {
+        causes: [
+          {
+            cause: "L'interface est ouverte sous un nom que le cœur ne reconnaît pas (protection contre le rebond DNS).",
+            resolution: "Ouvrez http://localhost:<port>/ ou http://127.0.0.1:<port>/.",
+          },
+        ],
+      };
+    case 422:
+      return {
+        causes: [
+          {
+            cause: "Une valeur du formulaire est refusée par le cœur.",
+            resolution: "Corrigez les champs signalés, puis réessayez.",
+          },
+        ],
+      };
+    case 429:
+      return {
+        causes: [
+          {
+            cause: "Trop d'essais en peu de temps (protection contre les attaques).",
+            resolution: "Patientez une minute avant de réessayer.",
+          },
+        ],
+      };
+    case 503:
+      return {
+        causes: [
+          {
+            cause: "Cette action est faite par le superviseur, qui ne tourne pas : l'interface est servie seule (« estran interface »).",
+            resolution: "Lancez « estran superviseur » (ou l'application de bureau), puis réessayez.",
+          },
+          RELANCER,
+        ],
+      };
+    default:
+      return statut >= 500 ? { causes: [journal, RELANCER], detail: `${statut} sur ${chemin}` } : null;
+  }
+}
+
+type CorpsErreur = {
+  detail?: unknown;
+};
+
 async function requete<T>(chemin: string, init?: RequestInit): Promise<T> {
-  const reponse = await fetch(chemin, {
-    ...init,
-    headers: {
-      Accept: "application/json",
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...(init?.method && init.method !== "GET" ? { "X-Estran": "1" } : {}),
-      ...init?.headers,
-    },
-  });
+  let reponse: Response;
+  try {
+    reponse = await fetch(chemin, {
+      ...init,
+      headers: {
+        Accept: "application/json",
+        ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(init?.method && init.method !== "GET" ? { "X-Estran": "1" } : {}),
+        ...init?.headers,
+      },
+    });
+  } catch (e) {
+    const explication = explicationParStatut(0, chemin);
+    throw retenir(
+      new ErreurApi("Le cœur d'Estran ne répond pas.", 0, {
+        causes: explication?.causes ?? [],
+        detail: `${(e as Error).name}: ${(e as Error).message} (${chemin})`,
+      }),
+    );
+  }
   if (!reponse.ok) {
     let message = `Erreur ${reponse.status}`;
+    let explication: Explication | null = null;
     try {
-      const corps = (await reponse.json()) as { detail?: unknown };
-      if (typeof corps.detail === "string") message = corps.detail;
-      else if (Array.isArray(corps.detail)) message = "Données refusées : vérifiez le formulaire.";
+      const corps = (await reponse.json()) as CorpsErreur;
+      const detail = corps.detail;
+      if (typeof detail === "string") message = detail;
+      else if (Array.isArray(detail)) {
+        message = "Données refusées : vérifiez le formulaire.";
+        explication = {
+          causes: [],
+          detail: detail
+            .map((d: { loc?: unknown[]; msg?: string }) => `${(d.loc ?? []).join(".")} : ${d.msg ?? ""}`)
+            .join("\n"),
+        };
+      } else if (detail && typeof detail === "object" && "message" in detail) {
+        const d = detail as { message: string; causes?: CauseErreur[]; detail?: string };
+        message = d.message;
+        if (d.causes?.length) explication = { causes: d.causes, detail: d.detail ?? null };
+      }
     } catch {
       // corps non JSON : message générique
     }
+    if (!explication || explication.causes.length === 0) {
+      const parStatut = explicationParStatut(reponse.status, chemin);
+      if (parStatut) explication = { ...parStatut, detail: explication?.detail ?? parStatut.detail };
+    }
     // Session expirée ou fermée ailleurs : le portail repasse à l'écran de connexion.
     if (reponse.status === 401) window.dispatchEvent(new Event("estran:session"));
-    throw new ErreurApi(message, reponse.status);
+    throw retenir(new ErreurApi(message, reponse.status, explication));
   }
   return (await reponse.json()) as T;
 }
@@ -465,6 +638,24 @@ export type Competence = {
   origine: string;
   modifie_le: string | null;
 };
+
+/** Envoie une erreur de l'interface au journal du cœur (au mieux, sans jamais lever). */
+let signalees: number[] = [];
+
+export function signalerErreurInterface(erreur: { message: string; page: string; pile?: string }): void {
+  // Avertissement bénin du navigateur, pas une panne.
+  if (erreur.message.includes("ResizeObserver loop")) return;
+  const maintenant = Date.now();
+  signalees = signalees.filter((t) => maintenant - t < 60_000);
+  if (signalees.length >= 10) return; // au plus 10 par minute
+  signalees.push(maintenant);
+  void fetch("/api/erreurs-interface", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Estran": "1" },
+    body: JSON.stringify(erreur),
+    keepalive: true,
+  }).catch(() => undefined);
+}
 
 export const api = {
   session: () => requete<Session>("/api/session"),
@@ -648,6 +839,9 @@ export type Verification = {
   message: string;
   aide: string[];
   details: Record<string, unknown>;
+  /** Causes possibles d'un échec, chacune avec sa résolution (ADR 0053). */
+  causes?: CauseErreur[];
+  detail_technique?: string;
 };
 
 export type InfoMachine = {

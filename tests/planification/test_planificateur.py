@@ -373,7 +373,7 @@ def test_ef_bud_05_estimation_du_cout_mensuel(monde: Monde) -> None:
     ouvres = run(p.estimer("ouvres"))
     assert ouvres.occurrences_mois == 22 and ouvres.cout_mois == 11.0
     assert ouvres.part_plafond == pytest.approx(0.22)
-    assert "22 cartes" in ouvres.decrire() and "22%" in ouvres.decrire()
+    assert "22 cartes" in ouvres.decrire() and "22 %" in ouvres.decrire()
     horaire = run(p.estimer("horaire"))
     assert horaire.occurrences_mois == 720
     assert horaire.cout_carte == 2.0 and "majorant" in horaire.source_cout

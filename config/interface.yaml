@@ -27,3 +27,15 @@ reglages:
   palette_graphiques: theme    # theme, protanopie, deuteranopie, tritanopie, achromatopsie
   decorations: true            # fonds et ornements du thème
   sons: false                  # sons d'interface, coupés par défaut
+
+# Fréquences d'actualisation de l'interface, en secondes : à augmenter sur un Pi ou si le
+# Journal montre trop de lectures. Le flux en direct relève les nouveautés (état, journal,
+# kanban, alertes) à flux_s ; les pages ci-dessous se rechargent en plus à leur fréquence.
+actualisation:
+  flux_s: 1                    # 1 s : une nouveauté s'affiche en moins de 2 s (EF-TDB-02)
+  tableau_de_bord_s: 15
+  agents_s: 15
+  machine_s: 15
+  planification_s: 60
+  observation_s: 30
+
