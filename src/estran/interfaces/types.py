@@ -13,7 +13,12 @@ from pydantic import BaseModel, Field
 
 
 class Niveau(StrEnum):
-    """Niveaux de modèles utilisés par le routeur."""
+    """Niveaux livrés par défaut, du plus léger au plus fort.
+
+    Les niveaux réels sont ceux de ``roles.yaml`` (EF-ROUT-01) : leur nombre et leur nom sont
+    libres, et un niveau se manipule partout comme une chaîne. Ces constantes ne servent
+    qu'aux valeurs par défaut.
+    """
 
     LEGER = "leger"
     STANDARD = "standard"
@@ -103,7 +108,7 @@ class ReponseModele(BaseModel):
 class DecisionRoutage(BaseModel):
     """Décision du routeur (EF-ROUT-09) : niveau, modèle forcé éventuel et qui a décidé."""
 
-    niveau: Niveau
+    niveau: str
     #: Modèle du registre forcé par le propriétaire ; vide : les modèles du niveau.
     modele: str = ""
     confiance: float

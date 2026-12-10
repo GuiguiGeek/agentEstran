@@ -120,6 +120,7 @@ def fichiers_donnees(depot: Path) -> dict[str, bytes]:
 def test_et_sav_01_point_complet_arborescence_et_etiquette(
     points: PointsSauvegarde, donnees: DossierDonnees
 ) -> None:
+    """EF-MOD-09 : le kanban exporté en JSON lisible (une carte par fichier)."""
     ids = peupler(donnees)
     r = points.creer("Premier point !")
     depot = points.chemin_depot
@@ -638,7 +639,12 @@ def test_ef_mig_migration_vers_une_autre_machine(
 def test_memoire_et_bible_sauvegardees_puis_restaurees(
     points: PointsSauvegarde, donnees: DossierDonnees, tmp_path: Path
 ) -> None:
-    """Lot 2 (ADR 0016) : bible par mois, mémoire et file du curateur dans le dépôt d'état."""
+    """Lot 2 (ADR 0016) : bible par mois, mémoire et file du curateur dans le dépôt d'état.
+
+    EF-MOD-09 : mémoire et bible exportées en JSONL (format ouvert) puis réimportées ; le
+    kanban l'est dans ``test_et_sav_01_…``, les index se reconstruisent depuis les sources
+    déclarées (``test_sources_rag_inscrites_pour_la_reconstruction``).
+    """
     import asyncio
 
     from estran.interfaces.types import EntreeBible, EtageMemoire, Souvenir

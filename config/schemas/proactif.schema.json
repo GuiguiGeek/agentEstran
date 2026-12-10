@@ -56,16 +56,6 @@
       "title": "CategorieAction",
       "type": "string"
     },
-    "Niveau": {
-      "description": "Niveaux de modèles utilisés par le routeur.",
-      "enum": [
-        "leger",
-        "standard",
-        "expert"
-      ],
-      "title": "Niveau",
-      "type": "string"
-    },
     "PlafondProactif": {
       "additionalProperties": false,
       "properties": {
@@ -196,8 +186,9 @@
       "type": "integer"
     },
     "niveau": {
-      "$ref": "#/$defs/Niveau",
-      "default": "leger"
+      "default": "leger",
+      "title": "Niveau",
+      "type": "string"
     },
     "categories": {
       "items": {

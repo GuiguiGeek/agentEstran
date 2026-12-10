@@ -108,6 +108,7 @@ def test_ef_ver_07_envoi_automatique_selon_la_frequence(tmp_path: Path) -> None:
 
 
 def test_sources_rag_inscrites_pour_la_reconstruction(tmp_path: Path) -> None:
+    """EF-MOD-09 : l'index RAG voyage sous forme de sources déclarées, puis se reconstruit."""
     inscrire(tmp_path, Source(agent="alpha", nom="notes", type="dossier", cible="/home/pi/notes"))
     inscrire(tmp_path, Source(agent="alpha", nom="notes", type="dossier", cible="/mnt/notes"))
     inscrire(tmp_path, Source(agent="alpha", nom="site", type="web", cible=["https://a.org"]))

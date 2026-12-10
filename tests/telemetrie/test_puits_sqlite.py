@@ -165,6 +165,22 @@ def test_purge_selon_la_retention(puits: PuitsSQLite, chemin: Path) -> None:
     ]
 
 
+def test_ef_mon_04_retention_parametrable(chemin: Path) -> None:
+    """EF-MON-04 : 30 jours détaillés et 1 an agrégé par défaut, paramétrables."""
+    defaut = ConfigTelemetrie()
+    assert (defaut.retention_spans_jours, defaut.retention_jours_jours) == (30, 365)
+    config = ConfigTelemetrie(retention_spans_jours=3, retention_minutes_jours=3,
+                              retention_jours_jours=10)  # fmt: skip
+    puits = PuitsSQLite(chemin, config, demarrer=False, horloge=lambda: INSTANT)
+    for jours in (0, 5, 20):
+        puits.recevoir(_evenement(debut=INSTANT - timedelta(days=jours), fin=None))
+    puits.vider_maintenant()
+    resultat = puits.purger()
+    assert (resultat.spans, resultat.metriques_jour) == (2, 1)
+    assert _requete(chemin, "SELECT count(*) FROM span") == [(1,)]
+    puits.fermer()
+
+
 def test_un_span_reemis_n_est_pas_double(puits: PuitsSQLite, chemin: Path) -> None:
     e = _evenement()
     puits.recevoir(e)

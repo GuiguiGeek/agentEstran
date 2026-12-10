@@ -287,7 +287,7 @@ def test_ef_pro_04_session_rapport_termine_et_propositions_bloquees(banc: Banc) 
     ])  # fmt: skip
     resultat = run(banc.recherche(generateur).lancer())
     assert resultat is not None and resultat.statut is S.TERMINEE
-    assert generateur.appels[0][0] is Niveau.LEGER
+    assert generateur.appels[0][0] == Niveau.LEGER
     rapport = run(banc.kanban.lire(resultat.carte_rapport or ""))
     assert rapport.etat is EtatCarte.TERMINE and rapport.auteur == AGENT
     assert rapport.titre == "Recherche proactive : Astro" and rapport.projet == "site"

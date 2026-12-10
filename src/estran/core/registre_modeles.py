@@ -22,7 +22,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from estran.core.yaml_source import SourceYaml, lire_yaml, valider
 from estran.interfaces.erreurs import ErreurConfiguration
-from estran.interfaces.types import Niveau
 
 
 class _Strict(BaseModel):
@@ -226,16 +225,18 @@ class RegistreModeles(_Strict):
 ListeModeles = Annotated[list[NomModele], Field(min_length=1)]
 
 
-class AffectationNiveaux(_Strict):
-    """Liste ordonnée de modèles par niveau (EF-ROUT-04)."""
+NomNiveau = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=40)]
 
-    leger: ListeModeles
-    standard: ListeModeles
-    expert: ListeModeles
 
-    def pour(self, niveau: Niveau) -> list[str]:
-        liste: list[str] = getattr(self, niveau.value)
-        return liste
+def modeles_du_niveau(niveaux: dict[str, list[str]], niveau: str) -> list[str]:
+    """Liste ordonnée de modèles d'un niveau (EF-ROUT-04) ; erreur si le niveau est inconnu."""
+    try:
+        return niveaux[str(niveau)]
+    except KeyError:
+        connus = ", ".join(niveaux)
+        raise ErreurConfiguration(
+            f"Niveau inconnu de roles.yaml : {niveau!r} (niveaux : {connus})"
+        ) from None
 
 
 class AffectationRoles(_Strict):
@@ -259,29 +260,45 @@ class AffectationRoles(_Strict):
 class SurchargeAgent(_Strict):
     """Surcharges propres à un agent ; ce qui est absent hérite des valeurs par défaut."""
 
-    niveaux: dict[Niveau, ListeModeles] = Field(default_factory=dict)
+    niveaux: dict[NomNiveau, ListeModeles] = Field(default_factory=dict)
     roles: dict[Role, NomModele] = Field(default_factory=dict)
 
 
 class ConfigRoles(_Strict):
     """Contenu de ``roles.yaml``."""
 
-    niveaux: AffectationNiveaux
+    #: Niveaux du plus léger au plus fort (EF-ROUT-01) : leur nombre et leur nom sont libres,
+    #: l'ordre du fichier est celui des escalades. Chacun pointe vers une liste ordonnée de
+    #: modèles (EF-ROUT-04).
+    niveaux: dict[NomNiveau, ListeModeles] = Field(min_length=1)
     roles: AffectationRoles
     agents: dict[str, SurchargeAgent] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _surcharges_sur_des_niveaux_connus(self) -> Self:
+        for agent, surcharge in self.agents.items():
+            inconnus = sorted(set(surcharge.niveaux) - set(self.niveaux))
+            if inconnus:
+                raise ValueError(f"agent {agent} : niveaux inconnus {inconnus}")
+        return self
+
+    @property
+    def ordre_niveaux(self) -> tuple[str, ...]:
+        """Noms des niveaux, du plus léger au plus fort."""
+        return tuple(self.niveaux)
 
     def references(self) -> list[tuple[tuple[str | int, ...], str]]:
         """Toutes les références à des modèles, avec leur emplacement dans le fichier."""
         refs: list[tuple[tuple[str | int, ...], str]] = []
-        for niveau in Niveau:
-            for i, nom in enumerate(self.niveaux.pour(niveau)):
-                refs.append((("niveaux", niveau.value, i), nom))
+        for niveau, noms in self.niveaux.items():
+            for i, nom in enumerate(noms):
+                refs.append((("niveaux", niveau, i), nom))
         for role in Role:
             refs.append((("roles", role.value), self.roles.pour(role)))
         for agent, surcharge in self.agents.items():
             for niveau, noms in surcharge.niveaux.items():
                 for i, nom in enumerate(noms):
-                    refs.append((("agents", agent, "niveaux", niveau.value, i), nom))
+                    refs.append((("agents", agent, "niveaux", niveau, i), nom))
             for role, nom in surcharge.roles.items():
                 refs.append((("agents", agent, "roles", role.value), nom))
         return refs
@@ -303,9 +320,9 @@ class ConfigModeles(_Strict):
     registre: RegistreModeles
     roles: ConfigRoles
 
-    def modeles_pour_niveau(self, niveau: Niveau, agent: str | None = None) -> list[EntreeModele]:
+    def modeles_pour_niveau(self, niveau: str, agent: str | None = None) -> list[EntreeModele]:
         """Modèles à essayer pour un niveau, dans l'ordre, replis de chaque modèle compris."""
-        noms = self.roles.niveaux.pour(niveau)
+        noms = modeles_du_niveau(self.roles.niveaux, niveau)
         surcharge = self.roles.agents.get(agent) if agent else None
         if surcharge is not None and niveau in surcharge.niveaux:
             noms = surcharge.niveaux[niveau]

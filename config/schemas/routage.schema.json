@@ -100,13 +100,14 @@
         "niveau": {
           "anyOf": [
             {
-              "$ref": "#/$defs/Niveau"
+              "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "title": "Niveau"
         },
         "modele": {
           "anyOf": [
@@ -145,16 +146,6 @@
       "title": "ForcagesRoutage",
       "type": "object"
     },
-    "Niveau": {
-      "description": "Niveaux de modèles utilisés par le routeur.",
-      "enum": [
-        "leger",
-        "standard",
-        "expert"
-      ],
-      "title": "Niveau",
-      "type": "string"
-    },
     "RegleRoutage": {
       "additionalProperties": false,
       "properties": {
@@ -164,7 +155,9 @@
           "type": "string"
         },
         "niveau": {
-          "$ref": "#/$defs/Niveau"
+          "minLength": 1,
+          "title": "Niveau",
+          "type": "string"
         },
         "si": {
           "$ref": "#/$defs/Conditions"
@@ -209,8 +202,16 @@
       "type": "number"
     },
     "niveau_par_defaut": {
-      "$ref": "#/$defs/Niveau",
-      "default": "standard"
+      "default": "standard",
+      "title": "Niveau Par Defaut",
+      "type": "string"
+    },
+    "descriptions": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Descriptions",
+      "type": "object"
     },
     "classement_par_modele": {
       "default": true,

@@ -162,7 +162,8 @@ class ConfigProactif(_Strict):
     #: Appels de modèle d'une session, rapport compris.
     tours_max: int = Field(default=8, ge=2, le=50)
     propositions_max: int = Field(default=5, ge=0, le=20)
-    niveau: Niveau = Niveau.LEGER
+    #: Un niveau de roles.yaml (EF-ROUT-01).
+    niveau: str = Niveau.LEGER.value
     #: Catégories d'outils permises, parmi ``lecture`` et ``reseau`` (EF-PRO-02).
     categories: list[CategorieAction] = Field(default_factory=lambda: [C.LECTURE, C.RESEAU])
     #: Catégories qu'une session utilise même si la politique demande l'accord du
@@ -726,7 +727,7 @@ class RechercheProactive:
                         deroule, statut, motif, rapport, sources, propositions
                     ),
                     etat=EtatCarte.TERMINE,
-                    niveau=self.config.niveau.value,
+                    niveau=self.config.niveau,
                     motif=f"Session proactive {statut.value} : {motif}",
                 ),
                 self.agent,

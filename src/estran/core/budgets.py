@@ -39,7 +39,6 @@ from estran.interfaces.types import (
     Carte,
     Consommation,
     MessageModele,
-    Niveau,
     StatutEvenement,
 )
 
@@ -354,7 +353,7 @@ class GenerateurBudgete:
 
     async def generer_pour_niveau(
         self,
-        niveau: Niveau,
+        niveau: str,
         messages: Sequence[MessageModele],
         outils: Sequence[dict[str, Any]] = (),
         parametres: dict[str, Any] | None = None,

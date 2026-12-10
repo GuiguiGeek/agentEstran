@@ -82,6 +82,13 @@ def commande_controle(args: argparse.Namespace) -> int:
             politique = charger_politique(args.politique)
             budgets = charger_budgets(args.budgets)
             routage = charger_routage(args.routage)
+            roles = args.routage.parent / "roles.yaml"
+            if roles.is_file():
+                from estran.core.registre_modeles import ConfigRoles
+                from estran.core.routage import exiger_niveaux
+                from estran.core.yaml_source import lire_yaml, valider
+
+                exiger_niveaux(routage, valider(lire_yaml(roles), ConfigRoles).ordre_niveaux)
             print(f"Politique valide : {args.politique}")
             print(f"Budgets valides : {args.budgets}")
             print(f"Routage valide : {args.routage}")

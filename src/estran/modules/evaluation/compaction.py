@@ -340,7 +340,7 @@ class RapportPerte:
 
 
 async def _repondre(
-    generateur: Generateur, niveau: Niveau, contexte: Sequence[MessageModele], question: str
+    generateur: Generateur, niveau: str, contexte: Sequence[MessageModele], question: str
 ) -> str:
     appel = await generateur.generer_pour_niveau(
         niveau,
@@ -362,7 +362,7 @@ async def evaluer_scenario(
     *,
     compacteur_modele: GenerateurRole | None = None,
     repondeur: Generateur | None = None,
-    niveau: Niveau = Niveau.STANDARD,
+    niveau: str = Niveau.STANDARD.value,
 ) -> ResultatScenario:
     messages = construire_contexte(scenario)
     avant = estimer_messages(messages)
@@ -371,7 +371,7 @@ async def evaluer_scenario(
     archive = ArchiveEnMemoire()
     generateur: Any = compacteur_modele if compacteur_modele is not None else _SansModele()
     compaction = Compaction(CompacteurModele(generateur, archive), archive, config)
-    regles = {"projet": "evaluation", "niveau": niveau.value}
+    regles = {"projet": "evaluation", "niveau": niveau}
     apres_messages = await compaction.reduire(messages, regles)
     texte_avant, texte_apres = rendre(messages), rendre(apres_messages)
     archive_texte = archive.referencees(apres_messages)
@@ -404,7 +404,7 @@ async def evaluer_perte(
     *,
     compacteur_modele: GenerateurRole | None = None,
     repondeur: Generateur | None = None,
-    niveau: Niveau = Niveau.STANDARD,
+    niveau: str = Niveau.STANDARD.value,
 ) -> RapportPerte:
     """Compacte chaque scénario et mesure ce qui s'est perdu.
 

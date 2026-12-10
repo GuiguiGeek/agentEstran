@@ -35,7 +35,7 @@ from estran.interfaces.erreurs import (
     ErreurTemporaire,
 )
 from estran.interfaces.modeles import FournisseurModele
-from estran.interfaces.types import MessageModele, Niveau, ReponseModele
+from estran.interfaces.types import MessageModele, ReponseModele
 
 FabriqueFournisseur = Callable[[EntreeModele], FournisseurModele]
 
@@ -105,7 +105,7 @@ class AppelModeles:
 
     async def generer_pour_niveau(
         self,
-        niveau: Niveau,
+        niveau: str,
         messages: Sequence[MessageModele],
         outils: Sequence[dict[str, Any]] = (),
         parametres: dict[str, Any] | None = None,
@@ -130,7 +130,7 @@ class AppelModeles:
         return await self.generer_avec(chaine, messages, outils, parametres)
 
     async def compter_pour_niveau(
-        self, niveau: Niveau, messages: Sequence[MessageModele], agent: str | None = None
+        self, niveau: str, messages: Sequence[MessageModele], agent: str | None = None
     ) -> tuple[int, int]:
         """Taille de ``messages`` pour le premier modèle du niveau, et sa fenêtre (EF-CMP-01).
 

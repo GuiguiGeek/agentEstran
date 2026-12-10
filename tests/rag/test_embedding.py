@@ -20,6 +20,7 @@ from estran.modules.rag.embedding import (
     EmbedderONNX,
     EmbedderReseau,
     FichierModele,
+    _session_onnx,
     modele_present,
     regroupement_moyen,
     telecharger_modele,
@@ -86,6 +87,23 @@ def test_catalogue_par_defaut_fige() -> None:
     assert E5_SMALL_INT8.dimension == 384
     assert E5_SMALL_INT8.identifiant == "multilingual-e5-small-int8@761b726dd34f"
     assert len(E5_SMALL_INT8.modele.sha256) == 64 and len(E5_SMALL_INT8.revision) == 40
+
+
+def test_ef_rag_05_modele_local_multilingue_sur_cpu(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """EF-RAG-05 : modèle d'embedding local, multilingue (dont le français), exécuté sur CPU."""
+    assert "multilingual" in E5_SMALL_INT8.nom
+    ort = pytest.importorskip("onnxruntime")
+    demandes: list[Any] = []
+
+    def session(chemin: str, sess_options: Any = None, providers: Any = None) -> object:
+        demandes.append(providers)
+        return object()
+
+    monkeypatch.setattr(ort, "InferenceSession", session)
+    _session_onnx(tmp_path / "model.onnx", 2)
+    assert demandes == [["CPUExecutionProvider"]]
 
 
 def test_regroupement_moyen_ignore_le_remplissage() -> None:

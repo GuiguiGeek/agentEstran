@@ -3,6 +3,8 @@
 # relue à chaud. Pour un niveau, le premier modèle disponible est utilisé, les suivants et
 # les replis déclarés dans modeles.yaml servent de secours.
 
+# Niveaux du plus léger au plus fort : leur nombre et leur nom sont libres (EF-ROUT-01),
+# l'ordre de ce fichier est celui des escalades. routage.yaml ne peut citer que ceux-ci.
 niveaux:
   leger: [local-leger]
   standard: [claude-standard]

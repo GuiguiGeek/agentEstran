@@ -224,3 +224,24 @@ def test_ef_out_06_resultat_tronque_pour_le_contexte_avec_sa_reference() -> None
     coupe = _tronquer(long, 10, "A1")
     assert coupe.startswith("x" * 10)
     assert "40 caractères tronqués ; résultat complet archivé (action A1)" in coupe
+
+
+def test_ef_plt_02_outil_d_une_autre_plateforme_signale_et_desactive(
+    ressources: RessourcesOutils, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """EF-PLT-02 : signalé, désactivé proprement, sans empêcher le reste de fonctionner."""
+    catalogue = construire_catalogue(
+        ressources, [OutilEssai(nom="registre_windows", plateformes=["windows"])]
+    )
+    assert ressources.systeme == "linux"
+    noms = {o.decrire()["nom"] for o in catalogue.outils()}
+    assert "registre_windows" not in noms and "lire_fichier" in noms
+    assert catalogue.outil("registre_windows") is not None  # connu, mais pas proposé
+    (fiche_windows,) = [f for f in catalogue.fiches() if f.nom == "registre_windows"]
+    assert not fiche_windows.disponible
+    assert fiche_windows.raison == "non pris en charge sur linux"
+    # La commande « estran outils lister » le signale aussi, sans échouer.
+    from estran.cli_outils import _lister
+
+    assert _lister(ressources.config(), en_json=True) == 0
+    assert json.loads(capsys.readouterr().out)
