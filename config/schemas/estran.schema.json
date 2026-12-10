@@ -319,6 +319,85 @@
       "title": "ConfigEmail",
       "type": "object"
     },
+    "ConfigFichiersJournal": {
+      "additionalProperties": false,
+      "description": "Un fichier texte tournant par processus dans ``<données>/journaux/``.",
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "taille_max_mo": {
+          "default": 5.0,
+          "exclusiveMinimum": 0,
+          "maximum": 500,
+          "title": "Taille Max Mo",
+          "type": "number"
+        },
+        "nombre": {
+          "default": 5,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Nombre",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigFichiersJournal",
+      "type": "object"
+    },
+    "ConfigJournal": {
+      "additionalProperties": false,
+      "description": "Journaux de débogage (ADR 0054) : niveaux par composant, fichiers et base consultable.",
+      "properties": {
+        "niveau": {
+          "$ref": "#/$defs/NiveauJournal",
+          "default": "INFO"
+        },
+        "niveaux": {
+          "additionalProperties": {
+            "$ref": "#/$defs/NiveauJournal"
+          },
+          "title": "Niveaux",
+          "type": "object"
+        },
+        "console": {
+          "default": true,
+          "title": "Console",
+          "type": "boolean"
+        },
+        "fichiers": {
+          "$ref": "#/$defs/ConfigFichiersJournal"
+        },
+        "base": {
+          "default": true,
+          "title": "Base",
+          "type": "boolean"
+        },
+        "retention_jours": {
+          "default": 14,
+          "maximum": 365,
+          "minimum": 1,
+          "title": "Retention Jours",
+          "type": "integer"
+        },
+        "taille_file": {
+          "default": 10000,
+          "minimum": 100,
+          "title": "Taille File",
+          "type": "integer"
+        },
+        "duree_surcharge_min": {
+          "default": 60,
+          "maximum": 10080,
+          "minimum": 1,
+          "title": "Duree Surcharge Min",
+          "type": "integer"
+        }
+      },
+      "title": "ConfigJournal",
+      "type": "object"
+    },
     "ConfigMemoire": {
       "additionalProperties": false,
       "description": "Mémoire, bible et curateur (lot 2, EF-MEM, EF-BIB, EF-CUR, ADR 0016).",
@@ -630,6 +709,18 @@
       "title": "FrequenceSynchro",
       "type": "string"
     },
+    "NiveauJournal": {
+      "enum": [
+        "TRACE",
+        "DEBUG",
+        "INFO",
+        "WARNING",
+        "ERROR",
+        "CRITICAL"
+      ],
+      "title": "NiveauJournal",
+      "type": "string"
+    },
     "ProfilMateriel": {
       "enum": [
         "auto",
@@ -685,6 +776,9 @@
     },
     "telemetrie": {
       "$ref": "#/$defs/ConfigTelemetrie"
+    },
+    "journal": {
+      "$ref": "#/$defs/ConfigJournal"
     },
     "boucle": {
       "$ref": "#/$defs/ConfigBoucle"

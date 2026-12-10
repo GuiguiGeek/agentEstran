@@ -140,7 +140,49 @@ async def _preparer(dossier: DossierDonnees) -> None:
         puits.recevoir(e)
     puits.vider_maintenant()
     puits.fermer()
+    _journaux(dossier)
     await _memoire_kanban_messages(dossier)
+
+
+def _journaux(dossier: DossierDonnees) -> None:
+    """Journaux de débogage (ADR 0054) : quelques entrées de chaque niveau et deux fichiers."""
+    import sqlite3
+    from contextlib import closing
+
+    from estran.modules.telemetrie.journal import INSERTION
+
+    def ligne(minutes: float, niveau: int, nom: str, composant: str, processus: str,
+              message: str, **autres: Any) -> tuple[Any, ...]:
+        instant = (MAINTENANT - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        return (instant, niveau, nom, composant, processus, 4242, autres.get("agent"),
+                autres.get("projet"), autres.get("carte"), autres.get("trace"), None, message,
+                autres.get("exception"), "service.py:180 (executer_superviseur)", "{}")  # fmt: skip
+
+    lignes = [
+        ligne(30, 20, "INFO", "estran.superviseur", "superviseur", "Superviseur démarré"),
+        ligne(25, 10, "DEBUG", "estran.api", "superviseur", "GET /api/etat → 200 (3 ms)"),
+        ligne(20, 30, "WARNING", "estran.api", "superviseur", "GET /api/vues/rag → 422"),
+        ligne(15, 40, "ERROR", "estran.boucle", "agent:principal", "Outil lire_fichier en échec",
+              agent="principal", projet="Estran", carte="01JDEMO", trace="1".zfill(32),
+              exception="Traceback (most recent call last):\n  File \"boucle.py\", line 3\n"
+                        "FileNotFoundError: notes.md"),
+        ligne(10, 50, "CRITICAL", "estran.interface.client", "superviseur",
+              "TypeError: données absentes (page #/couts)"),
+        ligne(5, 20, "INFO", "estran.passerelle", "passerelle", "Passerelle des modèles prête"),
+    ]  # fmt: skip
+    with closing(sqlite3.connect(dossier.telemetrie_db)) as cnx, cnx:
+        cnx.executemany(INSERTION, lignes)
+    journaux = dossier.racine / "journaux"
+    journaux.mkdir(exist_ok=True)
+    (journaux / "superviseur.log").write_text(
+        "2026-12-10 13:30:00,000 INFO [superviseur] estran.superviseur : Superviseur démarré\n",
+        encoding="utf-8",
+    )
+    (journaux / "bureau.log").write_text(
+        "2026-12-10 13:29:58,000 INFO [bureau] estran.bureau : Cœur lancé (PID 4242)\n"
+        "2026-12-10 13:30:01,000 INFO [bureau] estran.bureau : Cœur prêt sur http://127.0.0.1:8765/\n",
+        encoding="utf-8",
+    )
 
 
 def _observation() -> list[Evenement]:

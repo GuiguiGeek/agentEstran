@@ -1,0 +1,64 @@
+/* Page « Débogage » (ADR 0054). */
+
+.resume-niveaux {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--estran-espace-s) var(--estran-espace-m);
+  margin: 0 0 var(--estran-espace-m);
+}
+
+.resume-niveau {
+  white-space: nowrap;
+}
+
+.groupe-niveaux {
+  border: 0;
+  padding: 0;
+}
+
+.cases-niveaux {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--estran-espace-m);
+}
+
+.cellule-heure {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tableau-debogage .ligne-grave td:first-child {
+  border-left: 0.3rem solid var(--estran-couleur-erreur, currentColor);
+}
+
+.detail-entree {
+  margin-top: var(--estran-espace-xs);
+}
+
+.detail-entree summary {
+  cursor: pointer;
+  color: var(--estran-couleur-lien);
+  min-height: var(--estran-cible-taille-min);
+}
+
+.detail-entree[open] {
+  padding-bottom: var(--estran-espace-s);
+}
+
+.bloc-journal {
+  font-family: var(--estran-typographie-police-code, monospace);
+  font-size: var(--estran-typographie-taille-petite);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 24rem;
+  overflow: auto;
+  margin: 0 0 var(--estran-espace-m);
+  padding: var(--estran-espace-s) var(--estran-espace-m);
+  background: var(--estran-couleur-surface-relevee);
+  border: var(--estran-bordure-epaisseur) solid var(--estran-couleur-separateur);
+  border-radius: var(--estran-arrondi-moyen);
+}
+
+.fichier-journal {
+  max-height: 65vh;
+}

@@ -9,6 +9,8 @@ Routes, toutes sous ``/api`` sauf les fichiers :
   ``DELETE /api/agents/{agent}`` : créer, cloner, suspendre ou reprendre durablement, et
   mettre à la corbeille un agent (EF-AGT-05, ADR 0036 ; superviseur requis) ;
 - ``GET /api/journal`` : derniers spans de télémétrie ;
+- ``/api/debogage/*`` : journaux de débogage filtrables, niveaux à chaud, fichiers, export et
+  erreurs de l'interface (ADR 0054, voir :mod:`estran.api.debogage`) ;
 - ``GET|POST /api/sauvegardes``, ``GET /api/sauvegardes/comparer`` : lister, créer un point
   nommé, comparer deux points (EF-SAV-03, EF-SAV-04 ; ajouté par la recette 1.10) ;
 - ``GET|PUT|DELETE /api/depot``, ``POST /api/depot/synchroniser``, ``POST /api/depot/cle`` :
@@ -69,6 +71,7 @@ from estran.api.bureau import (
     ajouter_routes_bureau,
     jeton_valide,
 )
+from estran.api.debogage import ajouter_routes_debogage
 from estran.api.donnees import (
     LIBELLES_ETATS,
     ContexteApi,
@@ -294,6 +297,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         return reponse
 
     ajouter_routes_assistant(app, contexte)
+    ajouter_routes_debogage(app, contexte)
 
     def agent_connu(agent: str) -> str:
         try:

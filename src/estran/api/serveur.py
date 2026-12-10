@@ -93,7 +93,10 @@ class ServeurApi:
         self._sock = sock
         self._fichier_adresse = fichier_adresse
         self._jeton_bureau = jeton_bureau
-        config = uvicorn.Config(app, log_level="warning", lifespan="off", access_log=False)
+        # log_config=None : uvicorn passe par la journalisation d'Estran (ADR 0054).
+        config = uvicorn.Config(
+            app, log_level="warning", lifespan="off", access_log=False, log_config=None
+        )
         classe = uvicorn.Server if capter_signaux else _UvicornSansSignaux
         self._serveur = classe(config)
 

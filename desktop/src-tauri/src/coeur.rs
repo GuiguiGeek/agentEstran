@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{barre, fenetres, maj};
+use crate::{barre, fenetres, journal, maj};
 
 const INTERVALLE: Duration = Duration::from_secs(2);
 const DELAI_DEMARRAGE: Duration = Duration::from_secs(120);
@@ -243,8 +243,35 @@ fn preparer(exe: &Path) -> Result<Chemins, String> {
     serde_json::from_slice(&sortie.stdout).map_err(|e| format!("Réponse du cœur illisible : {e}"))
 }
 
+/// Sortie brute du cœur lancé par l'application (ce qui précède sa journalisation, piles de
+/// plantage) : `<données>/journaux/coeur-sortie.log`, lisible dans la page « Débogage ».
 fn journal_bureau(chemins: &Chemins) -> PathBuf {
-    chemins.dossier.join("bureau-coeur.log")
+    let dossier = chemins.racine.join("journaux");
+    let _ = fs::create_dir_all(&dossier);
+    dossier.join("coeur-sortie.log")
+}
+
+/// Une ligne de `bureau.log` par changement d'état du cœur.
+fn journaliser_statut(statut: &Statut) {
+    match statut {
+        Statut::Demarrage { message } => journal::info(&format!("Cœur : {message}")),
+        Statut::Pret { url, externe } => journal::info(&format!(
+            "Cœur prêt sur {url}{}",
+            if *externe { " (lancé en service)" } else { "" }
+        )),
+        Statut::Injoignable { depuis_s } => {
+            journal::avertir(&format!("Cœur injoignable depuis {depuis_s} s"))
+        }
+        Statut::Redemarrage {
+            tentative,
+            dans_s,
+            raison,
+        } => journal::avertir(&format!(
+            "Cœur arrêté ({raison}) : relance n° {tentative} dans {dans_s} s"
+        )),
+        Statut::Erreur { message } => journal::erreur(&format!("Cœur en erreur : {message}")),
+        Statut::Arret => journal::info("Arrêt du cœur demandé"),
+    }
 }
 
 pub fn lire_acces(chemins: &Chemins) -> Option<(String, String)> {
@@ -306,12 +333,14 @@ fn lancer(exe: &Path, chemins: &Chemins) -> Result<Child, String> {
     let erreurs = fichier.try_clone().map_err(|e| e.to_string())?;
     // Adresse d'un cœur précédent qui ne répond plus : on la retire pour ne pas la suivre.
     let _ = fs::remove_file(&chemins.interface);
-    commande(exe, Some(&chemins.dossier))
+    let enfant = commande(exe, Some(&chemins.dossier))
         .arg("superviseur")
         .stdout(fichier)
         .stderr(erreurs)
         .spawn()
-        .map_err(|e| format!("lancement impossible : {e}"))
+        .map_err(|e| format!("lancement impossible : {e}"))?;
+    journal::info(&format!("Cœur lancé (PID {})", enfant.id()));
+    Ok(enfant)
 }
 
 // --- Arrêt -----------------------------------------------------------------------------------
@@ -367,6 +396,7 @@ fn changer_statut(app: &AppHandle, statut: Statut) {
         change
     };
     if change {
+        journaliser_statut(&statut);
         let _ = app.emit("statut-coeur", instantane(app));
         fenetres::suivre_statut(app, &statut);
         barre::mettre_a_jour(app);
@@ -408,6 +438,7 @@ fn surveiller(app: AppHandle) {
         }
     };
     coeur.interne.lock().unwrap().chemins = Some(chemins.clone());
+    journal::definir_dossier(chemins.racine.join("journaux"));
 
     // Retour à la version précédente : restaurer les données avant de relancer (EF-INS-07).
     if let Err(message) = maj::appliquer_retour_en_attente(&app, &exe, &chemins) {

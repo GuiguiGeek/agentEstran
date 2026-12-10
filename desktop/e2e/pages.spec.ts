@@ -21,7 +21,7 @@ async function sansDefilementHorizontal(page: Page): Promise<void> {
 const ERREUR = {
   statut: { etat: "erreur", message: "Le cœur d'Estran s'est arrêté 6 fois en 10 minutes." },
   resume: null,
-  journal: "/home/exemple/.local/share/estran/superviseur.log",
+  journal: "/home/exemple/.local/share/estran/journaux/superviseur.log",
   version_application: "0.2.0",
 };
 

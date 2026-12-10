@@ -5,7 +5,7 @@
 - bases migrées au démarrage, puis un processus par agent présent dans ``agents/`` ;
 - télémétrie des agents reçue par la liaison et écrite dans ``telemetrie.db`` ;
 - état publié dans ``<racine>/superviseur.json`` (``estran superviseur --etat``), journal
-  dans ``<racine>/superviseur.log`` (rotation 3 × 1 Mo) ;
+  dans ``<racine>/journaux/superviseur.log`` et la table ``journal`` (ADR 0054) ;
 - planification (étape 4.6) : déclencheurs de ``planification.yaml``, file d'entrée et,
   si activé, serveur local des webhooks ;
 - API locale et interface web servies dans le même processus (``api.actif``, étape 1.8),
@@ -27,7 +27,6 @@ import signal
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +63,7 @@ from estran.modules.superviseur.synchro import SynchronisationAutomatique
 from estran.modules.superviseur.verrou import VerrouOccupe, VerrouSuperviseur
 from estran.modules.superviseur.verrous_instance import LanceurVerrouille, VerrousInstance
 from estran.modules.telemetrie import PuitsOTLP, PuitsSQLite, ReleveurMachine
+from estran.modules.telemetrie.journal import Journalisation, configurer_journalisation
 from estran.modules.telemetrie.otlp import en_tetes
 from estran.persistance import DossierDonnees, initialiser
 from estran.persistance.sauvegarde import IdentiteMachine, PointsSauvegarde
@@ -72,7 +72,8 @@ journal = logging.getLogger("estran.superviseur")
 
 NOM_ETAT = "superviseur.json"
 NOM_VERROU = "superviseur.lock"
-NOM_JOURNAL = "superviseur.log"
+#: Journal texte du superviseur, relatif à la racine des données (ADR 0054).
+NOM_JOURNAL = "journaux/superviseur.log"
 
 
 @dataclass(frozen=True)
@@ -137,22 +138,12 @@ def commande_agent(lancement: Lancement, agent: str) -> list[str]:
     return commande
 
 
-def configurer_journal(dossier: DossierDonnees) -> list[logging.Handler]:
-    racine = logging.getLogger("estran")
-    racine.setLevel(logging.INFO)
-    format_ = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
-    fichier = RotatingFileHandler(
-        dossier.racine / NOM_JOURNAL, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
-    )
-    fichier.setFormatter(format_)
-    gestionnaires: list[logging.Handler] = [fichier]
-    if sys.stderr is not None:  # absent sous pythonw (Windows, sans console)
-        console = logging.StreamHandler(sys.stderr)
-        console.setFormatter(format_)
-        gestionnaires.append(console)
-    for g in gestionnaires:
-        racine.addHandler(g)
-    return gestionnaires
+def configurer_journal(dossier: DossierDonnees, config: ConfigEstran) -> Journalisation:
+    """Console, ``journaux/superviseur.log`` et table ``journal`` (purgée par le superviseur)."""
+    return configurer_journalisation(
+        dossier.racine, config.journal, "superviseur", purger=True,
+        nom_fichier=Path(NOM_JOURNAL).name,
+    )  # fmt: skip
 
 
 def executer_superviseur(lancement: Lancement) -> int:
@@ -165,7 +156,7 @@ def executer_superviseur(lancement: Lancement) -> int:
         # Code 0 : le service ne doit pas relancer en boucle un doublon.
         print(exc, file=sys.stderr)
         return 0
-    gestionnaires = configurer_journal(dossier)
+    journalisation = configurer_journal(dossier, lancement.config)
     ancien_bus = definir_bus(BusEvenements())
     puits: PuitsSQLite | None = None
     if lancement.config.telemetrie.actif:
@@ -197,9 +188,7 @@ def executer_superviseur(lancement: Lancement) -> int:
         definir_bus(ancien_bus)
         verrou.liberer()
         journal.info("Superviseur arrêté.")
-        for g in gestionnaires:
-            logging.getLogger("estran").removeHandler(g)
-            g.close()
+        journalisation.fermer()
     return 0
 
 
@@ -259,7 +248,10 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
     tache_passerelle = None
     if lancement.config.superviseur.passerelle_modeles:
         passerelle = GardienPasserelle(
-            lancement.dossier.racine, lancement.config.superviseur, lancement.fichier_env
+            lancement.dossier.racine,
+            lancement.config.superviseur,
+            lancement.fichier_env,
+            journal=lancement.config.journal,
         )
         passerelle.preparer()
         tache_passerelle = asyncio.create_task(

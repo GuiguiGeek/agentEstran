@@ -63,7 +63,7 @@ class ProcessusLocal:
             if message is None:
                 texte = ligne.decode("utf-8", errors="replace").rstrip()
                 if texte:
-                    journal.info("[%s] %s", self.agent, texte)
+                    journal.info("[%s] %s", self.agent, texte, extra={"agent": self.agent})
                 continue
             yield message
 
@@ -101,7 +101,8 @@ class ProcessusLocal:
                 return
             texte = ligne.decode("utf-8", errors="replace").rstrip()
             if texte:
-                journal.info("[%s] %s", self.agent, texte)
+                # Hors journal de l'agent : pile d'un plantage, avertissement d'une bibliothèque.
+                journal.warning("[%s] %s", self.agent, texte, extra={"agent": self.agent})
 
 
 class LanceurLocal:

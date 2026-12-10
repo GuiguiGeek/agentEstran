@@ -351,7 +351,7 @@ export class ErreurApi extends Error {
   }
 }
 
-async function requete<T>(chemin: string, init?: RequestInit): Promise<T> {
+export async function requete<T>(chemin: string, init?: RequestInit): Promise<T> {
   const reponse = await fetch(chemin, {
     ...init,
     headers: {

@@ -27,6 +27,7 @@ Commandes du squelette :
   estran agent <nom>   (lancé par le superviseur)
   estran bureau preparer | exporter --dossier D   (application de bureau)
   estran interface [--racine DOSSIER] [--port N] [--ouvrir] [--mot-de-passe]
+  estran journaux afficher|niveaux|niveau|fichiers  (journaux de débogage, ADR 0054)
   estran assistant [--reseau] [--port N] [--ouvrir] [--reprendre]
   estran rag modele telecharger | etat [--racine DOSSIER]
   estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL | --web URL) [--nom SOURCE]
@@ -52,6 +53,7 @@ from estran.cli_bureau import ajouter_analyseur as ajouter_analyseur_bureau
 from estran.cli_competences import ajouter_commandes as ajouter_commandes_competences
 from estran.cli_competences import executer as executer_competences
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
+from estran.cli_journaux import ajouter_analyseur as ajouter_analyseur_journaux
 from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
 from estran.cli_migration import ajouter_analyseurs as ajouter_analyseurs_migration
@@ -388,6 +390,7 @@ def _analyseur() -> argparse.ArgumentParser:
     ajouter_analyseur_proactif(sous)
     ajouter_analyseurs_multi_agents(sous)
     ajouter_analyseur_alertes(sous)
+    ajouter_analyseur_journaux(sous)
     ajouter_analyseur_bureau(sous)
     ajouter_analyseurs_migration(sous)
     return p
@@ -587,12 +590,18 @@ def _commande_interface(args: argparse.Namespace) -> int:
             print("Premier lancement : l'assistant de configuration s'ouvre à cette adresse.")
     if args.ouvrir:
         webbrowser.open(serveur.url)
+    from estran.modules.telemetrie.journal import configurer_journalisation
+
+    journalisation = configurer_journalisation(
+        dossier.racine, config.journal, "assistant" if mode_assistant else "interface"
+    )
     try:
         asyncio.run(serveur.servir())
     except KeyboardInterrupt:
         pass
     finally:
         contexte.fermer()
+        journalisation.fermer()
     return 0
 
 
@@ -1225,6 +1234,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_migration import commande_depot, commande_migration
 
         return commande_depot(args) if args.commande == "depot" else commande_migration(args)
+    if args.commande == "journaux":
+        from estran.cli_journaux import commande_journaux
+
+        return commande_journaux(args)
     if args.commande == "alertes":
         from estran.cli_alertes import commande_alertes
 
