@@ -214,10 +214,12 @@ function FicheCarte({ carte, agent, deplacer }: { carte: Carte; agent: string; d
   );
 }
 
-function NouvelleCarte(props: {
+export function NouvelleCarte(props: {
   agent: string;
   projets: string[];
   apres: (carte: Carte) => void;
+  /** Texte du bouton ; « Nouvelle carte » par défaut. */
+  libelle?: string;
 }) {
   const [projet, setProjet] = useState("");
   const [titre, setTitre] = useState("");
@@ -239,7 +241,7 @@ function NouvelleCarte(props: {
         }
       }}
     >
-      <Button className="bouton">Nouvelle carte</Button>
+      <Button className="bouton">{props.libelle ?? "Nouvelle carte"}</Button>
       <ModalOverlay className="voile" isDismissable>
         <Modal className="fenetre">
           <Dialog>

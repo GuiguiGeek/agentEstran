@@ -1,11 +1,15 @@
-// État du superviseur et des agents, avec suspension, reprise et message au propriétaire.
+// Écran d'accueil : demandes d'approbation, état du superviseur et des agents. Les actions
+// fréquentes y tiennent en deux clics au plus (EF-GUI-04) : approuver ou refuser une demande,
+// créer une tâche, suspendre un agent.
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, Form } from "react-aria-components";
-import { api, dateLisible, LIBELLES_ETATS_AGENT } from "../api";
-import type { EtatAgent } from "../api";
+import { api, dateLisible, LIBELLES_ETATS_AGENT, montant } from "../api";
+import type { DemandeApprobation, EtatAgent } from "../api";
 import { ChampTexte } from "../composants/Champs";
+import { BoutonSuppression } from "../composants/Confirmation";
 import { useDirect } from "../direct";
+import { NouvelleCarte } from "./Kanban";
 
 const CLASSES_ETAT: Record<string, string> = {
   actif: "succes",
@@ -27,6 +31,7 @@ export function PageAgents() {
   const sup = etat.superviseur;
   return (
     <>
+      <Approbations />
       <section aria-labelledby="titre-superviseur" className="carte-surface">
         <h2 id="titre-superviseur">Superviseur</h2>
         <dl className="details">
@@ -141,6 +146,18 @@ function FicheAgent({ agent, commandes }: { agent: EtatAgent; commandes: boolean
           </div>
         ) : null}
       </dl>
+      <div className="actions">
+        <NouvelleCarte
+          agent={agent.nom}
+          projets={[]}
+          libelle={`Nouvelle tâche pour ${agent.nom}`}
+          apres={(carte) => {
+            const texte = `Tâche « ${carte.titre} » créée.`;
+            setRetour({ texte, erreur: false });
+            annoncer(`${agent.nom} : ${texte}`);
+          }}
+        />
+      </div>
       {commandes ? (
         <>
           <div className="actions">
@@ -157,6 +174,15 @@ function FicheAgent({ agent, commandes }: { agent: EtatAgent; commandes: boolean
                 Suspendre {agent.nom}
               </Button>
             )}
+            <BoutonSuppression
+              libelle="Supprimer"
+              cible={`l'agent « ${agent.nom} »`}
+              consequence={`Son dossier (kanban, mémoire, index) part dans la corbeille de la racine des données ; son profil est retiré. Un agent doit être suspendu avant d'être supprimé.`}
+              onConfirmer={async () => {
+                await api.supprimerAgent(agent.nom);
+                annoncer(`Agent ${agent.nom} supprimé.`);
+              }}
+            />
           </div>
           <Form
             className="formulaire-message"
@@ -185,5 +211,104 @@ function FicheAgent({ agent, commandes }: { agent: EtatAgent; commandes: boolean
         </p>
       ) : null}
     </article>
+  );
+}
+
+const LIBELLES_CATEGORIES: Record<string, string> = {
+  lecture: "lecture",
+  ecriture: "écriture",
+  modification_fichiers: "modification de fichiers",
+  suppression: "suppression",
+  execution: "exécution",
+  reseau: "réseau",
+  envoi_externe: "envoi externe",
+  publication: "publication",
+  depense: "dépense",
+  identifiants: "identifiants",
+};
+
+function Approbations() {
+  const { annoncer } = useDirect();
+  const [demandes, setDemandes] = useState<DemandeApprobation[] | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [retour, setRetour] = useState<string | null>(null);
+
+  const lire = useCallback(() => {
+    api
+      .approbations()
+      .then((r) => {
+        setDemandes(r.demandes);
+        setErreur(null);
+      })
+      .catch((e: Error) => setErreur(e.message));
+  }, []);
+
+  useEffect(() => {
+    lire();
+    const minuterie = window.setInterval(lire, 10_000);
+    return () => window.clearInterval(minuterie);
+  }, [lire]);
+
+  async function repondre(d: DemandeApprobation, reponse: "approuvee" | "refusee") {
+    try {
+      const r = await api.repondreApprobation(d.id, reponse);
+      const texte = `Demande « ${d.titre_carte || d.carte} » ${reponse === "approuvee" ? "approuvée" : "refusée"}${
+        r.agent_reveille ? " ; l'agent reprend la carte." : "."
+      }`;
+      setRetour(texte);
+      annoncer(texte);
+    } catch (e) {
+      setErreur((e as Error).message);
+    }
+    lire();
+  }
+
+  return (
+    <section aria-labelledby="titre-approbations" className="carte-surface">
+      <h2 id="titre-approbations">Demandes d'approbation{demandes?.length ? ` (${demandes.length})` : ""}</h2>
+      {erreur ? (
+        <p className="message erreur" role="alert">
+          {erreur}
+        </p>
+      ) : null}
+      {demandes === null ? (
+        <p>Chargement…</p>
+      ) : demandes.length === 0 ? (
+        <p>Aucune demande en attente.</p>
+      ) : (
+        <ul className="liste-propositions" aria-label="Demandes en attente">
+          {demandes.map((d) => (
+            <li key={d.id}>
+              <article aria-labelledby={`demande-${d.id}`}>
+                <h3 id={`demande-${d.id}`}>
+                  {d.agent} : {d.titre_carte || d.carte}
+                </h3>
+                <p>{d.raison || "Aucune raison donnée."}</p>
+                <p className="petit attenue">
+                  {d.outil ? `Outil ${d.outil}` : d.nature}
+                  {d.categories.length ? ` · ${d.categories.map((c) => LIBELLES_CATEGORIES[c] ?? c).join(", ")}` : ""}
+                  {d.cout_estime !== null ? ` · coût estimé ${montant(d.cout_estime)} $` : ""}
+                  {d.expiration ? ` · expire le ${dateLisible(d.expiration)}` : ""}
+                </p>
+                {d.consequences ? <p className="petit">Conséquences : {d.consequences}</p> : null}
+                <div className="actions">
+                  <Button className="bouton" onPress={() => void repondre(d, "approuvee")}>
+                    Approuver<span className="visuellement-cache"> « {d.titre_carte || d.carte} »</span>
+                  </Button>
+                  <Button className="bouton secondaire" onPress={() => void repondre(d, "refusee")}>
+                    Refuser<span className="visuellement-cache"> « {d.titre_carte || d.carte} »</span>
+                  </Button>
+                </div>
+              </article>
+            </li>
+          ))}
+        </ul>
+      )}
+      {retour ? (
+        <p className="message succes" role="status">
+          {retour}
+        </p>
+      ) : null}
+    </section>
   );
 }

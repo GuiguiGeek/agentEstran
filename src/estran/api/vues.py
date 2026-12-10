@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from estran.interfaces.types import EtatCarte
 from estran.persistance import DossierDonnees
 from estran.persistance.objets import MagasinObjets
 
@@ -482,10 +483,12 @@ def _agents(dossier: DossierDonnees, filtres: Filtres) -> list[str]:
 
 
 def vue_kanban(dossier: DossierDonnees, filtres: Filtres) -> dict[str, Any]:
-    """Cartes par état, débit par jour, temps de cycle et flux cumulé (créées, terminées).
+    """Cartes par état, débit par jour, temps de cycle et flux cumulé.
 
-    Le kanban ne garde pas l'historique des transitions : le flux cumulé se lit dans les
-    dates de création et de dernière modification des cartes terminées (ADR 0037).
+    Deux flux cumulés : cartes créées et terminées (dates de création et de dernière
+    modification, ADR 0037), et nombre de cartes dans chaque état à la fin de chaque jour,
+    lu dans l'historique ``transition_carte`` (ADR 0048). Une carte née avant cet historique
+    compte dans son état actuel depuis sa création.
     """
     jours = max(1, filtres.minutes // 1440 or 1)
     debut = (filtres.fin - timedelta(days=jours - 1)).date()
@@ -495,6 +498,7 @@ def vue_kanban(dossier: DossierDonnees, filtres: Filtres) -> dict[str, Any]:
     terminees: Counter[str] = Counter()
     cycles: list[float] = []
     avant_creees = avant_terminees = 0
+    etats_jour: dict[str, list[int]] = defaultdict(lambda: [0] * len(dates))
     for agent in _agents(dossier, filtres):
         with _lecture(dossier.agent_db(agent)) as cnx:
             projet = ""
@@ -528,6 +532,7 @@ def vue_kanban(dossier: DossierDonnees, filtres: Filtres) -> dict[str, Any]:
                     depart = datetime.strptime(premiere or cree, FORMAT)
                     fin = datetime.strptime(modifie, FORMAT)
                     cycles.append(max(0.0, (fin - depart).total_seconds() / 3600))
+            _etats_par_jour(cnx, projet, valeurs, dates, etats_jour)
     cumul_c, cumul_t = avant_creees, avant_terminees
     flux_creees, flux_terminees = [], []
     for d in dates:
@@ -541,12 +546,50 @@ def vue_kanban(dossier: DossierDonnees, filtres: Filtres) -> dict[str, Any]:
         "jours": dates,
         "debit": [terminees.get(d, 0) for d in dates],
         "flux_cumule": {"creees": flux_creees, "terminees": flux_terminees},
+        "flux_par_etat": [
+            {"etat": e.value, "valeurs": etats_jour[e.value]}
+            for e in EtatCarte
+            if any(etats_jour.get(e.value, ()))
+        ],
         "temps_cycle_h": {
             "cartes": len(cycles),
             "median": round(cycles[len(cycles) // 2], 2) if cycles else None,
             "max": round(cycles[-1], 2) if cycles else None,
         },
     }
+
+
+def _etats_par_jour(
+    cnx: sqlite3.Connection | None,
+    projet: str,
+    valeurs: list[Any],
+    dates: list[str],
+    etats_jour: dict[str, list[int]],
+) -> None:
+    """Ajoute à ``etats_jour`` l'état de chaque carte à la fin de chaque jour (ADR 0048)."""
+    historique: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for id_carte, le, vers in _requete(
+        cnx,
+        "SELECT t.carte_id, t.le, t.vers FROM transition_carte t JOIN carte c "
+        f"ON c.id = t.carte_id WHERE 1 = 1{projet.replace('projet_id', 'c.projet_id')} "
+        "ORDER BY t.le, t.rowid",
+        valeurs,
+    ):
+        historique[id_carte].append((le, vers))
+    for id_carte, cree, modifie, etat in _requete(
+        cnx, f"SELECT id, cree_le, modifie_le, etat FROM carte WHERE 1 = 1{projet}", valeurs
+    ):
+        etapes = historique.get(id_carte) or [(cree, etat)]
+        if etapes[-1][1] != etat:  # état changé hors du kanban (import, réparation)
+            etapes = [*etapes, (modifie, etat)]
+        i, courant = 0, None
+        for j, jour in enumerate(dates):
+            fin = f"{jour}T23:59:59.999999Z"
+            while i < len(etapes) and etapes[i][0] <= fin:
+                courant = etapes[i][1]
+                i += 1
+            if courant is not None:
+                etats_jour[courant][j] += 1
 
 
 # --- Reçus (EF-TDB-06) ------------------------------------------------------------------

@@ -303,6 +303,7 @@ export type VueKanban = {
   jours: string[];
   debit: number[];
   flux_cumule: { creees: number[]; terminees: number[] };
+  flux_par_etat: { etat: string; valeurs: number[] }[];
   temps_cycle_h: { cartes: number; median: number | null; max: number | null };
 };
 
@@ -377,6 +378,75 @@ async function requete<T>(chemin: string, init?: RequestInit): Promise<T> {
 }
 
 export type Session = { authentification: boolean; configure: boolean; connecte: boolean };
+
+export type DemandeApprobation = {
+  id: string;
+  agent: string;
+  projet: string;
+  carte: string;
+  titre_carte: string;
+  nature: string;
+  outil: string | null;
+  parametres: Record<string, unknown>;
+  categories: string[];
+  raison: string;
+  cout_estime: number | null;
+  consequences: string;
+  cree_le: string | null;
+  expiration: string | null;
+};
+
+export type EntreeBible = {
+  id: string;
+  projet: string;
+  nature: "decision" | "action" | "note";
+  date: string | null;
+  carte: string | null;
+  boucle: string | null;
+  enonce: string;
+  alternatives: string[];
+  justification: string;
+  auteur: string;
+  statut: "active" | "remplacee" | "annulee";
+  remplacee_par: string | null;
+  cible: string | null;
+  details: Record<string, unknown>;
+};
+
+export type Bible = {
+  agents: string[];
+  agent: string | null;
+  projets: string[];
+  projet: string | null;
+  entrees: EntreeBible[];
+};
+
+export type Souvenir = {
+  id: string;
+  etage: "projet" | "transprojet" | "archive";
+  projet: string | null;
+  contenu: string;
+  confiance: number;
+  usages: number;
+  statut: string;
+  cree_le: string | null;
+  modifie_le: string | null;
+};
+
+export type SourceRag = { agent: string; nom: string; type: string; cible: string; intervalle_minutes: number };
+
+export type Competence = {
+  id: string;
+  nom: string;
+  version: number;
+  description: string;
+  contenu: string;
+  agent: string | null;
+  partagee: boolean;
+  statut: string;
+  origine: string;
+  modifie_le: string | null;
+};
 
 export const api = {
   session: () => requete<Session>("/api/session"),
@@ -458,6 +528,37 @@ export const api = {
   vueContexte: (f: FiltresVue) => requete<VueContexte>(`/api/vues/contexte?${parametresVue(f)}`),
   vueRoutage: (f: FiltresVue) => requete<VueRoutage>(`/api/vues/routage?${parametresVue(f)}`),
   vueRag: (f: FiltresVue) => requete<VueRag>(`/api/vues/rag?${parametresVue(f)}`),
+  approbations: () => requete<{ demandes: DemandeApprobation[] }>("/api/approbations"),
+  repondreApprobation: (id: string, reponse: "approuvee" | "refusee" | "modifiee", commentaire = "") =>
+    requete<{ agent_reveille: boolean }>(`/api/approbations/${encodeURIComponent(id)}`, {
+      method: "POST",
+      body: JSON.stringify({ reponse, commentaire }),
+    }),
+  bible: (p: { agent?: string; projet?: string; nature?: string; q?: string; toutes?: boolean }) => {
+    const params = new URLSearchParams();
+    for (const [cle, valeur] of Object.entries(p)) if (valeur) params.set(cle, String(valeur));
+    return requete<Bible>(`/api/bible?${params}`);
+  },
+  memoire: (agent: string) =>
+    requete<{ souvenirs: Souvenir[] }>(`/api/agents/${encodeURIComponent(agent)}/memoire`),
+  supprimerSouvenir: (agent: string, id: string) =>
+    requete<unknown>(`/api/agents/${encodeURIComponent(agent)}/memoire/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  sourcesRag: () => requete<{ sources: SourceRag[] }>("/api/rag/sources"),
+  retirerSource: (agent: string, nom: string) =>
+    requete<{ portions_retirees: number }>(
+      `/api/agents/${encodeURIComponent(agent)}/rag/sources/${encodeURIComponent(nom)}`,
+      { method: "DELETE" },
+    ),
+  competences: () => requete<{ competences: Competence[] }>("/api/competences"),
+  supprimerAgent: (agent: string) =>
+    requete<{ corbeille: string }>(`/api/agents/${encodeURIComponent(agent)}`, { method: "DELETE" }),
+  suspendreAgent: (agent: string, suspendu: boolean) =>
+    requete<unknown>(`/api/agents/${encodeURIComponent(agent)}/suspension`, {
+      method: "PUT",
+      body: JSON.stringify({ suspendu, motif: suspendu ? "Suspendu depuis l'interface." : undefined }),
+    }),
   essaiRag: (agent: string, requete_: string) =>
     requete<EssaiRag>("/api/rag/essai", { method: "POST", body: JSON.stringify({ agent, requete: requete_ }) }),
   vueMemoire: (f: FiltresVue) => requete<VueMemoire>(`/api/vues/memoire?${parametresVue(f)}`),

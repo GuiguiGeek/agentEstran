@@ -209,8 +209,11 @@ ACC-10, QUA-02. Rapport : [recette du lot 7](recette/lot-7.md).
 - [x] RAG : connecteur e-mail IMAP, surveillance des sources, retrait d'une source,
       réindexation au changement d'embedding, requête d'essai, citations (RAG-02, 03, 09,
       10, 12, 13 ; [ADR 0047](adr/0047-rag-email-surveillance-et-reindexation.md)).
-- [ ] Interface : formulaires de configuration, bible consultable, confirmations, WebAuthn,
-      flux cumulé du kanban, compétences partagées (GUI-03 à 06, QUA-03).
+- [x] Interface : approbations et actions fréquentes sur l'accueil, bible consultable,
+      confirmations nommées, système de composants vérifié, flux cumulé du kanban par état,
+      mémoire, sources et compétences partagées (GUI-04 à 06, QUA-03 ;
+      [ADR 0048](adr/0048-interface-de-consolidation.md)).
+- [ ] Interface : formulaires de configuration et clés d'accès WebAuthn (GUI-03).
 - [ ] Jeu de tâches de référence, audit RGAA et déclaration d'accessibilité, outils
       d'endurance et de charge (QUA-06, ACC-10, QUA-02).
 

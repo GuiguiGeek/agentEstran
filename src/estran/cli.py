@@ -548,6 +548,7 @@ def _commande_interface(args: argparse.Namespace) -> int:
         dossier,
         fichier_interface,
         points=points,
+        dossier_config=dossier_config,
         acces=gardien_pour(config.api, dossier.racine),
         depot_etat=config.depot_etat,
         assistant=assistant,

@@ -47,3 +47,73 @@ test("EF-RAG-12 tester une requête et voir la contribution de chaque niveau", a
   await expect(premier.getByRole("rowheader")).toContainText("documents/marees.md");
   await expect(premier).toContainText("Plein texte");
 });
+
+test("EF-GUI-04 approuver et créer une tâche en deux clics depuis l'accueil", async ({ page }) => {
+  await page.goto("/#/");
+  const demandes = page.getByRole("region", { name: /Demandes d'approbation/ });
+  const demande = demandes.getByRole("article", { name: /Publier la version 0.7/ });
+  await expect(demande).toBeVisible();
+  // Un clic : approuver.
+  await demande.getByRole("button", { name: /Approuver/ }).click();
+  await expect(demandes.getByRole("status")).toContainText("approuvée ; l'agent reprend la carte.");
+  await expect(demande).toHaveCount(0);
+  // Deux clics : ouvrir le formulaire, puis créer (la saisie n'est pas un clic).
+  await page.getByRole("button", { name: "Nouvelle tâche pour principal" }).click();
+  const fenetre = page.getByRole("dialog", { name: "Nouvelle carte pour principal" });
+  await fenetre.getByLabel("Projet").fill("Estran");
+  await fenetre.getByLabel("Titre").fill("Tâche créée depuis l'accueil");
+  await fenetre.getByRole("button", { name: "Créer la carte" }).click();
+  await expect(page.getByText("Tâche « Tâche créée depuis l'accueil » créée.")).toBeVisible();
+  // Mettre en pause : un clic sur la fiche de l'agent.
+  await expect(page.getByRole("button", { name: "Suspendre principal" })).toBeVisible();
+});
+
+test("EF-QUA-03 la bible rend décisions et actions retrouvables", async ({ page }) => {
+  await page.goto("/#/bible");
+  await expect(page.getByRole("heading", { level: 1, name: "Bible des projets" })).toBeVisible();
+  const decision = page.getByRole("article", { name: "SQLite pour la persistance" });
+  await expect(decision).toContainText("Alternatives écartées : PostgreSQL ; fichiers JSON");
+  await expect(page.getByRole("article", { name: "Étiquette v0.6 poussée" })).toContainText("git_push");
+  await page.getByLabel("Rechercher").fill("persistance");
+  await page.getByRole("button", { name: "Chercher" }).click();
+  await expect(page.getByRole("heading", { name: /Estran : 1 entrée pour « persistance »/ })).toBeVisible();
+  await expect(page.getByRole("article", { name: "Étiquette v0.6 poussée" })).toHaveCount(0);
+});
+
+test("EF-GUI-05 toute suppression nomme ce qui sera supprimé", async ({ page }) => {
+  // Agent : la fenêtre le nomme, « Garder » ne supprime rien.
+  await page.goto("/#/");
+  await page.getByRole("button", { name: "Supprimer l'agent « veilleur »" }).click();
+  let fenetre = page.getByRole("alertdialog", { name: "Supprimer l'agent « veilleur » ?" });
+  await expect(fenetre).toBeVisible();
+  await expect(fenetre.getByRole("button", { name: "Garder" })).toBeFocused();
+  await fenetre.getByRole("button", { name: "Garder" }).click();
+  await expect(fenetre).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 3, name: "veilleur" })).toBeVisible();
+
+  // Souvenir : supprimé après confirmation.
+  await page.goto("/#/connaissances");
+  const memoire = page.getByRole("region", { name: "Mémoire" });
+  await memoire.getByRole("button", { name: /Supprimer le souvenir « Le propriétaire préfère le tutoiement. »/ }).click();
+  fenetre = page.getByRole("alertdialog", { name: "Supprimer le souvenir « Le propriétaire préfère le tutoiement. » ?" });
+  await fenetre.getByRole("button", { name: /^Supprimer le souvenir/ }).click();
+  await expect(fenetre).toHaveCount(0);
+  await expect(memoire.getByText("Le propriétaire préfère le tutoiement.")).toHaveCount(0);
+
+  // Source du RAG : retirée après confirmation.
+  const sources = page.getByRole("region", { name: "Sources du RAG" });
+  await sources.getByRole("button", { name: "Retirer la source « notes » de principal" }).click();
+  fenetre = page.getByRole("alertdialog", { name: "Retirer la source « notes » de principal ?" });
+  await fenetre.getByRole("button", { name: "Retirer la source « notes » de principal" }).click();
+  await expect(sources.getByText("Aucune source déclarée.")).toBeVisible();
+});
+
+test("compétences partagées visibles dans l'interface", async ({ page }) => {
+  await page.goto("/#/connaissances");
+  const competences = page.getByRole("region", { name: "Compétences" });
+  await expect(competences.getByRole("heading", { name: "Partagées dans l'annuaire (1)" })).toBeVisible();
+  await expect(competences.getByRole("article", { name: /publier-une-version/ })).toBeVisible();
+  const fiche = competences.getByRole("article", { name: /publier-une-version/ });
+  await fiche.getByText("Procédure complète de publier-une-version").click();
+  await expect(fiche.getByText("1. Vérifier.")).toBeVisible();
+});

@@ -215,10 +215,46 @@ def test_ef_vis_09_kanban_et_ef_tdb_06_recus(dossier: DossierDonnees) -> None:
     k = vues.vue_kanban(dossier, _f(minutes=7 * 1440))
     assert {e["etat"]: e["cartes"] for e in k["par_etat"]} == {"a_faire": 1, "termine": 1}
     assert k["flux_cumule"]["creees"][-1] == 2 and k["flux_cumule"]["terminees"][-1] == 1
+    # État changé hors du kanban : le dernier jour suit quand même l'état réel.
+    fin = {e["etat"]: e["valeurs"][-1] for e in k["flux_par_etat"]}
+    assert fin == {"a_faire": 1, "termine": 1}
     assert sum(k["debit"]) == 1 and k["temps_cycle_h"]["cartes"] == 1
     assert vues.vue_kanban(dossier, _f(projet="Maison"))["flux_cumule"]["terminees"] == [0]
     recus = vues.recus_carte(dossier, "principal", carte)
     assert len(recus) == 1 and recus[0]["recu"]["tours"] == 3
+
+
+def test_ef_vis_09_flux_cumule_par_etat(dossier: DossierDonnees) -> None:
+    """Nombre de cartes dans chaque état à la fin de chaque jour (ADR 0048)."""
+    jours = [(MAINTENANT - timedelta(days=n)).replace(hour=12) for n in (2, 1, 0)]
+    horloge = iter([jours[0], jours[0]])
+
+    async def preparer() -> None:
+        kanban = KanbanSQLite(
+            dossier.agent_db("principal"), horloge=lambda: next(horloge, jours[1])
+        )
+        try:
+            await kanban.creer(Carte(projet="Estran", titre="Une"))
+            await kanban.creer(Carte(projet="Estran", titre="Deux"))
+            prise = await kanban.prendre_prochaine("principal", 3600 * 72)
+            assert prise is not None
+        finally:
+            kanban.fermer()
+
+    asyncio.run(preparer())
+    with closing(sqlite3.connect(dossier.agent_db("principal"))) as cnx, cnx:
+        # Carte d'avant l'historique : comptée dans son état actuel depuis sa création.
+        cnx.execute(
+            "INSERT INTO carte (id, projet_id, titre, description, priorite, etat, criteres, "
+            "mode_validation, auteur, rang, nb_escalades, revision, cree_le, modifie_le, "
+            "version_schema) SELECT 'ANCIENNE', projet_id, 't', '', 3, 'bloque', '[]', "
+            "'auto_evaluation', 'proprietaire', 0, 0, 0, ?, ?, 5 FROM carte LIMIT 1",
+            (jours[1].strftime(vues.FORMAT),) * 2,
+        )
+    k = vues.vue_kanban(dossier, _f(minutes=3 * 1440))
+    flux = {e["etat"]: e["valeurs"] for e in k["flux_par_etat"]}
+    assert flux == {"a_faire": [2, 1, 1], "en_cours": [0, 1, 1], "bloque": [0, 1, 1]}
+    assert [e["etat"] for e in k["flux_par_etat"]] == ["a_faire", "en_cours", "bloque"]
 
 
 def test_ef_vis_10_inter_agents(dossier: DossierDonnees) -> None:

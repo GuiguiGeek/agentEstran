@@ -52,7 +52,7 @@ from estran.interfaces.types import Acteur, Carte, EtatCarte, ModeValidation
 from estran.persistance.identifiants import nouvel_ulid
 from estran.persistance.moteur import creer_moteur
 from estran.persistance.schema.agent import Carte as LigneCarte
-from estran.persistance.schema.agent import Dependance, Projet
+from estran.persistance.schema.agent import Dependance, Projet, TransitionCarte
 from estran.persistance.schema.socle import maintenant
 
 __all__ = ["CHAMPS_MODIFIABLES", "KanbanSQLite"]
@@ -263,7 +263,14 @@ class KanbanSQLite:
         )
         if resultat.rowcount != 1:
             raise ConflitConcurrent(f"La carte {ligne.id} a changé entre-temps : relire.")
+        vers = valeurs.get("etat")
+        if vers is not None and vers != ligne.etat:
+            self._journaliser(session, ligne.id, ligne.etat, vers)
         return self._ligne(session, ligne.id)
+
+    def _journaliser(self, session: Session, id_carte: str, de: str | None, vers: str) -> None:
+        """Garde la trace du changement d'état, pour le flux cumulé par état (ADR 0048)."""
+        session.add(TransitionCarte(carte_id=id_carte, de=de, vers=vers, le=self._horloge()))
 
     def _bail_valide(self, ligne: LigneCarte, agent: str) -> bool:
         return (
@@ -331,6 +338,7 @@ class KanbanSQLite:
         )
         session.add(ligne)
         session.flush()
+        self._journaliser(session, ligne.id, None, ligne.etat)
         for requise in dict.fromkeys(carte.dependances):
             self._ajouter_dependance(session, ligne.id, requise)
         return ligne.id

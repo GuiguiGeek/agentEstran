@@ -87,7 +87,8 @@ test("EF-VIS-07 09 10 mémoire, flux du kanban et inter-agents", async ({ page }
   await expect(page.getByRole("heading", { name: "File de validation (1)" })).toBeVisible();
   await expect(page.getByText("Les tests tournent sous Linux seul.", { exact: false })).toBeVisible();
   await ouvrir(page, "kanban", "Flux du kanban");
-  await expect(page.getByRole("img", { name: /Flux cumulé/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Flux cumulé : cartes/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Flux cumulé par état/ })).toBeVisible();
   await ouvrir(page, "inter-agents", "Inter-agents");
   await expect(page.getByRole("img", { name: /Agent principal : 2 messages envoyés/ })).toBeVisible();
   await expect(page.getByText(/Nouvelle version de SQLite publiée/)).toBeVisible();
