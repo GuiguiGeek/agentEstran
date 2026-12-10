@@ -169,8 +169,10 @@ Monitoring, en deux pull requests :
       d'instance pris au lancement, export `.zip`, sources RAG déclarées et reconstruction
       des index (EF-MIG-01 à 05, ET-SAV-05) ([ADR 0041](adr/0041-coffre-et-depot-distant.md),
       [ADR 0042](adr/0042-migration-entre-machines.md)).
-- [ ] 5.4 Assistant de premier lancement web, y compris « Restaurer depuis un dépôt » et
-      installation sans écran (EF-INS-03 à 06, 09, EF-THM-11, ET-PLT-06 ; ADR 0043).
+- [x] 5.4 Assistant de premier lancement web, y compris « Restaurer depuis un dépôt » et
+      installation sans écran par code à usage unique, vérifications immédiates et reprise
+      des étapes passées (EF-INS-03 à 06, 09, EF-THM-11, ET-PLT-06 ;
+      [ADR 0043](adr/0043-assistant-de-premier-lancement.md)).
 - [x] 5.5 Application de bureau Tauri (fenêtre, barre système, cœur gelé en processus compagnon
       surveillé), installateurs NSIS, DMG, AppImage, .deb, .rpm et .deb arm64 par workflow
       manuel, signatures minisign et empreintes, mises à jour avec point de sauvegarde et

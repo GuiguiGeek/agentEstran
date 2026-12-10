@@ -7,6 +7,18 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Assistant de premier lancement, lot 5 (ADR 0043) : partie de l'interface web, dans la
+  fenêtre de bureau ou un navigateur ; réglages d'adaptation et langue dès le premier écran,
+  avant le mot de passe ; compte propriétaire ; nouvelle installation ou restauration depuis
+  un dépôt GitHub, un dossier ou une archive d'export ; machine détectée et profil proposé
+  avec ce qui ne tournera pas ici ; clés d'API essayées sans frais puis rangées au coffre,
+  serveur de modèles local vérifié, `roles.yaml` refait avec les seuls modèles utilisables ;
+  premier agent ; bot Telegram vérifié et identifiant du propriétaire retrouvé ; première
+  source de documents vérifiée puis indexée en arrière-plan. Chaque étape se passe et se
+  reprend (page « Configuration ») ; les fichiers de `config/` sont modifiés sans perdre
+  leurs commentaires. `estran assistant --reseau` ouvre l'assistant au réseau local pour
+  une installation sans écran, protégé par un code à usage unique, et s'arrête à la fin
+  (EF-INS-03 à 06, 09, EF-THM-11, ET-PLT-06).
 - Application de bureau et installateurs (lot 5, ADR 0044 et 0045) : application Tauri 2
   (`desktop/`) qui lance le cœur gelé par PyInstaller comme processus compagnon, le relance
   après un crash et affiche un état clair s'il ne répond pas ; icône de barre système avec

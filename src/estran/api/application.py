@@ -59,6 +59,8 @@ from starlette.staticfiles import StaticFiles
 
 from estran import __version__
 from estran.api import vues
+from estran.api.acces_distant import COOKIE_INVITATION
+from estran.api.assistant import CHEMIN_CODE, CHEMINS_INSTALLATION, ajouter_routes_assistant
 from estran.api.authentification import COOKIE, MotDePasseFaible, TropDEssais
 from estran.api.bureau import (
     EN_TETE_BUREAU,
@@ -182,6 +184,31 @@ def _erreur(statut: int, message: str) -> JSONResponse:
     return JSONResponse({"detail": message}, status_code=statut)
 
 
+def _controle_acces(contexte: ContexteApi, request: Request) -> Response | None:
+    """Session (ADR 0038), premier écran sans session et invitation réseau (ADR 0043)."""
+    chemin = request.url.path
+    if not chemin.startswith("/api/"):
+        return None
+    distant = contexte.distant
+    if (
+        distant is not None
+        and not contexte.requete_locale(request)
+        and chemin not in {"/api/session", CHEMIN_CODE, "/api/assistant", "/api/theme.css"}
+        and not distant.invitation_valide(request.cookies.get(COOKIE_INVITATION))
+        and not contexte.session_valide(request)
+    ):
+        return _erreur(401, "Code d'accès requis : saisissez le code affiché sur la machine.")
+    acces = contexte.acces
+    if acces is None or chemin in CHEMINS_PUBLICS or chemin in {CHEMIN_CODE, "/api/assistant"}:
+        return None
+    if acces.valider(request.cookies.get(COOKIE)):
+        return None
+    if not acces.configure and chemin in CHEMINS_INSTALLATION:
+        # Premier lancement : affichage et langue réglables avant le mot de passe (EF-THM-11).
+        return None
+    return _erreur(401, "Session requise : connectez-vous.")
+
+
 def creer_application(contexte: ContexteApi) -> FastAPI:
     app = FastAPI(
         title="Estran : API locale",
@@ -195,34 +222,34 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     async def securite(
         request: Request, suivant: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        hote = _nom_hote(request.headers.get("host", ""))
-        if hote not in HOTES_LOCAUX:
+        distant = contexte.distant
+        hotes = distant.hotes if distant is not None else HOTES_LOCAUX
+        hote = _nom_hote(request.headers.get("host", "")).lower()
+        if hote not in hotes:
             return _erreur(421, "Hôte refusé : l'API locale ne répond qu'aux noms locaux.")
         if request.method not in METHODES_SURES:
             if request.headers.get(EN_TETE_REQUETE) != "1":
                 return _erreur(403, "Requête refusée : en-tête X-Estran manquant.")
             origine = request.headers.get("origin")
-            if origine and _nom_hote(urlsplit(origine).netloc) not in HOTES_LOCAUX:
+            if origine and _nom_hote(urlsplit(origine).netloc).lower() not in hotes:
                 return _erreur(403, "Requête refusée : origine étrangère.")
-        acces = contexte.acces
         chemin = request.url.path
         if chemin.startswith(PREFIXE_BUREAU):
             # Application de bureau : jeton de <racine>/bureau.jeton, jamais de cookie (ADR 0044).
             if not jeton_valide(contexte.jeton_bureau, request.headers.get(EN_TETE_BUREAU)):
                 return _erreur(401, "Jeton de l'application de bureau requis.")
-        elif (
-            acces is not None
-            and chemin.startswith("/api/")
-            and chemin not in CHEMINS_PUBLICS
-            and not acces.valider(request.cookies.get(COOKIE))
-        ):
-            return _erreur(401, "Session requise : connectez-vous.")
+        else:
+            refus = _controle_acces(contexte, request)
+            if refus is not None:
+                return refus
         reponse = await suivant(request)
         reponse.headers.setdefault("Content-Security-Policy", CSP)
         reponse.headers.setdefault("X-Content-Type-Options", "nosniff")
         reponse.headers.setdefault("Referrer-Policy", "no-referrer")
         reponse.headers.setdefault("X-Frame-Options", "DENY")
         return reponse
+
+    ajouter_routes_assistant(app, contexte)
 
     def agent_connu(agent: str) -> str:
         try:

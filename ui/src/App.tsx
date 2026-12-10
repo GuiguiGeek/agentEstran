@@ -10,6 +10,7 @@ import { useAcces } from "./Portail";
 import { PageAgents } from "./pages/Agents";
 import { PageAlertes } from "./pages/Alertes";
 import { PageApparence } from "./pages/Apparence";
+import { PageConfiguration } from "./pages/Configuration";
 import { PageJournal } from "./pages/Journal";
 import { PageKanban } from "./pages/Kanban";
 import { PagePlanification } from "./pages/Planification";
@@ -45,6 +46,7 @@ const PAGES: Page[] = [
   { chemin: "/journal", titre: "Journal", contenu: () => <PageJournal /> },
   { chemin: "/sauvegardes", titre: "Sauvegardes", contenu: () => <PageSauvegardes /> },
   { chemin: "/apparence", titre: "Apparence", contenu: () => <PageApparence /> },
+  { chemin: "/configuration", titre: "Configuration", contenu: () => <PageConfiguration /> },
 ];
 
 function cheminCourant(): string {
