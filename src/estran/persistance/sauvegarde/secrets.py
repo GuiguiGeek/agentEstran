@@ -14,7 +14,7 @@ la règle d'entropie : ils ne mêlent pas les deux casses. Les chemins sont déc
 segments, jugés chacun pour soi.
 
 Les identifiants tirés au hasard par les fournisseurs de modèles ressemblent à des clés mais
-n'en sont pas (ADR 0057) : la règle d'entropie ne s'applique pas à la valeur d'un champ
+n'en sont pas (ADR 0058) : la règle d'entropie ne s'applique pas à la valeur d'un champ
 d'identifiant connu (``id``, ``tool_call_id``, ``signature``…, voir ``CHAMPS_IDENTIFIANTS``),
 ni à un jeton qui porte un préfixe d'identifiant connu (``chatcmpl-``, ``call_``,
 ``toolu_``…). llama.cpp, par exemple, tire les identifiants d'appel d'outil parmi

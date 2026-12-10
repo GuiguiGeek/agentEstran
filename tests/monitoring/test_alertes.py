@@ -164,7 +164,7 @@ def test_alertes_a_etat_rafraichies_puis_resolues(registre: RegistreAlertesSQLit
 
 
 def test_point_de_sauvegarde_non_cree(registre: RegistreAlertesSQLite, tmp_path: Path) -> None:
-    """ADR 0057 : un point bloqué (secret probable…) ouvre une alerte, résolue au point
+    """ADR 0058 : un point bloqué (secret probable…) ouvre une alerte, résolue au point
     réussi suivant ; la sonde du superviseur lit le fichier écrit par ``PointsSauvegarde``."""
     fichier = tmp_path / "sauvegardes" / "dernier_echec.json"
     sondes = SondesSuperviseur(dict, tmp_path / "telemetrie.db", None, None, fichier)  # type: ignore[arg-type]

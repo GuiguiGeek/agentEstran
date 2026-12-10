@@ -605,7 +605,7 @@ def test_scanner_detecte(texte: str) -> None:
         # Clé d'idempotence d'une action, dans le journal et la bible (relevé en endurance).
         '{"cle_idempotence": "01M9FHT6TQM44AB2JTN18GZA2G-1-0-1265d73af2367e09"}',
         # Identifiants d'appel d'outil tirés au hasard par llama.cpp (essai sous Windows,
-        # ADR 0057) : dans les tours, les points de reprise, et en JSON échappé.
+        # ADR 0058) : dans les tours, les points de reprise, et en JSON échappé.
         '{"appels_outils": [{"id": "Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD", "nom": "terminer"}]}',
         '{"role": "tool", "id_appel": "Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD"}',
         '"{\\"tool_call_id\\":\\"Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD\\"}"',
@@ -621,7 +621,7 @@ def test_scanner_ignore(texte: str) -> None:
 def test_point_avec_identifiants_d_appel_llama_cpp(
     points: PointsSauvegarde, donnees: DossierDonnees
 ) -> None:
-    """Essai réel sous Windows (ADR 0057) : les identifiants d'appel d'outil de llama.cpp
+    """Essai réel sous Windows (ADR 0058) : les identifiants d'appel d'outil de llama.cpp
     (32 caractères au hasard) bloquaient le point de fin de carte, dans ``tour.jsonl`` et dans
     les objets ``archive/`` (messages du tour, points de reprise)."""
     ids = peupler(donnees)

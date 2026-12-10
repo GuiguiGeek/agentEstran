@@ -1115,7 +1115,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
 
     @app.post("/api/sauvegardes/autoriser")
     async def autoriser_empreintes(autorisation: EmpreintesAutorisees) -> dict[str, Any]:
-        """Lève des faux positifs : les empreintes vont dans ``.secrets-autorises`` (ADR 0057)."""
+        """Lève des faux positifs : les empreintes vont dans ``.secrets-autorises`` (ADR 0058)."""
         service = service_points()
         try:
             ajoutees = await asyncio.to_thread(

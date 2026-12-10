@@ -3,7 +3,7 @@
 // ligne de commande (« estran sauvegarde restaurer ») : elle exige les agents arrêtés.
 // La section « Dépôt distant » relie le dépôt d'état à GitHub ou à un dossier (EF-VER-07).
 // « Dernier point non créé » montre un échec (souvent un secret probable) tant qu'aucun point
-// n'a réussi depuis, et permet de lever un faux positif par son empreinte (ADR 0057).
+// n'a réussi depuis, et permet de lever un faux positif par son empreinte (ADR 0058).
 
 import { useCallback, useEffect, useState } from "react";
 import { Button, Form } from "react-aria-components";

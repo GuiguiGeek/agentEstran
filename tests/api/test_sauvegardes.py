@@ -87,7 +87,7 @@ def test_indisponible_sans_depot(tmp_path: Path) -> None:
 def test_echec_visible_puis_faux_positif_leve_depuis_l_interface(
     client: TestClient, tmp_path: Path
 ) -> None:
-    """ADR 0057 : un point bloqué par un secret probable apparaît dans la page, et le
+    """ADR 0058 : un point bloqué par un secret probable apparaît dans la page, et le
     propriétaire lève le faux positif par son empreinte sans jamais voir la valeur."""
     jeton = "8Kx2mQ9vR4tL7wZ1pN6bY3cF5hJ0sD8gA2eU"
     carte = {"projet": "Estran", "titre": "Carte", "description": f"jeton {jeton}"}

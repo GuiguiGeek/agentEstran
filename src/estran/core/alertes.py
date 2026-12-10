@@ -7,7 +7,7 @@ Deux sortes de règles :
 
 - **à état**, réévaluées toutes les ``periode_s`` : taux d'erreur anormal, agent muet,
   disque presque plein, fournisseur de modèle indisponible, approbation en attente, point de
-  sauvegarde non créé (résolue par le point réussi suivant, ADR 0057). Une
+  sauvegarde non créé (résolue par le point réussi suivant, ADR 0058). Une
   alerte reste ouverte tant que sa condition dure, puis se résout seule ;
 - **ponctuelles**, nées d'un événement du bus : budget à 80 % ou 100 % (``budget.alerte``),
   boucle sans progrès (``boucle.coupe_circuit``). Elles restent ouvertes jusqu'à

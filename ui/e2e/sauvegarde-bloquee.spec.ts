@@ -1,4 +1,4 @@
-// Point de sauvegarde bloqué par un secret probable (ADR 0057) : la page « Sauvegardes » le
+// Point de sauvegarde bloqué par un secret probable (ADR 0058) : la page « Sauvegardes » le
 // montre, sans la valeur, et lève le faux positif par son empreinte avant de réessayer.
 
 import AxeBuilder from "@axe-core/playwright";
@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 const REGLES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const EMPREINTE = "5c6b31f95c1e91473e622c43010038d3483bc02dcf7a8d236b8453e31f070b30";
 
-test("ADR 0057 un point bloqué est visible et le faux positif se lève", async ({ page }) => {
+test("ADR 0058 un point bloqué est visible et le faux positif se lève", async ({ page }) => {
   let echec: object | null = {
     date: "2026-12-10T22:56:54.000000Z",
     nom: "fin de carte",

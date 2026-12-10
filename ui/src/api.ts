@@ -124,7 +124,7 @@ export type DetectionSecret = {
   empreinte: string;
 };
 
-/** Dernier point de sauvegarde non créé, tant qu'aucun n'a réussi depuis (ADR 0057). */
+/** Dernier point de sauvegarde non créé, tant qu'aucun n'a réussi depuis (ADR 0058). */
 export type EchecSauvegarde = {
   date: string;
   nom: string;

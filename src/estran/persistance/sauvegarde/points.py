@@ -76,7 +76,7 @@ Pause = Callable[[], AbstractContextManager[None]]
 TAILLE_MAX_SCAN = 5 * 1024 * 1024
 
 #: Dernier échec de création d'un point, relatif au dossier de données : lu par la page
-#: « Sauvegardes » (ADR 0057). Effacé au premier point réussi.
+#: « Sauvegardes » (ADR 0058). Effacé au premier point réussi.
 FICHIER_ECHEC = "sauvegardes/dernier_echec.json"
 _EMPREINTE = re.compile(r"[0-9a-f]{64}")
 
@@ -230,7 +230,7 @@ class PointsSauvegarde:
         self._fichier_echec.unlink(missing_ok=True)
         return resultat
 
-    # --- échecs et faux positifs (ADR 0057) ----------------------------------------------------
+    # --- échecs et faux positifs (ADR 0058) ----------------------------------------------------
 
     @property
     def _fichier_echec(self) -> Path:
