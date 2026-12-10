@@ -51,3 +51,4 @@ celle qui la remplace.
 | [0041](0041-coffre-et-depot-distant.md) | Coffre des secrets, dépôt distant et miroir chiffré | proposée |
 | [0042](0042-migration-entre-machines.md) | Migration entre machines et verrous d'instance au lancement | proposée |
 | [0046](0046-niveaux-parametrables-et-recette-complete.md) | Niveaux de routage paramétrables et recette étendue à tous les lots | proposée |
+| [0047](0047-rag-email-surveillance-et-reindexation.md) | E-mail, surveillance des sources et réindexation du RAG | proposée |

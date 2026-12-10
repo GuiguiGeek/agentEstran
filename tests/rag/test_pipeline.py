@@ -81,7 +81,7 @@ def test_indexation_puis_recherche_trois_niveaux(tmp_path: Path, corpus: Path) -
     assert noms[0].portion.chemin == "docs/marees.md" and "texte" in noms[0].niveaux
 
     contexte = asyncio.run(m.contexte("relancer un agent", budget_tokens=500, k=1))
-    assert 'chemin="src/superviseur.py"' in contexte and "date=" in contexte
+    assert 'chemin="src/superviseur.py"' in contexte and "indexe_le=" in contexte
 
 
 def test_indexation_incrementale(tmp_path: Path, corpus: Path) -> None:

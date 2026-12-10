@@ -73,8 +73,9 @@ def mettre_en_forme(
     """Portions balisées comme données, dans l'ordre reçu, jusqu'au budget de tokens.
 
     Chaque portion porte sa source, son emplacement (chemin et titres) et, si connue, sa
-    date : le modèle peut citer d'où vient l'information. Le texte est échappé : une portion
-    ne peut ni fermer sa balise ni en ouvrir une autre (ET-SEC, injection indirecte).
+    date d'indexation : le modèle peut citer d'où vient l'information (EF-RAG-09). Le texte
+    est échappé : une portion ne peut ni fermer sa balise ni en ouvrir une autre (ET-SEC,
+    injection indirecte).
     """
     morceaux: list[str] = []
     utilises = 0
@@ -83,7 +84,7 @@ def mettre_en_forme(
         if portion.titres:
             attributs.append(f'titres="{escape(" > ".join(portion.titres))}"')
         if dates and portion.id in dates:
-            attributs.append(f'date="{dates[portion.id].date().isoformat()}"')
+            attributs.append(f'indexe_le="{dates[portion.id].date().isoformat()}"')
         bloc = f"<portion {' '.join(attributs)}>\n{escape(portion.texte, quote=False)}\n</portion>"
         cout = estimer_tokens(bloc)
         if utilises + cout > budget_tokens:

@@ -23,12 +23,6 @@ ECARTS_LOT_1: dict[str, str] = {}
 #: Tous lots confondus : exigences DOIT encore sans test, avec ce qui les fermera (lot 7).
 #: Fermer un écart oblige à le retirer d'ici ; en ouvrir un nouveau fait échouer le test.
 ECARTS: dict[str, str] = {
-    "EF-RAG-02": "connecteur e-mail IMAP (lot 7, PR RAG)",
-    "EF-RAG-03": "surveillance périodique des sources (lot 7, PR RAG)",
-    "EF-RAG-09": "consigne de citation des sources (lot 7, PR RAG)",
-    "EF-RAG-10": "retrait d'une source entière (lot 7, PR RAG)",
-    "EF-RAG-12": "requête d'essai depuis le tableau de bord (lot 7, PR RAG)",
-    "EF-RAG-13": "réindexation en tâche de fond au changement d'embedding (lot 7, PR RAG)",
     "EF-QUA-03": "bible consultable depuis le tableau de bord (lot 7, PR interface)",
     "EF-GUI-03": "formulaires de configuration (lot 7, PR interface)",
     "EF-GUI-04": "actions fréquentes en deux clics (lot 7, PR interface)",

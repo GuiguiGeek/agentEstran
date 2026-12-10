@@ -206,9 +206,9 @@ ACC-10, QUA-02. Rapport : [recette du lot 7](recette/lot-7.md).
 - [x] Recette étendue à tous les lots, exigences DOIT sans test fermées ou rattachées à une
       pull request du lot ; niveaux de routage paramétrables (EF-ROUT-01) ; EF-PLT-02 fermé
       ([ADR 0046](adr/0046-niveaux-parametrables-et-recette-complete.md)).
-- [ ] RAG : connecteur e-mail IMAP, surveillance des sources, retrait d'une source,
+- [x] RAG : connecteur e-mail IMAP, surveillance des sources, retrait d'une source,
       réindexation au changement d'embedding, requête d'essai, citations (RAG-02, 03, 09,
-      10, 12, 13).
+      10, 12, 13 ; [ADR 0047](adr/0047-rag-email-surveillance-et-reindexation.md)).
 - [ ] Interface : formulaires de configuration, bible consultable, confirmations, WebAuthn,
       flux cumulé du kanban, compétences partagées (GUI-03 à 06, QUA-03).
 - [ ] Jeu de tâches de référence, audit RGAA et déclaration d'accessibilité, outils

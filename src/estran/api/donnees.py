@@ -114,7 +114,38 @@ class ContexteApi:
     #: Appelé quand l'assistant ouvert au réseau se termine (arrêt du serveur).
     apres_assistant: Callable[[], None] | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
+    #: Moteur RAG d'un agent pour la requête d'essai (EF-RAG-12) ; par défaut, celui du
+    #: dossier de données si le modèle d'embedding local est téléchargé.
+    moteur_rag: Callable[[str], Any] | None = None
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
+    _moteurs_rag: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    def ouvrir_moteur_rag(self, agent: str) -> Any | None:
+        """Moteur RAG de l'agent, ou ``None`` sans index ni modèle d'embedding."""
+        if self.moteur_rag is not None:
+            return self.moteur_rag(agent)
+        if agent in self._moteurs_rag:
+            return self._moteurs_rag[agent]
+        base = self.dossier.dossier_agent(agent) / "rag.db"
+        from estran.modules.rag.embedding import (
+            E5_SMALL_INT8,
+            EmbedderONNX,
+            dossier_modele,
+            modele_present,
+        )
+
+        chemin = dossier_modele(self.dossier.racine, E5_SMALL_INT8)
+        if not base.is_file() or not modele_present(E5_SMALL_INT8, chemin):
+            return None
+        from estran.modules.rag.file_embedding import FileEmbedding
+        from estran.modules.rag.pipeline import MoteurRag
+
+        onnx = EmbedderONNX(chemin)
+        onnx.charger()
+        moteur = MoteurRag(base, FileEmbedding.pour_racine(onnx, self.dossier.racine))
+        self._moteurs_rag[agent] = moteur
+        return moteur
+
     _registre_alertes: Any | None = field(default=None, repr=False)
 
     def registre_alertes(self) -> Any:

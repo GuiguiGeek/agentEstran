@@ -394,6 +394,45 @@ def _servir_assistant(racine: Path, port: int) -> int:
     return 0
 
 
+class EmbedderDemo:
+    """Sac de mots haché : assez pour la requête d'essai du RAG (EF-RAG-12), sans modèle."""
+
+    identifiant_modele = "demo@1"
+    dimension = 64
+
+    async def vectoriser(self, textes: Any, requete: bool = False) -> list[list[float]]:
+        import hashlib
+        import math
+
+        sortie = []
+        for texte in textes:
+            v = [0.0] * self.dimension
+            for mot in str(texte).lower().split():
+                v[int(hashlib.md5(mot[:5].encode()).hexdigest(), 16) % self.dimension] += 1
+            norme = math.sqrt(sum(x * x for x in v)) or 1.0
+            sortie.append([x / norme for x in v])
+        return sortie
+
+
+def _rag_demo(racine: Path) -> Any:
+    from estran.modules.rag.connecteurs import ConnecteurDossier
+    from estran.modules.rag.pipeline import MoteurRag
+
+    docs = racine / "documents-demo"
+    docs.mkdir(exist_ok=True)
+    (docs / "marees.md").write_text(
+        "# Marées\n\nLa marée découvre l'estran deux fois par jour à Douarnenez.\n",
+        encoding="utf-8",
+    )
+    (docs / "phare.md").write_text(
+        "# Phare\n\nLe phare de Kerbel guide les bateaux à l'entrée du port.\n",
+        encoding="utf-8",
+    )
+    moteur = MoteurRag(racine / "rag-demo.db", EmbedderDemo())
+    asyncio.run(moteur.indexer("documents", ConnecteurDossier(docs)))
+    return moteur
+
+
 def main() -> int:
     analyseur = argparse.ArgumentParser()
     analyseur.add_argument("--port", type=int, default=8799)
@@ -449,6 +488,8 @@ def main() -> int:
         acces=GardienAcces(racine) if args.authentification else None,
         depot_etat=ConfigDepotEtat(),
     )
+    moteur_rag = _rag_demo(racine)
+    contexte.moteur_rag = lambda agent: moteur_rag
     serveur = ServeurApi(creer_application(contexte), ouvrir_socket("127.0.0.1", args.port))
     print(f"Démonstration : {serveur.url} (données dans {racine})", flush=True)
     asyncio.run(serveur.servir())

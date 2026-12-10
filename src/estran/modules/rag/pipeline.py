@@ -14,6 +14,12 @@ Recherche (:meth:`MoteurRag.rechercher`) : analyse de la requête, trois recherc
 parallèle (vectorielle, hashtags, plein texte flou ; 30 candidats chacune), fusion RRF
 pondérée, puis lecture des portions. :meth:`MoteurRag.contexte` met le résultat en forme
 balisée pour un modèle, dans un budget de tokens.
+
+Changement de modèle d'embedding (EF-RAG-13, ET-RAG-01) : le nouvel index se construit à
+côté de l'ancien (:meth:`MoteurRag.revectoriser`, en tâche de fond), qui reste actif jusqu'à
+la bascule. Pendant la reconstruction, le niveau vectoriel interroge l'ancien index si le
+modèle précédent est encore fourni (``embedder_precedent``), sinon il se tait et les niveaux
+hashtags et plein texte, indépendants du modèle, continuent de servir.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +46,7 @@ from estran.modules.rag.fusion import HASHTAGS, TEXTE, VECTORIEL, FusionRRF, met
 from estran.modules.rag.requete import analyser_requete
 from estran.modules.rag.stockage import BaseRag
 from estran.modules.rag.texte import IndexTexteSQLite
-from estran.modules.rag.vectoriel import IndexVectorielSQLite
+from estran.modules.rag.vectoriel import CONSTRUCTION, IndexVectorielSQLite, modele_actif
 from estran.modules.rag.voisins import VoisinsHashtags
 
 CANDIDATS = 30
@@ -135,9 +142,11 @@ class MoteurRag:
         decoupeur: DecoupeurStructure | None = None,
         fusion: FusionRRF | None = None,
         synonymes: Mapping[str, str] | None = None,
+        embedder_precedent: Embedder | None = None,
     ) -> None:
         self.base = base if isinstance(base, BaseRag) else BaseRag(base)
         self.embedder = embedder
+        self.embedder_precedent = embedder_precedent
         self.etiqueteur: Etiqueteur = etiqueteur or EtiqueteurRegles(dict(synonymes or {}))
         self.decoupeur = decoupeur or DecoupeurStructure()
         self.fusion = fusion or FusionRRF()
@@ -149,6 +158,69 @@ class MoteurRag:
             self.base, embedder.identifiant_modele, embedder.dimension
         )
         self.voisins = VoisinsHashtags(self.base, embedder)
+        self._precedent: IndexVectorielSQLite | None = None
+
+    # Changement de modèle d'embedding (EF-RAG-13)
+
+    @property
+    def reconstruction_requise(self) -> bool:
+        """Vrai tant que l'index du modèle courant n'est pas actif (ancien index en service)."""
+        return self.vectoriel.etat == CONSTRUCTION
+
+    def _index_precedent(self) -> IndexVectorielSQLite | None:
+        precedent = self.embedder_precedent
+        if precedent is None or modele_actif(self.base) != precedent.identifiant_modele:
+            return None
+        if self._precedent is None:
+            self._precedent = IndexVectorielSQLite(
+                self.base, precedent.identifiant_modele, precedent.dimension
+            )
+        return self._precedent
+
+    async def revectoriser(self, taille_lot: int = 64) -> int:
+        """Remplit l'index du modèle courant, puis bascule (EF-RAG-13) ; rend le nombre traité.
+
+        Reprenable : une portion déjà dans le nouvel index n'est pas refaite. L'ancien index
+        sert les recherches jusqu'à :meth:`IndexVectorielSQLite.activer`.
+        """
+        if not self.reconstruction_requise:
+            return 0
+        table = self.vectoriel.table
+        traitees = 0
+        with span("rag.revectoriser", modele=self.embedder.identifiant_modele) as suivi:
+            while True:
+                lignes = self.base.lire(
+                    lambda c: c.execute(
+                        "SELECT id, source, texte, titres FROM rag_portion WHERE id NOT IN "
+                        f"(SELECT portion_id FROM {table}) ORDER BY id LIMIT ?",
+                        (taille_lot,),
+                    ).fetchall()
+                )
+                if not lignes:
+                    break
+                textes = []
+                for _, _, texte, titres in lignes:
+                    chemin_titres = json.loads(titres)
+                    textes.append(
+                        " > ".join(chemin_titres) + "\n" + texte if chemin_titres else texte
+                    )
+                vecteurs = await self.embedder.vectoriser(textes)
+                elements = [(str(pid), v, str(src)) for (pid, src, _, _), v in
+                            zip(lignes, vecteurs, strict=True)]  # fmt: skip
+                await self.base.en_fond(partial(self.vectoriel.inserer_lot_sync, elements))
+                traitees += len(lignes)
+
+            modele = self.embedder.identifiant_modele
+
+            def basculer() -> None:
+                self.vectoriel.activer()
+                with self.base.transaction() as c:
+                    c.execute("UPDATE rag_portion SET modele = ?", (modele,))
+
+            await self.base.en_fond(basculer)
+            self._precedent = None
+            suivi.definir(portions=traitees)
+        return traitees
 
     # Indexation
 
@@ -286,6 +358,44 @@ class MoteurRag:
             )  # fmt: skip
         return bilan
 
+    async def retirer_source(self, nom: str) -> int:
+        """Retire toutes les portions d'une source et son état (EF-RAG-10) ; rend leur nombre."""
+        with span("rag.retirer", source=nom) as suivi:
+            identifiants = [
+                str(ligne[0])
+                for ligne in self.base.lire(
+                    lambda c: c.execute(
+                        "SELECT id FROM rag_portion WHERE source = ?", (nom,)
+                    ).fetchall()
+                )
+            ]
+            await self._supprimer_en_fond(identifiants)
+
+            def oublier() -> None:
+                with self.base.transaction() as c:
+                    c.execute("DELETE FROM rag_source WHERE nom = ?", (nom,))
+
+            await self.base.en_fond(oublier)
+            if identifiants:
+                await self.base.en_fond(self.voisins.oublier_absents)
+            suivi.definir(supprimees=len(identifiants))
+        return len(identifiants)
+
+    def sources(self) -> dict[str, dict[str, Any]]:
+        """Sources indexées : portions, documents et date du dernier passage."""
+
+        def lire(c: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+            resultat: dict[str, dict[str, Any]] = {}
+            for nom, portions, documents in c.execute(
+                "SELECT source, count(*), count(DISTINCT chemin) FROM rag_portion GROUP BY 1"
+            ):
+                resultat[nom] = {"portions": portions, "documents": documents, "passage": None}
+            for nom, passage in c.execute("SELECT nom, mis_a_jour_le FROM rag_source"):
+                resultat.setdefault(nom, {"portions": 0, "documents": 0})["passage"] = passage
+            return resultat
+
+        return self.base.lire(lire)
+
     async def _supprimer_en_fond(self, identifiants: list[str]) -> None:
         await self.base.en_fond(lambda: self._tx_supprimer(identifiants))
 
@@ -337,7 +447,7 @@ class MoteurRag:
                 vecteurs = await self.embedder.vectoriser(textes, requete=True)
                 voisins = self.voisins.voisins_de_vecteurs(analyse.hashtags, vecteurs[1:])
                 return await asyncio.gather(
-                    self.vectoriel.chercher(vecteurs[0], CANDIDATS, filtres),
+                    self._chercher_vectoriel(requete, vecteurs[0], filtres),
                     self.hashtags.chercher(analyse.hashtags, CANDIDATS, voisins),
                 )
 
@@ -361,6 +471,17 @@ class MoteurRag:
                     break
             suivi.definir(**{f"candidats_{n}": len(v) for n, v in listes.items()})
             return resultats
+
+    async def _chercher_vectoriel(
+        self, requete: str, vecteur: Sequence[float], filtres: dict[str, Any] | None
+    ) -> list[ResultatRecherche]:
+        if not self.reconstruction_requise:
+            return await self.vectoriel.chercher(vecteur, CANDIDATS, filtres)
+        precedent = self._index_precedent()
+        if precedent is None or self.embedder_precedent is None:
+            return []  # hashtags et plein texte servent seuls pendant la reconstruction
+        (ancien,) = await self.embedder_precedent.vectoriser([requete], requete=True)
+        return await precedent.chercher(ancien, CANDIDATS, filtres)
 
     async def contexte(self, requete: str, budget_tokens: int = 2000, k: int = 10) -> str:
         """Portions pertinentes balisées comme données, prêtes pour un modèle."""

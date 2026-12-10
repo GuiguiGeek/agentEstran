@@ -518,6 +518,37 @@ def _source_rag(
     return ouvrir
 
 
+def surveillance_sources(
+    dossier: DossierDonnees,
+    agent: str,
+    dossier_config: Path,
+    file: Callable[[], AbstractAsyncContextManager[Any]] | None = None,
+) -> Any:
+    """Surveillance des sources RAG de l'agent (EF-RAG-03) si l'embedding local est là."""
+    if _embedder(dossier) is None:
+        return None
+    from estran.modules.rag.surveillance import SurveillanceSources
+
+    moteur: list[Any] = []
+
+    def ouvrir() -> Any:
+        if not moteur:
+            from estran.modules.rag.embedding import E5_SMALL_INT8, EmbedderONNX, dossier_modele
+            from estran.modules.rag.file_embedding import FileEmbedding
+            from estran.modules.rag.pipeline import MoteurRag
+
+            onnx = EmbedderONNX(dossier_modele(dossier.racine, E5_SMALL_INT8))
+            onnx.charger()
+            embedder = FileEmbedding.pour_racine(onnx, dossier.racine, file)
+            moteur.append(MoteurRag(dossier.dossier_agent(agent) / "rag.db", embedder))
+        return moteur[0]
+
+    return SurveillanceSources(
+        agent, dossier.dossier_agent(agent), dossier_config, ouvrir,
+        lire_secret=secret_depuis_environnement,
+    )  # fmt: skip
+
+
 def _indexeur_forum(
     dossier: DossierDonnees,
     agent: str,
@@ -645,6 +676,12 @@ def executer_agent(
         arret = asyncio.Event()
         coordination: asyncio.Task[None] | None = None
         resumes: asyncio.Task[None] | None = None
+        sources: asyncio.Task[None] | None = None
+        surveillance = surveillance_sources(dossier, agent, fichiers.estran.parent)
+        if surveillance is not None:
+            sources = asyncio.create_task(
+                surveillance.executer(arret), name="estran-surveillance-sources"
+            )
         if assemble.resumeur is not None:
             resumes = asyncio.create_task(
                 assemble.resumeur.executer(arret), name="estran-resumes-forum"
@@ -658,7 +695,7 @@ def executer_agent(
             await travailleur.executer()
         finally:
             arret.set()
-            for tache in (coordination, resumes):
+            for tache in (coordination, resumes, sources):
                 if tache is not None:
                     with contextlib.suppress(Exception):
                         await tache

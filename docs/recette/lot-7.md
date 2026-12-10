@@ -10,16 +10,11 @@ livré en plusieurs pull requests ; ce rapport est tenu à jour par chacune.
 `tests/recette/test_tracabilite.py` contrôle désormais tous les lots (ADR 0046) : toute
 exigence DOIT a un test qui la cite ou un scénario documenté, sauf les écarts de `ECARTS`.
 
-Au début du lot : 27 exigences DOIT sans test. Après la première pull request : 11.
+Au début du lot : 27 exigences DOIT sans test. Après la première pull request : 11 ; après
+la deuxième (RAG) : 5.
 
 | Exigence | Écart | Suite |
 | --- | --- | --- |
-| EF-RAG-02 | Pas de connecteur e-mail. | PR RAG du lot 7 (IMAP en lecture seule). |
-| EF-RAG-03 | Les sources ne sont réindexées qu'à la main (`estran rag indexer`). | PR RAG : surveillance périodique par le superviseur, sites web chaque jour. |
-| EF-RAG-09 | Les extraits portent source, chemin et date, mais rien ne demande au modèle de les citer. | PR RAG : consigne de citation. |
-| EF-RAG-10 | Pas de retrait d'une source entière. | PR RAG : `estran rag retirer` et API. |
-| EF-RAG-12 | Pas de requête d'essai depuis le tableau de bord. | PR RAG. |
-| EF-RAG-13 | Le changement de modèle d'embedding n'est pas détecté. | PR RAG : réindexation en tâche de fond, ancien index actif jusqu'à la bascule. |
 | EF-QUA-03 | Les décisions de la bible ne sont pas consultables depuis le tableau de bord. | PR interface du lot 7. |
 | EF-GUI-03 | La configuration ne se modifie pas par formulaires. | PR interface. |
 | EF-GUI-04 | Actions fréquentes en deux clics depuis l'accueil non vérifiées. | PR interface. |
@@ -36,6 +31,18 @@ Au début du lot : 27 exigences DOIT sans test. Après la première pull request
 - EF-QUA-05 : français par défaut (configuration, interface, notifications, bible).
 - EF-TDB-02 : une carte créée hors de l'interface apparaît en moins de 2 s (Playwright).
 - EF-TDB-08 : interface en français, thèmes clair et sombre (Playwright).
+
+## Fermés par la deuxième pull request (RAG, ADR 0047)
+
+- EF-RAG-02 : connecteur e-mail IMAP en lecture seule (`estran rag indexer --email`).
+- EF-RAG-03 : surveillance des sources par l'agent : fichiers et dépôts toutes les
+  5 minutes, e-mail toutes les heures, sites web chaque jour.
+- EF-RAG-09 : chaque extrait porte sa date d'indexation, et l'outil demande au modèle de
+  citer ses sources.
+- EF-RAG-10 : `estran rag retirer <source>` retire toutes les portions d'une source.
+- EF-RAG-12 : formulaire « Tester une requête » dans la vue RAG du tableau de bord.
+- EF-RAG-13 : un nouveau modèle d'embedding est revectorisé en tâche de fond, l'ancien index
+  servant jusqu'à la bascule.
 
 ## Ce qui demande le matériel ou les comptes du propriétaire
 

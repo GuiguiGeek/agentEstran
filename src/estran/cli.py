@@ -306,6 +306,17 @@ def _analyseur() -> argparse.ArgumentParser:
     origine.add_argument("--dossier", type=Path, help="Dossier local à indexer")
     origine.add_argument("--depot", help="URL ou chemin d'un dépôt Git")
     origine.add_argument("--web", action="append", help="Page de départ d'un site (répétable)")
+    origine.add_argument(
+        "--email", help="Serveur IMAP lu en lecture seule (imaps://hote[:port]), EF-RAG-02"
+    )
+    rag_indexer.add_argument("--utilisateur", help="E-mail : identifiant IMAP")
+    rag_indexer.add_argument(
+        "--secret", help="E-mail : nom du secret du mot de passe dans le coffre"
+    )
+    rag_indexer.add_argument(
+        "--boite", action="append", help="E-mail : boîte à lire (répétable, défaut INBOX)"
+    )
+    rag_indexer.add_argument("--jours", type=int, default=365, help="E-mail : fenêtre en jours")
     rag_indexer.add_argument("--profondeur", type=int, default=2, help="Profondeur des liens")
     rag_indexer.add_argument("--pages-max", type=int, default=200, help="Pages au plus")
     rag_indexer.add_argument("--branche", help="Branche du dépôt (sinon celle par défaut)")
@@ -324,7 +335,13 @@ def _analyseur() -> argparse.ArgumentParser:
         help="Revectoriser la mémoire et réindexer les sources déclarées (après migration)",
     )
     rag_reconstruire.add_argument("--tous", action="store_true", help="Tous les agents")
-    for commande in (rag_indexer, rag_chercher, rag_evaluer, rag_reconstruire):
+    rag_retirer = sous_rag.add_parser(
+        "retirer", help="Retirer une source : toutes ses portions et sa déclaration (EF-RAG-10)"
+    )
+    rag_retirer.add_argument("nom", help="Nom de la source")
+    rag_sources = sous_rag.add_parser("sources", help="Sources déclarées et indexées")
+    for commande in (rag_indexer, rag_chercher, rag_evaluer, rag_reconstruire, rag_retirer,
+                     rag_sources):  # fmt: skip
         commande.add_argument("--agent", default="principal", help="Agent propriétaire")
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
@@ -657,7 +674,7 @@ def _commande_rag(args: argparse.Namespace) -> int:
 
     if args.objet == "reconstruire":
         return _commande_rag_reconstruire(args)
-    if args.objet in {"indexer", "chercher", "evaluer"}:
+    if args.objet in {"indexer", "chercher", "evaluer", "retirer", "sources"}:
         return _commande_rag_index(args)
     try:
         dossier = dossier_modele(_dossier_donnees(args).racine, E5_SMALL_INT8)
@@ -689,6 +706,12 @@ def _inscrire_source(args: argparse.Namespace, nom: str) -> None:
         source = Source(
             agent=args.agent, nom=nom, type="web", cible=list(args.web),
             profondeur=args.profondeur, pages_max=args.pages_max,
+        )  # fmt: skip
+    elif args.email:
+        source = Source(
+            agent=args.agent, nom=nom, type="email", cible=args.email,
+            utilisateur=args.utilisateur, secret=args.secret, boites=args.boite,
+            jours=args.jours,
         )  # fmt: skip
     elif args.dossier is not None:
         source = Source(
@@ -745,9 +768,56 @@ def _commande_rag_index(args: argparse.Namespace) -> int:
         # File partagée : un seul agent de la machine vectorise des documents à la fois.
         embedder = FileEmbedding.pour_racine(onnx, donnees.racine)
         moteur = MoteurRag(dossier_agent / "rag.db", embedder)
+        if args.objet == "retirer":
+            from estran.modules.rag.sources import retirer
+
+            nombre = asyncio.run(moteur.retirer_source(args.nom))
+            declaree = retirer(args.fichier.parent, args.agent, args.nom)
+            print(
+                f"Source « {args.nom} » retirée : {nombre} portions supprimées"
+                + ("" if declaree else " (elle n'était pas déclarée dans sources.yaml)")
+                + "."
+            )
+            return 0
+        if args.objet == "sources":
+            from estran.modules.rag.sources import charger
+
+            indexees = moteur.sources()
+            for source in charger(args.fichier.parent).sources:
+                if source.agent != args.agent:
+                    continue
+                stats = indexees.pop(source.nom, {})
+                print(
+                    f"{source.nom:20} {source.type:8} toutes les {source.intervalle} min ; "
+                    f"{stats.get('portions', 0)} portions ; "
+                    f"dernier passage {stats.get('passage') or 'jamais'}"
+                )
+            for nom, stats in indexees.items():
+                print(f"{nom:20} (non déclarée) {stats['portions']} portions")
+            return 0
         if args.objet == "indexer":
-            connecteur: ConnecteurDossier | ConnecteurDepotGit | ConnecteurWeb
-            if args.web:
+            connecteur: Any
+            if args.email:
+                from estran.modules.rag.sources import Source, connecteur_pour
+
+                if not (args.utilisateur and args.secret):
+                    print("--email demande --utilisateur et --secret.", file=sys.stderr)
+                    return 2
+                nom = args.nom or f"email-{args.utilisateur}"
+                connecteur = connecteur_pour(
+                    Source(
+                        agent=args.agent,
+                        nom=nom,
+                        type="email",
+                        cible=args.email,
+                        utilisateur=args.utilisateur,
+                        secret=args.secret,
+                        boites=args.boite,
+                        jours=args.jours,
+                    ),
+                    dossier_agent,
+                )
+            elif args.web:
                 connecteur = ConnecteurWeb(
                     args.web, profondeur_max=args.profondeur, pages_max=args.pages_max
                 )
