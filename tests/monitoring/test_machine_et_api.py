@@ -58,6 +58,9 @@ def test_ef_vis_11_releveur_serie_et_purge(dossier: DossierDonnees) -> None:
     releveur = ReleveurMachine(
         dossier.telemetrie_db, lambda: _mesure(next(instants), cpu=30.0), retention_jours=30
     )
+    # Pas de purge automatique pendant l'essai : elle dépend de l'horloge monotone de la
+    # machine (démarrée depuis plus ou moins d'une heure).
+    releveur._derniere_purge = float("inf")
     for _ in range(31):
         releveur.relever()
     assert releveur.derniere is not None and releveur.derniere.cpu_pourcent == 30.0

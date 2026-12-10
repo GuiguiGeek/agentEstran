@@ -54,3 +54,4 @@ celle qui la remplace.
 | [0047](0047-rag-email-surveillance-et-reindexation.md) | E-mail, surveillance des sources et réindexation du RAG | proposée |
 | [0048](0048-interface-de-consolidation.md) | Approbations, bible, connaissances et système de composants dans l'interface | proposée |
 | [0049](0049-configuration-par-formulaires.md) | Configuration par formulaires | proposée |
+| [0050](0050-cles-d-acces-webauthn.md) | Clés d'accès WebAuthn | proposée |

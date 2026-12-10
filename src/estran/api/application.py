@@ -138,6 +138,19 @@ class SaisieConfiguration(BaseModel):
     valeur: dict[str, Any]
 
 
+class InscriptionCle(BaseModel):
+    """Réponse de ``navigator.credentials.create`` à garder (ADR 0050)."""
+
+    nom: str = Field(default="", max_length=80)
+    reponse: dict[str, Any]
+
+
+class ConnexionCle(BaseModel):
+    """Réponse de ``navigator.credentials.get`` (ADR 0050)."""
+
+    reponse: dict[str, Any]
+
+
 class MotDePasse(BaseModel):
     mot_de_passe: str = Field(min_length=1, max_length=1024)
 
@@ -149,7 +162,10 @@ class ChangementMotDePasse(BaseModel):
 
 #: Accessibles sans session : l'état de la session, la connexion, le thème de la page de
 #: connexion ; le reste de l'API exige une session quand l'authentification est active.
-CHEMINS_PUBLICS = frozenset({"/api/session", "/api/session/configurer", "/api/theme.css"})
+CHEMINS_PUBLICS = frozenset({
+    "/api/session", "/api/session/configurer", "/api/theme.css",
+    "/api/session/cle/options", "/api/session/cle",
+})  # fmt: skip
 
 
 class NouveauPoint(BaseModel):
@@ -350,6 +366,93 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         return await asyncio.to_thread(
             tentative, lambda: acces.changer(jeton, donnees.ancien, donnees.nouveau), reponse
         )
+
+    # --- Clés d'accès WebAuthn (ET-SEC-07, ADR 0050) ------------------------------------
+
+    def ceremonie(request: Request) -> tuple[Any, str, str]:
+        """Gardien, origine et identifiant de site d'une cérémonie WebAuthn."""
+        import ipaddress
+
+        acces = contexte.acces
+        if acces is None:
+            raise HTTPException(404, "Authentification désactivée.")
+        origine = request.headers.get("origin") or ""
+        parties = urlsplit(origine)
+        hote = parties.hostname or ""
+        try:
+            ipaddress.ip_address(hote)
+            adresse_ip = True
+        except ValueError:
+            adresse_ip = False
+        port = f":{parties.port}" if parties.port else ""
+        if not hote or adresse_ip:
+            raise HTTPException(
+                409,
+                "Les clés d'accès demandent une adresse nommée, pas une adresse IP : "
+                f"ouvrez http://localhost{port}/.",
+            )
+        if parties.scheme != "https" and hote != "localhost":
+            raise HTTPException(409, "Les clés d'accès demandent HTTPS hors de localhost.")
+        return acces, origine, hote
+
+    def refus_cle(action: Callable[[], Any]) -> Any:
+        from estran.api.webauthn import ErreurWebAuthn
+
+        try:
+            return action()
+        except ErreurWebAuthn as exc:
+            raise HTTPException(400, f"Clé d'accès refusée : {exc}.") from None
+        except TropDEssais as exc:
+            raise HTTPException(
+                429, str(exc), headers={"Retry-After": str(int(exc.attente) + 1)}
+            ) from None
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from None
+
+    @app.get("/api/session/cles")
+    async def cles_acces() -> dict[str, Any]:
+        if contexte.acces is None:
+            return {"cles": []}
+        return {"cles": await asyncio.to_thread(contexte.acces.cles)}
+
+    @app.post("/api/session/cles/options")
+    async def options_inscription(request: Request) -> dict[str, Any]:
+        acces, _, rp_id = ceremonie(request)
+        jeton = request.cookies.get(COOKIE)
+        return refus_cle(lambda: acces.options_inscription(jeton, rp_id))  # type: ignore[no-any-return]
+
+    @app.post("/api/session/cles", status_code=201)
+    async def inscrire_cle(demande: InscriptionCle, request: Request) -> dict[str, Any]:
+        acces, origine, rp_id = ceremonie(request)
+        jeton = request.cookies.get(COOKIE)
+        return await asyncio.to_thread(
+            refus_cle,
+            lambda: acces.inscrire_cle(jeton, demande.nom, demande.reponse, origine, rp_id),
+        )
+
+    @app.delete("/api/session/cles/{identifiant}")
+    async def retirer_cle(identifiant: str, request: Request) -> dict[str, Any]:
+        acces, _, _ = ceremonie(request)
+        jeton = request.cookies.get(COOKIE)
+        if not refus_cle(lambda: acces.retirer_cle(jeton, identifiant)):
+            raise HTTPException(404, "Clé d'accès introuvable.")
+        return {"retiree": identifiant}
+
+    @app.post("/api/session/cle/options")
+    async def options_connexion(request: Request) -> dict[str, Any]:
+        acces, _, rp_id = ceremonie(request)
+        return refus_cle(lambda: acces.options_connexion(rp_id))  # type: ignore[no-any-return]
+
+    @app.post("/api/session/cle")
+    async def connecter_cle(
+        demande: ConnexionCle, request: Request, reponse: Response
+    ) -> dict[str, Any]:
+        acces, origine, rp_id = ceremonie(request)
+        jeton = await asyncio.to_thread(
+            refus_cle, lambda: acces.connecter_cle(demande.reponse, origine, rp_id)
+        )
+        poser_cookie(reponse, jeton)
+        return {"connecte": True}
 
     @app.delete("/api/session")
     async def deconnecter(request: Request, reponse: Response) -> dict[str, Any]:

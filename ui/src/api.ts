@@ -476,6 +476,17 @@ export const api = {
       body: JSON.stringify({ mot_de_passe }),
     }),
   deconnecter: () => requete<{ connecte: boolean }>("/api/session", { method: "DELETE" }),
+  clesAcces: () =>
+    requete<{ cles: { id: string; nom: string; cree_le: string; derniere_utilisation: string | null }[] }>(
+      "/api/session/cles",
+    ),
+  optionsInscriptionCle: () => requete<any>("/api/session/cles/options", { method: "POST" }),
+  inscrireCle: (nom: string, reponse: unknown) =>
+    requete<unknown>("/api/session/cles", { method: "POST", body: JSON.stringify({ nom, reponse }) }),
+  retirerCle: (id: string) => requete<unknown>(`/api/session/cles/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  optionsConnexionCle: () => requete<any>("/api/session/cle/options", { method: "POST" }),
+  connecterCle: (reponse: unknown) =>
+    requete<{ connecte: boolean }>("/api/session/cle", { method: "POST", body: JSON.stringify({ reponse }) }),
   etat: () => requete<Etat>("/api/etat"),
   kanban: (agent: string) => requete<Kanban>(`/api/agents/${encodeURIComponent(agent)}/kanban`),
   creerCarte: (

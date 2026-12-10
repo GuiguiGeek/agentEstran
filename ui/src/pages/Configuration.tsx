@@ -4,11 +4,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "react-aria-components";
-import { api, assistant } from "../api";
+import { api, assistant, dateLisible } from "../api";
 import type { DescriptionConfig, EtatAssistant, FichierConfig } from "../api";
 import { cleChemin, FormulaireSchema } from "../composants/FormulaireSchema";
 import type { Erreur } from "../composants/FormulaireSchema";
 import { useDirect } from "../direct";
+import { BoutonSuppression } from "../composants/Confirmation";
+import { ChampTexte } from "../composants/Champs";
+import { useAcces } from "../Portail";
+import { clesPossibles, inscrireCle } from "../webauthn";
 
 const LIBELLES: Record<string, string> = { a_faire: "À faire", faite: "Faite", passee: "Passée" };
 
@@ -38,8 +42,101 @@ export function PageConfiguration({ chemin }: { chemin: string }) {
   return (
     <>
       <ListeFichiers />
+      <ClesAcces />
       <Assistant />
     </>
+  );
+}
+
+function ClesAcces() {
+  const { authentification } = useAcces();
+  const { annoncer } = useDirect();
+  const [cles, setCles] = useState<{ id: string; nom: string; cree_le: string; derniere_utilisation: string | null }[] | null>(
+    null,
+  );
+  const [nom, setNom] = useState("");
+  const [message, setMessage] = useState<{ texte: string; erreur: boolean } | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const { possible, conseil } = clesPossibles();
+
+  const lire = () => {
+    api
+      .clesAcces()
+      .then((r) => setCles(r.cles))
+      .catch((e: Error) => setMessage({ texte: e.message, erreur: true }));
+  };
+  useEffect(lire, []);
+
+  if (!authentification) return null;
+  return (
+    <section aria-labelledby="titre-cles" className="carte-surface">
+      <h2 id="titre-cles">Clés d'accès</h2>
+      <p className="petit attenue">
+        Une clé de sécurité, l'empreinte ou le visage de cet appareil, ou un téléphone, à la place du mot de passe. Seule
+        la clé publique est gardée, dans acces.json.
+      </p>
+      {cles === null ? (
+        <p>Chargement…</p>
+      ) : cles.length === 0 ? (
+        <p>Aucune clé inscrite.</p>
+      ) : (
+        <ul className="liste-propositions" aria-label="Clés inscrites">
+          {cles.map((c) => (
+            <li key={c.id}>
+              <strong>{c.nom}</strong>
+              <span className="petit attenue">
+                {" "}
+                · inscrite le {dateLisible(c.cree_le)} · dernière connexion {dateLisible(c.derniere_utilisation)}
+              </span>{" "}
+              <BoutonSuppression
+                petit
+                libelle="Retirer"
+                cible={`la clé « ${c.nom} »`}
+                consequence="Elle ne pourra plus ouvrir de session ; le mot de passe et les autres clés restent valables."
+                onConfirmer={async () => {
+                  await api.retirerCle(c.id);
+                  annoncer(`Clé « ${c.nom} » retirée.`);
+                  lire();
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {possible ? (
+        <form
+          className="barre-outils"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setEnCours(true);
+            inscrireCle(nom.trim())
+              .then(() => {
+                const texte = `Clé « ${nom.trim() || "Clé d'accès"} » inscrite.`;
+                setMessage({ texte, erreur: false });
+                annoncer(texte);
+                setNom("");
+                lire();
+              })
+              .catch((err: Error) =>
+                setMessage({ texte: err.name === "NotAllowedError" ? "Inscription annulée ou refusée." : err.message, erreur: true }),
+              )
+              .finally(() => setEnCours(false));
+          }}
+        >
+          <ChampTexte label="Nom de la clé" valeur={nom} onChange={setNom} aide="Pour la reconnaître : « Clé USB », « Téléphone »…" />
+          <Button type="submit" className="bouton" isDisabled={enCours}>
+            Inscrire une clé d'accès
+          </Button>
+        </form>
+      ) : (
+        <p className="petit attenue">{conseil}</p>
+      )}
+      {message ? (
+        <p className={`message ${message.erreur ? "erreur" : "succes"}`} role={message.erreur ? "alert" : "status"}>
+          {message.texte}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

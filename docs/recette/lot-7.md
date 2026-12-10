@@ -63,6 +63,12 @@ Plus aucun écart admis : `ECARTS` est vide.
   commentaires du fichier ou du code ; l'enregistrement garde les commentaires et la
   version précédente.
 
+## Ajouté avec la quatrième pull request (ADR 0050)
+
+- ET-SEC-07 : clés d'accès WebAuthn (inscription, connexion, retrait), vérifiées par un
+  authentificateur logiciel et l'authentificateur virtuel de Chromium. À ouvrir à
+  `http://localhost:<port>/` : les navigateurs refusent les clés sur une adresse IP.
+
 ## Ce qui demande le matériel ou les comptes du propriétaire
 
 Rien de ceci n'est simulé ni déclaré réussi par la recette :
