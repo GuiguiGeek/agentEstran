@@ -7,6 +7,14 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Livrable visible et boucle qui aboutit avec un petit modèle (ADR 0057) : résultat de la
+  carte gardé dans le reçu, affiché sur la carte conclue et dans le reçu avec l'historique
+  des tours (y compris pour les cartes déjà terminées) ; « tentative N sur M » sur une carte
+  relancée ; consignes plus nettes (le livrable va dans la réponse finale, une notification
+  n'en est jamais un) ; relance unique d'une réponse finale sans livrable
+  (`boucle.relances_livrable_max`) ; `notifier_proprietaire` ne passe plus par le contrôleur
+  indépendant, dont la consigne juge une étape et non la tâche entière ; appels d'outils
+  écrits en texte (`<tool_call>`) et raisonnement `<think>` des modèles locaux reconnus.
 - Robustesse sous Windows (ADR 0053) : appels HTTPS vérifiés avec les certificats du
   système (`truststore`), pour les proxys et antivirus d'entreprise qui inspectent le HTTPS ;
   erreurs expliquées partout (causes possibles, résolution de chacune, détail technique),

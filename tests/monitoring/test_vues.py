@@ -299,3 +299,52 @@ def test_vues_sans_bases() -> None:
     assert vues.chronologie(absent.telemetrie_db, _f())["spans"] == []
     assert vues.vue_inter_agents(absent.commun_db, _f())["liens"] == []
     assert vues.vue_kanban(absent, _f())["par_etat"] == []
+
+
+def test_livrable_visible_dans_le_recu_et_sur_la_carte(dossier: DossierDonnees) -> None:
+    """ADR 0057 : le résultat d'une carte se lit dans l'interface, même pour un reçu ancien
+    qui ne le gardait pas (relu dans le dernier tour)."""
+    haiku = "Mer qui se retire\nle sable garde les pas\nl'estran respire"
+
+    async def preparer() -> tuple[str, str]:
+        kanban = KanbanSQLite(dossier.agent_db("principal"))
+        journal = JournalBoucleSQLite(dossier.agent_db("principal"), dossier.objets)
+        try:
+            ancienne = await kanban.creer(Carte(projet="Estran", titre="test 02"))
+            neuve = await kanban.creer(Carte(projet="Estran", titre="test 03"))
+            id_boucle = await journal.ouvrir_boucle(ancienne, "standard")
+            await journal.enregistrer_tour(
+                id_boucle, 1,
+                [{"role": "assistant", "contenu": "Je lis.", "appels_outils": [
+                    {"id": "a", "nom": "lire", "arguments": {"chemin": "x"}}]},
+                 {"role": "tool", "contenu": "ok", "id_appel": "a"}],
+                [{"id": "a", "nom": "lire", "arguments": {"chemin": "x"}}],
+            )  # fmt: skip
+            await journal.enregistrer_tour(
+                id_boucle, 2, [{"role": "assistant", "contenu": haiku}], []
+            )
+            await journal.cloturer_boucle(id_boucle, StatutBoucle.TERMINEE, Recu(
+                carte=ancienne, boucle=id_boucle, statut=StatutBoucle.TERMINEE,
+                debut=MAINTENANT, fin=MAINTENANT, tours=2,
+            ))  # fmt: skip
+            autre = await journal.ouvrir_boucle(neuve, "standard")
+            await journal.cloturer_boucle(autre, StatutBoucle.TERMINEE, Recu(
+                carte=neuve, boucle=autre, statut=StatutBoucle.TERMINEE, debut=MAINTENANT,
+                fin=MAINTENANT, resultat="Livrable gardé dans le reçu.",
+            ))  # fmt: skip
+            return ancienne, neuve
+        finally:
+            kanban.fermer()
+            journal.fermer()
+
+    ancienne, neuve = asyncio.run(preparer())
+    recus = vues.recus_carte(dossier, "principal", ancienne)
+    assert recus[0]["recu"]["resultat"] == haiku
+    tours = recus[0]["tours"]
+    assert [t["rang"] for t in tours] == [1, 2]
+    appels = tours[0]["messages"][0]["appels_outils"]
+    assert appels == [{"nom": "lire", "arguments": {"chemin": "x"}}]
+    assert tours[0]["messages"][1] == {"role": "tool", "contenu": "ok", "appels_outils": []}
+    livrables = vues.livrables_cartes(dossier, "principal", [ancienne, neuve, "inconnue"])
+    assert livrables == {ancienne: haiku, neuve: "Livrable gardé dans le reçu."}
+    assert vues.livrables_cartes(dossier, "principal", [neuve], longueur=8) == {neuve: "Livrable …"}

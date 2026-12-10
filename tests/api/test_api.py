@@ -157,6 +157,9 @@ def test_creer_puis_lister_une_carte(client: TestClient) -> None:
     assert tableau["projets"] == ["Estran"]
     assert [c["titre"] for c in tableau["cartes"]] == ["Écrire l'ADR"]
     assert tableau["etats"][0] == {"id": "a_faire", "libelle": "À faire"}
+    # Borne visible des tentatives (ADR 0057) : la première plus les escalades permises.
+    assert isinstance(tableau["tentatives_max"], int) and tableau["tentatives_max"] >= 1
+    assert "livrable" not in tableau["cartes"][0]  # rien de livré tant qu'aucune boucle n'est close
 
 
 def test_transition_du_proprietaire(client: TestClient) -> None:

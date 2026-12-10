@@ -39,6 +39,8 @@ export type Carte = {
   nb_escalades: number;
   verrou_agent?: string | null;
   transitions: string[];
+  /** Extrait du livrable de la dernière boucle, pour une carte conclue (ADR 0057). */
+  livrable?: string;
 };
 
 export type Kanban = {
@@ -46,6 +48,8 @@ export type Kanban = {
   etats: { id: string; libelle: string }[];
   projets: string[];
   cartes: Carte[];
+  /** Tentatives au plus par carte : la première, plus les escalades de routage.yaml. */
+  tentatives_max?: number;
 };
 
 export type Span = {
@@ -323,10 +327,18 @@ export type VueInterAgents = {
   forum: { auteur: string; canal: string; instant: string | null; type: string; extrait: string }[];
 };
 
+export type MessageTour = {
+  role: string;
+  contenu: string;
+  appels_outils: { nom?: string; arguments?: unknown }[];
+};
+
 export type RecuBoucle = {
   boucle: string;
   debut: string | null;
   statut: string;
+  /** Historique des tours : réponses du modèle, appels et résultats d'outils. */
+  tours?: { rang: number; messages: MessageTour[] }[];
   recu: {
     statut: string;
     motif?: string;
@@ -340,6 +352,8 @@ export type RecuBoucle = {
     actions?: Record<string, unknown>[];
     decisions?: Record<string, unknown>[];
     sources?: string[];
+    /** Livrable : la réponse finale de la boucle (ADR 0057). */
+    resultat?: string;
   } | null;
 };
 

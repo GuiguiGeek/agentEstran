@@ -567,11 +567,24 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     async def kanban(agent: str, projet: str | None = None) -> dict[str, Any]:
         agent_connu(agent)
         cartes = await contexte.kanban(agent).lister(projet=projet)
+        # Livrable visible sur les cartes conclues (ADR 0057).
+        conclues = [c.id for c in cartes if c.etat in (EtatCarte.TERMINE, EtatCarte.BLOQUE)]
+        livrables = await asyncio.to_thread(
+            vues.livrables_cartes, contexte.dossier, agent, conclues[-200:]
+        )
+        donnees_cartes = []
+        for c in cartes:
+            d = carte_vers_dict(c)
+            if c.id in livrables:
+                d["livrable"] = livrables[c.id]
+            donnees_cartes.append(d)
         return {
             "agent": agent,
+            # Borne visible des tentatives d'une carte : la première, plus les escalades.
+            "tentatives_max": 1 + await asyncio.to_thread(_plafond_escalades, contexte.config),
             "etats": [{"id": e.value, "libelle": LIBELLES_ETATS[e]} for e in EtatCarte],
             "projets": sorted({c.projet for c in cartes}),
-            "cartes": [carte_vers_dict(c) for c in cartes],
+            "cartes": donnees_cartes,
         }
 
     @app.post("/api/agents/{agent}/cartes", status_code=201)
@@ -1369,3 +1382,13 @@ pnpm build</code></pre>
 </body>
 </html>
 """
+
+
+def _plafond_escalades(dossier_config: Path) -> int:
+    """Plafond d'escalades de ``routage.yaml`` ; illisible, la valeur par défaut."""
+    from estran.core.routage import ConfigRoutage, charger_routage
+
+    try:
+        return charger_routage(dossier_config / "routage.yaml").plafond_escalades
+    except Exception:  # la configuration est signalée ailleurs ; le kanban reste lisible
+        return ConfigRoutage().plafond_escalades

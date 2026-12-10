@@ -14,6 +14,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
+import uuid
 from collections.abc import AsyncIterator, Callable, Sequence
 from types import ModuleType
 from typing import Any, ClassVar
@@ -227,8 +229,13 @@ class FournisseurLiteLLM:
         cout = self.entree.prix.cout(
             max(0, entree - cache_lu - cache_ecrit), sortie, cache_lu, cache_ecrit
         )
+        contenu = _sans_raisonnement(message.content or "")
+        if not appels:
+            # Petits modèles locaux : appels écrits dans le texte quand le serveur ne les a
+            # pas reconnus (gabarit de discussion absent ou mal choisi, ADR 0057).
+            contenu, appels = appels_dans_texte(contenu)
         return ReponseModele(
-            contenu=message.content or "",
+            contenu=contenu,
             appels_outils=appels,
             tokens_entree=entree,
             tokens_sortie=sortie,
@@ -302,6 +309,45 @@ class FournisseurLiteLLM:
             f" : vérifiez qu'Ollama ou vLLM tourne et répond à {self.entree.point_acces} depuis "
             "cette machine, et que le modèle y est installé (ollama pull <modèle>)"
         )
+
+
+_RAISONNEMENT = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
+_APPEL_TEXTE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+
+
+def _sans_raisonnement(texte: str) -> str:
+    """Retire le raisonnement ``<think>…</think>`` laissé dans le texte par certains serveurs
+    locaux : il n'est ni un livrable ni à renvoyer au modèle."""
+    if "think>" not in texte:
+        return texte
+    texte = _RAISONNEMENT.sub("", texte)
+    # Raisonnement ouvert sans fermeture : tout ce qui précède </think> est à jeter.
+    if "</think>" in texte:
+        texte = texte.split("</think>", 1)[1]
+    return texte.strip()
+
+
+def appels_dans_texte(texte: str) -> tuple[str, list[dict[str, Any]]]:
+    """Appels d'outils écrits dans le texte au format ``<tool_call>{json}</tool_call>``
+    (Qwen, Hermes) : rend le texte sans eux et les appels au format d'Estran."""
+    if "<tool_call>" not in texte:
+        return texte, []
+    appels: list[dict[str, Any]] = []
+    for brut in _APPEL_TEXTE.findall(texte):
+        try:
+            donnees = json.loads(brut)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(donnees, dict) or not isinstance(donnees.get("name"), str):
+            continue
+        appels.append({
+            "id": f"appel_{uuid.uuid4().hex[:12]}",
+            "nom": donnees["name"],
+            "arguments": _json_ou_texte(donnees.get("arguments", {})),
+        })  # fmt: skip
+    if not appels:
+        return texte, []
+    return _APPEL_TEXTE.sub("", texte).strip(), appels
 
 
 def _json_ou_texte(arguments: Any) -> Any:

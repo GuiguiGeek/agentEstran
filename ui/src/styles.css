@@ -1331,3 +1331,17 @@ code.phrase {
 .message-explique .causes li {
   font-weight: normal;
 }
+
+/* --- Livrable sur la carte et dans le reçu (ADR 0057) ---------------------------------- */
+
+.livrable .texte-preserve,
+.message-tour .texte-preserve {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 0;
+}
+
+.fiche-carte .livrable {
+  border-left: var(--estran-bordure-epaisseur) solid var(--estran-couleur-accent);
+  padding-left: var(--estran-espace-xs);
+}

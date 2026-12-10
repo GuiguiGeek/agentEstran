@@ -123,6 +123,7 @@ export function PageKanban() {
                       <li key={carte.id}>
                         <FicheCarte
                           carte={carte}
+                          tentativesMax={kanban.tentatives_max}
                           agent={carte.agent ?? courant ?? ""}
                           deplacer={(vers) =>
                             vers === "annule" ? setAConfirmer(carte) : void deplacer(carte, vers)
@@ -175,8 +176,22 @@ export function PageKanban() {
   );
 }
 
-function FicheCarte({ carte, agent, deplacer }: { carte: Carte; agent: string; deplacer: (vers: string) => void }) {
+/** Cartes passées par au moins une boucle : leur reçu montre le livrable et le motif. */
+const ETATS_AVEC_RECU = new Set(["en_cours", "en_attente_approbation", "en_validation", "termine", "bloque"]);
+
+function FicheCarte({
+  carte,
+  agent,
+  tentativesMax,
+  deplacer,
+}: {
+  carte: Carte;
+  agent: string;
+  tentativesMax?: number;
+  deplacer: (vers: string) => void;
+}) {
   const titre = `carte-${carte.id}`;
+  const tentative = (carte.nb_escalades ?? 0) + 1;
   return (
     <article className="fiche-carte" aria-labelledby={titre}>
       <h3 id={titre}>{carte.titre}</h3>
@@ -185,10 +200,21 @@ function FicheCarte({ carte, agent, deplacer }: { carte: Carte; agent: string; d
         {carte.priorite === 1 ? " (la plus haute)" : ""}
         {carte.niveau ? ` · niveau ${carte.niveau}` : ""}
         {carte.verrou_agent ? ` · tenue par ${carte.verrou_agent}` : ""}
+        {carte.nb_escalades > 0
+          ? ` · tentative ${tentative}${tentativesMax ? ` sur ${tentativesMax}` : ""}`
+          : ""}
       </p>
       {carte.description ? <p className="description">{carte.description}</p> : null}
+      {carte.livrable ? (
+        <div className="livrable">
+          <p className="petit">
+            <strong>Résultat</strong>
+          </p>
+          <p className="texte-preserve">{carte.livrable}</p>
+        </div>
+      ) : null}
       {carte.motif ? <p className="petit">Motif : {carte.motif}</p> : null}
-      {carte.etat === "termine" ? <BoutonRecu agent={agent} carte={carte.id} titre={carte.titre} /> : null}
+      {ETATS_AVEC_RECU.has(carte.etat) ? <BoutonRecu agent={agent} carte={carte.id} titre={carte.titre} /> : null}
       {carte.transitions.length > 0 ? (
         <MenuTrigger>
           <Button className="bouton secondaire petit-bouton">

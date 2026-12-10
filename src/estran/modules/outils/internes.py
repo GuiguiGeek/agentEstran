@@ -153,8 +153,10 @@ class CreerCarte(OutilBase):
 class NotifierProprietaire(OutilBase):
     NOM = "notifier_proprietaire"
     DESCRIPTION = (
-        "Envoie une courte notification au propriétaire (Telegram, sinon e-mail). Pour une "
-        "information utile ou un blocage, pas pour demander une approbation."
+        "Envoie une courte notification au propriétaire (Telegram, sinon e-mail), seulement "
+        "pour un blocage ou une information urgente en cours de travail. Jamais pour livrer "
+        "le résultat ni pour annoncer la fin de la tâche : le livrable va dans ta réponse "
+        "finale et le propriétaire reçoit le reçu. Pas pour demander une approbation."
     )
     PARAMETRES: ClassVar[dict[str, Any]] = {
         "type": "object",
@@ -164,6 +166,9 @@ class NotifierProprietaire(OutilBase):
     # Destinataire unique et fixe (le propriétaire, par ses canaux autorisés) : pas un envoi
     # externe au sens de l'ADR 0020, mais une écriture visible hors de l'agent.
     CATEGORIES = (C.ECRITURE,)
+    # Le destinataire est le propriétaire lui-même : rien à protéger, et le contrôleur jugeait
+    # la notification « non conforme » parce qu'elle ne contenait pas le livrable (ADR 0057).
+    CONTROLE_INDEPENDANT = False
 
     @classmethod
     def disponible(cls, ressources: RessourcesOutils) -> bool:
