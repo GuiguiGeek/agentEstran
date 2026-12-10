@@ -687,6 +687,42 @@ export type FournisseurModeles = {
   modeles: { nom: string; identifiant: string; point_acces: string | null; gratuit: boolean }[];
 };
 
+export type ModeleLocalPropose = {
+  identifiant: string;
+  libelle: string;
+  parametres: number;
+  actifs: number | null;
+  taille_go: number;
+  memoire_go: number;
+  fenetre: number;
+  usage: string;
+  licence: string;
+  capacites: string[];
+  niveaux: string[];
+  materiel: "gpu" | "unifiee" | "cpu";
+  tient: boolean;
+  vitesse_tps: number;
+  vitesse: "rapide" | "correcte" | "lente" | "trop_lente";
+  vitesse_libelle: string;
+  conseille: boolean;
+  plus_petit: boolean;
+  raison: string;
+  installe: boolean;
+  dans_registre: boolean;
+  utilisable: boolean;
+  nom_registre: string;
+  commande: string;
+  telechargement: { etat: "en_cours" | "fini" | "echec"; statut: string; pourcent: number | null; message: string | null } | null;
+};
+
+export type ModelesLocaux = {
+  machine: { ram_go: number; memoire_disponible_go: number; gpus: string[] };
+  modeles: ModeleLocalPropose[];
+  serveurs: { nom: string; point_acces: string; modeles: string[] }[];
+  point_acces: string;
+  installation: { lien: string; etapes: string[] };
+};
+
 export type AnalyseImport = {
   point: string;
   cree_le: string;
@@ -736,6 +772,14 @@ export const assistant = {
     }),
   verifierLocal: (nom: string, point_acces: string, identifiant: string) =>
     poster<Verification>("/api/assistant/modeles/local", { nom, point_acces, identifiant }),
+  modelesLocaux: () => requete<ModelesLocaux>("/api/assistant/modeles/locaux"),
+  ajouterModeleLocal: (identifiant: string, point_acces: string) =>
+    poster<Verification>("/api/assistant/modeles/locaux", { identifiant, point_acces }),
+  telechargerModeleLocal: (identifiant: string, point_acces: string) =>
+    poster<NonNullable<ModeleLocalPropose["telechargement"]>>("/api/assistant/modeles/locaux/telecharger", {
+      identifiant,
+      point_acces,
+    }),
   affecter: () =>
     poster<{ niveaux: Record<string, string[]>; roles: Record<string, string> }>(
       "/api/assistant/modeles/affecter",
