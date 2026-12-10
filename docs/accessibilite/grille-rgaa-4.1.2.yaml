@@ -1,0 +1,845 @@
+# Grille d'audit RGAA 4.1.2 de l'interface web d'Estran (EF-ACC-10, ET-ACC-04, ADR 0051).
+#
+# statut : C (conforme), NC (non conforme), NA (non applicable),
+#          AV (à vérifier : demande un contrôle manuel, avec technologies d'assistance).
+# tests : preuves automatiques, « fichier::extrait du nom du test ».
+# tests/conformite/test_rgaa.py vérifie la grille (106 critères, preuves existantes) et que
+# la déclaration et la page « Accessibilité » en reprennent les chiffres.
+
+referentiel: RGAA 4.1.2
+date: '2026-12-10'
+perimetre: 'Interface web locale d''Estran : pages de l''application, portail de connexion, assistant
+  de premier lancement.'
+auditeur: Audit interne (Claude, pour le projet Estran)
+criteres:
+- id: '1.1'
+  theme: Images
+  critere: Chaque image porteuse d’information a-t-elle une alternative textuelle ?
+  statut: C
+  constat: 'Aucune balise img. Graphiques : conteneur role=img avec titre et description ; carte des composants
+    : nœuds nommés. axe : image-alt, role-img-alt, svg-img-alt.'
+  tests:
+  - ui/e2e/accessibilite.spec.ts::axe-core
+  - ui/e2e/monitoring.spec.ts::EF-ACC-06
+- id: '1.2'
+  theme: Images
+  critere: Chaque image de décoration est-elle correctement ignorée par les technologies d’assistance
+    ?
+  statut: C
+  constat: 'Dessins doublés par du texte masqués aux technologies d''assistance : SVG d''ECharts, toile
+    de la chronologie, flèches du graphe, cases décoratives (aria-hidden).'
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_1_2_toiles_masquees
+- id: '1.3'
+  theme: Images
+  critere: Pour chaque image porteuse d’information ayant une alternative textuelle, cette alternative
+    est-elle pertinente (hors cas particuliers) ?
+  statut: C
+  constat: 'Revue : l''alternative de chaque graphique reprend son titre et une description des valeurs
+    ; chaque nœud de la carte des composants donne son nom et son état.'
+  tests:
+  - ui/e2e/observation.spec.ts::EF-VIS-01
+- id: '1.4'
+  theme: Images
+  critere: Pour chaque image utilisée comme CAPTCHA ou comme image-test, ayant une alternative textuelle,
+    cette alternative permet-elle d’identifier la nature et la fonction de l’image ?
+  statut: NA
+  constat: Aucun CAPTCHA ni image-test.
+- id: '1.5'
+  theme: Images
+  critere: Pour chaque image utilisée comme CAPTCHA, une solution d’accès alternatif au contenu ou à la
+    fonction du CAPTCHA est-elle présente ?
+  statut: NA
+  constat: Aucun CAPTCHA ni image-test.
+- id: '1.6'
+  theme: Images
+  critere: Chaque image porteuse d’information a-t-elle, si nécessaire, une description détaillée ?
+  statut: C
+  constat: 'Images complexes (graphiques, chronologie) : tableau « Voir les données » des mêmes valeurs,
+    liste des opérations sous la chronologie.'
+  tests:
+  - ui/e2e/monitoring.spec.ts::EF-ACC-06
+  - ui/e2e/observation.spec.ts::EF-VIS-02
+- id: '1.7'
+  theme: Images
+  critere: Pour chaque image porteuse d’information ayant une description détaillée, cette description
+    est-elle pertinente ?
+  statut: C
+  constat: 'Revue : le tableau reprend toutes les séries et catégories du graphique ; la liste reprend
+    chaque opération de la chronologie.'
+  tests:
+  - ui/e2e/monitoring.spec.ts::EF-ACC-06
+- id: '1.8'
+  theme: Images
+  critere: Chaque image texte porteuse d’information, en l’absence d’un mécanisme de remplacement, doit
+    si possible être remplacée par du texte stylé. Cette règle est-elle respectée (hors cas particuliers)
+    ?
+  statut: NA
+  constat: 'Aucune image texte : pas de balise img, textes rendus en HTML.'
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '1.9'
+  theme: Images
+  critere: Chaque légende d’image est-elle, si nécessaire, correctement reliée à l’image correspondante
+    ?
+  statut: C
+  constat: 'Graphiques, carte des composants et chronologie : figure et figcaption.'
+- id: '2.1'
+  theme: Cadres
+  critere: Chaque cadre a-t-il un titre de cadre ?
+  statut: NA
+  constat: Aucun cadre (iframe, frame) dans l'interface.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '2.2'
+  theme: Cadres
+  critere: Pour chaque cadre ayant un titre de cadre, ce titre de cadre est-il pertinent ?
+  statut: NA
+  constat: Aucun cadre (iframe, frame) dans l'interface.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '3.1'
+  theme: Couleurs
+  critere: Dans chaque page web, l’information ne doit pas être donnée uniquement par la couleur. Cette
+    règle est-elle respectée ?
+  statut: C
+  constat: États toujours écrits (pastilles « Superviseur en marche », gravité des alertes, état des nœuds)
+    ; séries des graphiques distinguées par motifs (decal) et pointillés, et tableau des données.
+  tests:
+  - ui/e2e/observation.spec.ts::EF-VIS-01
+  - tests/themes/test_themes_livres.py::test_palettes_daltonisme_distinctes_en_simulation
+- id: '3.2'
+  theme: Couleurs
+  critere: Dans chaque page web, le contraste entre la couleur du texte et la couleur de son arrière-plan
+    est-il suffisamment élevé (hors cas particuliers) ?
+  statut: C
+  constat: axe color-contrast sur chaque page et chaque thème ; validateur des thèmes (4,5:1 pour le texte,
+    paires de jetons).
+  tests:
+  - ui/e2e/accessibilite.spec.ts::axe-core
+  - tests/themes/test_themes_livres.py::test_chaque_theme_livre_est_conforme_sans_correction
+- id: '3.3'
+  theme: Couleurs
+  critere: Dans chaque page web, les couleurs utilisées dans les composants d’interface ou les éléments
+    graphiques porteurs d’informations sont-elles suffisamment contrastées (hors cas particuliers) ?
+  statut: C
+  constat: 'Validateur des thèmes : 3:1 pour l''accent, la bordure des champs, le focus et chaque série
+    de graphique, sur chaque fond.'
+  tests:
+  - tests/themes/test_themes_livres.py::test_chaque_theme_livre_est_conforme_sans_correction
+- id: '4.1'
+  theme: Multimédia
+  critere: Chaque média temporel pré-enregistré a-t-il, si nécessaire, une transcription textuelle ou
+    une audiodescription (hors cas particuliers) ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.2'
+  theme: Multimédia
+  critere: Pour chaque média temporel pré-enregistré ayant une transcription textuelle ou une audiodescription
+    synchronisée, celles-ci sont-elles pertinentes (hors cas particuliers) ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.3'
+  theme: Multimédia
+  critere: Chaque média temporel synchronisé pré-enregistré a-t-il, si nécessaire, des sous-titres synchronisés
+    (hors cas particuliers) ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.4'
+  theme: Multimédia
+  critere: Pour chaque média temporel synchronisé pré-enregistré ayant des sous-titres synchronisés, ces
+    sous-titres sont-ils pertinents ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.5'
+  theme: Multimédia
+  critere: Chaque média temporel pré-enregistré a-t-il, si nécessaire, une audiodescription synchronisée
+    (hors cas particuliers) ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.6'
+  theme: Multimédia
+  critere: Pour chaque média temporel pré-enregistré ayant une audiodescription synchronisée, celle-ci
+    est-elle pertinente ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.7'
+  theme: Multimédia
+  critere: Chaque média temporel est-il clairement identifiable (hors cas particuliers) ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.8'
+  theme: Multimédia
+  critere: Chaque média non temporel a-t-il, si nécessaire, une alternative (hors cas particuliers) ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.9'
+  theme: Multimédia
+  critere: Pour chaque média non temporel ayant une alternative, cette alternative est-elle pertinente
+    ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.10'
+  theme: Multimédia
+  critere: Chaque son déclenché automatiquement est-il contrôlable par l’utilisateur ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.11'
+  theme: Multimédia
+  critere: La consultation de chaque média temporel est-elle, si nécessaire, contrôlable par le clavier
+    et tout dispositif de pointage ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.12'
+  theme: Multimédia
+  critere: La consultation de chaque média non temporel est-elle contrôlable par le clavier et tout dispositif
+    de pointage ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '4.13'
+  theme: Multimédia
+  critere: Chaque média temporel et non temporel est-il compatible avec les technologies d’assistance
+    (hors cas particuliers) ?
+  statut: NA
+  constat: Aucun média temporel ou non temporel (audio, vidéo, animation Flash ou objet).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
+- id: '5.1'
+  theme: Tableaux
+  critere: Chaque tableau de données complexe a-t-il un résumé ?
+  statut: NA
+  constat: 'Aucun tableau de données complexe : une seule ligne d''en-têtes, au plus une colonne d''en-têtes.'
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_5_tableaux_de_donnees
+- id: '5.2'
+  theme: Tableaux
+  critere: Pour chaque tableau de données complexe ayant un résumé, celui-ci est-il pertinent ?
+  statut: NA
+  constat: 'Aucun tableau de données complexe : une seule ligne d''en-têtes, au plus une colonne d''en-têtes.'
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_5_tableaux_de_donnees
+- id: '5.3'
+  theme: Tableaux
+  critere: Pour chaque tableau de mise en forme, le contenu linéarisé reste-t-il compréhensible ?
+  statut: NA
+  constat: 'Aucun tableau de mise en forme : la mise en page est faite en CSS.'
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_5_tableaux_de_donnees
+- id: '5.4'
+  theme: Tableaux
+  critere: Pour chaque tableau de données ayant un titre, le titre est-il correctement associé au tableau
+    de données ?
+  statut: C
+  constat: Chaque tableau de données a un caption.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_5_tableaux_de_donnees
+- id: '5.5'
+  theme: Tableaux
+  critere: Pour chaque tableau de données ayant un titre, celui-ci est-il pertinent ?
+  statut: C
+  constat: 'Revue : les titres nomment le contenu (« Souvenirs de <agent>, le plus récent d''abord »,
+    titre du graphique, journal filtré).'
+- id: '5.6'
+  theme: Tableaux
+  critere: Pour chaque tableau de données, chaque en-tête de colonne et chaque en-tête de ligne sont-ils
+    correctement déclarés ?
+  statut: C
+  constat: 'En-têtes en th avec scope=col ou scope=row ; axe : th-has-data-cells, td-headers-attr.'
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_5_tableaux_de_donnees
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '5.7'
+  theme: Tableaux
+  critere: Pour chaque tableau de données, la technique appropriée permettant d’associer chaque cellule
+    avec ses en-têtes est-elle utilisée (hors cas particuliers) ?
+  statut: C
+  constat: 'En-têtes en th avec scope=col ou scope=row ; axe : th-has-data-cells, td-headers-attr.'
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_5_tableaux_de_donnees
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '5.8'
+  theme: Tableaux
+  critere: Chaque tableau de mise en forme ne doit pas utiliser d’éléments propres aux tableaux de données.
+    Cette règle est-elle respectée ?
+  statut: NA
+  constat: 'Aucun tableau de mise en forme : la mise en page est faite en CSS.'
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_5_tableaux_de_donnees
+- id: '6.1'
+  theme: Liens
+  critere: Chaque lien est-il explicite (hors cas particuliers) ?
+  statut: C
+  constat: 'Revue : intitulés explicites hors contexte (« Détail des coûts », « Retour à la chronologie
+    », « Tous les fichiers de configuration ») ; le lien externe annonce le nouvel onglet ; les nœuds
+    de la carte des composants sont nommés.'
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_liens_nouvel_onglet_annonces
+- id: '6.2'
+  theme: Liens
+  critere: Dans chaque page web, chaque lien a-t-il un intitulé ?
+  statut: C
+  constat: axe link-name sur chaque page.
+  tests:
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '7.1'
+  theme: Scripts
+  critere: Chaque script est-il, si nécessaire, compatible avec les technologies d’assistance ?
+  statut: AV
+  constat: Composants react-aria-components (rôles, états, propriétés ARIA) et axe sans violation ; la
+    restitution réelle reste à contrôler avec NVDA, JAWS, VoiceOver et Orca.
+  tests:
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '7.2'
+  theme: Scripts
+  critere: Pour chaque script ayant une alternative, cette alternative est-elle pertinente ?
+  statut: NA
+  constat: 'Aucun script doté d''une alternative : les fonctions sont elles-mêmes accessibles.'
+- id: '7.3'
+  theme: Scripts
+  critere: Chaque script est-il contrôlable par le clavier et par tout dispositif de pointage (hors cas
+    particuliers) ?
+  statut: C
+  constat: 'Parcours entiers au clavier : création et blocage d''une carte, approbation, configuration,
+    sauvegardes, alertes, assistant ; actions au pointeur sur relâchement (react-aria).'
+  tests:
+  - ui/e2e/parcours.spec.ts::créer une carte puis la bloquer, au clavier
+  - ui/e2e/recette.spec.ts::EF-SAV-03
+  - ui/e2e/assistant.spec.ts::EF-INS-03
+- id: '7.4'
+  theme: Scripts
+  critere: Pour chaque script qui initie un changement de contexte, l’utilisateur est-il averti ou en
+    a-t-il le contrôle ?
+  statut: C
+  constat: Changement de page à l'initiative de l'utilisateur seulement ; le focus va au titre de la nouvelle
+    page et le titre du document change.
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 12.1 12.3 12.4
+- id: '7.5'
+  theme: Scripts
+  critere: Dans chaque page web, les messages de statut sont-ils correctement restitués par les technologies
+    d’assistance ?
+  statut: C
+  constat: Messages de statut en role=status (polite) ou alert ; nouveautés en direct regroupées dans
+    une région polie.
+  tests:
+  - ui/e2e/recette.spec.ts::EF-ACC-09
+- id: '8.1'
+  theme: Éléments obligatoires
+  critere: Chaque page web est-elle définie par un type de document ?
+  statut: C
+  constat: Doctype HTML5 dans ui/index.html.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_8_elements_obligatoires
+- id: '8.2'
+  theme: Éléments obligatoires
+  critere: Pour chaque page web, le code source généré est-il valide selon le type de document spécifié
+    ?
+  statut: AV
+  constat: Code généré par React, sans violation axe ; une validation W3C (Nu Html Checker) du DOM rendu
+    reste à faire.
+- id: '8.3'
+  theme: Éléments obligatoires
+  critere: Dans chaque page web, la langue par défaut est-elle présente ?
+  statut: C
+  constat: lang="fr" sur html ; axe html-has-lang, html-lang-valid.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_8_elements_obligatoires
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '8.4'
+  theme: Éléments obligatoires
+  critere: Pour chaque page web ayant une langue par défaut, le code de langue est-il pertinent ?
+  statut: C
+  constat: lang="fr" sur html ; axe html-has-lang, html-lang-valid.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_8_elements_obligatoires
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '8.5'
+  theme: Éléments obligatoires
+  critere: Chaque page web a-t-elle un titre de page ?
+  statut: C
+  constat: Titre du document propre à chaque page (« Plan du site – Estran »), mis à jour à chaque navigation.
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 12.1 12.3 12.4
+- id: '8.6'
+  theme: Éléments obligatoires
+  critere: Pour chaque page web ayant un titre de page, ce titre est-il pertinent ?
+  statut: C
+  constat: Titre du document propre à chaque page (« Plan du site – Estran »), mis à jour à chaque navigation.
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 12.1 12.3 12.4
+- id: '8.7'
+  theme: Éléments obligatoires
+  critere: Dans chaque page web, chaque changement de langue est-il indiqué dans le code source (hors
+    cas particuliers) ?
+  statut: AV
+  constat: 'Interface en français ; les noms propres et termes techniques (RAG, Telegram) n''appellent
+    pas de changement de langue. Les contenus produits par l''agent (cartes, mémoire) peuvent être dans
+    une autre langue sans la déclarer : à évaluer.'
+- id: '8.8'
+  theme: Éléments obligatoires
+  critere: Dans chaque page web, le code de langue de chaque changement de langue est-il valide et pertinent
+    ?
+  statut: C
+  constat: lang="fr" sur html ; axe html-has-lang, html-lang-valid.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_8_elements_obligatoires
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '8.9'
+  theme: Éléments obligatoires
+  critere: Dans chaque page web, les balises ne doivent pas être utilisées uniquement à des fins de présentation.
+    Cette règle est-elle respectée ?
+  statut: C
+  constat: 'Aucune balise détournée pour la présentation : composants sémantiques, styles par classes
+    et jetons.'
+  tests:
+  - tests/conformite/test_systeme_composants.py
+- id: '8.10'
+  theme: Éléments obligatoires
+  critere: Dans chaque page web, les changements du sens de lecture sont-ils signalés ?
+  statut: NA
+  constat: Aucun texte écrit de droite à gauche.
+- id: '9.1'
+  theme: Structuration de l’information
+  critere: Dans chaque page web, l’information est-elle structurée par l’utilisation appropriée de titres
+    ?
+  statut: C
+  constat: Un h1 par page (titre de la page), sections en h2 ; vérifié à l'ouverture de chaque page.
+  tests:
+  - 'ui/e2e/accessibilite.spec.ts::getByRole("heading", { level: 1'
+- id: '9.2'
+  theme: Structuration de l’information
+  critere: Dans chaque page web, la structure du document est-elle cohérente (hors cas particuliers) ?
+  statut: C
+  constat: header, nav (Navigation principale), main, footer sur chaque page ; axe landmark-one-main.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_12_zones_et_evitement
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '9.3'
+  theme: Structuration de l’information
+  critere: Dans chaque page web, chaque liste est-elle correctement structurée ?
+  statut: AV
+  constat: Listes en ul/ol/li et listes de définitions ; axe list et listitem ; la pertinence de chaque
+    regroupement reste à revoir page par page.
+  tests:
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '9.4'
+  theme: Structuration de l’information
+  critere: Dans chaque page web, chaque citation est-elle correctement indiquée ?
+  statut: NA
+  constat: Aucune citation.
+- id: '10.1'
+  theme: Présentation de l’information
+  critere: Dans le site web, des feuilles de styles sont-elles utilisées pour contrôler la présentation
+    de l’information ?
+  statut: C
+  constat: Présentation par feuilles de styles et jetons ; aucun style en ligne hors dimensions calculées
+    des dessins.
+  tests:
+  - tests/conformite/test_systeme_composants.py
+- id: '10.2'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, le contenu visible porteur d’information reste-t-il présent lorsque les
+    feuilles de styles sont désactivées ?
+  statut: AV
+  constat: Contenu porté par le HTML (pas de contenu généré en CSS porteur d'information) ; contrôle sans
+    feuilles de styles à faire.
+- id: '10.3'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, l’information reste-t-elle compréhensible lorsque les feuilles de styles
+    sont désactivées ?
+  statut: AV
+  constat: Contenu porté par le HTML (pas de contenu généré en CSS porteur d'information) ; contrôle sans
+    feuilles de styles à faire.
+- id: '10.4'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, le texte reste-t-il lisible lorsque la taille des caractères est augmentée
+    jusqu’à 200 %, au moins (hors cas particuliers) ?
+  statut: C
+  constat: 'Lisible à 200 % et au-delà : affichage à 320 px de large sans défilement horizontal (équivaut
+    à 400 %).'
+  tests:
+  - ui/e2e/recette.spec.ts::EF-ACC-08
+- id: '10.5'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, les déclarations CSS de couleurs de fond d’élément et de police sont-elles
+    correctement utilisées ?
+  statut: C
+  constat: Couleurs de texte et de fond toujours déclarées ensemble par les jetons du thème ; contraste
+    élevé du système suivi.
+  tests:
+  - tests/conformite/test_systeme_composants.py
+  - ui/e2e/accessibilite.spec.ts::Contraste élevé du système
+- id: '10.6'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, chaque lien dont la nature n’est pas évidente est-il visible par rapport
+    au texte environnant ?
+  statut: C
+  constat: Liens du texte soulignés (2 px) ; liens de navigation reconnaissables par leur position et
+    leur forme de bouton.
+  tests:
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '10.7'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, pour chaque élément recevant le focus, la prise de focus est-elle visible
+    ?
+  statut: C
+  constat: Style :focus-visible commun à tous les éléments focusables, contraste 3:1 du jeton de focus.
+  tests:
+  - tests/conformite/test_systeme_composants.py
+  - tests/themes/test_themes_livres.py::test_chaque_theme_livre_est_conforme_sans_correction
+- id: '10.8'
+  theme: Présentation de l’information
+  critere: Pour chaque page web, les contenus cachés ont-ils vocation à être ignorés par les technologies
+    d’assistance ?
+  statut: AV
+  constat: aria-hidden réservé aux dessins doublés par du texte et aux décors ; hidden sur les panneaux
+    repliés ; restitution à confirmer au lecteur d'écran.
+- id: '10.9'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, l’information ne doit pas être donnée uniquement par la forme, taille
+    ou position. Cette règle est-elle respectée ?
+  statut: AV
+  constat: Revue faite sans défaut trouvé (états écrits, pas de consigne « bouton de droite ») ; à confirmer
+    page par page.
+- id: '10.10'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, l’information ne doit pas être donnée par la forme, taille ou position
+    uniquement. Cette règle est-elle implémentée de façon pertinente ?
+  statut: AV
+  constat: Revue faite sans défaut trouvé (états écrits, pas de consigne « bouton de droite ») ; à confirmer
+    page par page.
+- id: '10.11'
+  theme: Présentation de l’information
+  critere: Pour chaque page web, les contenus peuvent-ils être présentés sans perte d’information ou de
+    fonctionnalité et sans avoir recours soit à un défilement vertical pour une fenêtre ayant une hauteur
+    de 256 px, soit à un défilement horizontal pour une fenêtre ayant une largeur de 320 px (hors cas
+    particuliers) ?
+  statut: C
+  constat: 320 px de large sans défilement horizontal sur chaque page.
+  tests:
+  - ui/e2e/recette.spec.ts::EF-ACC-08
+- id: '10.12'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, les propriétés d’espacement du texte peuvent-elles être redéfinies par
+    l’utilisateur sans perte de contenu ou de fonctionnalité (hors cas particuliers) ?
+  statut: C
+  constat: 'Espacements WCAG 1.4.12 imposés : aucun texte coupé, aucun débordement.'
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 10.12
+- id: '10.13'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, les contenus additionnels apparaissant à la prise de focus ou au survol
+    d’un composant d’interface sont-ils contrôlables par l’utilisateur (hors cas particuliers) ?
+  statut: C
+  constat: 'Infobulles des graphiques : masquables par Échap, survolables (enterable), persistantes tant
+    que le pointeur reste ; les autres contenus additionnels s''ouvrent à l''activation.'
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 10.13
+- id: '10.14'
+  theme: Présentation de l’information
+  critere: Dans chaque page web, les contenus additionnels apparaissant via les styles CSS uniquement
+    peuvent-ils être rendus visibles au clavier et par tout dispositif de pointage ?
+  statut: NA
+  constat: Aucun contenu additionnel affiché par CSS seul.
+- id: '11.1'
+  theme: Formulaires
+  critere: Chaque champ de formulaire a-t-il une étiquette ?
+  statut: C
+  constat: Chaque champ a une étiquette (Label de react-aria) ; axe label, select-name.
+  tests:
+  - ui/e2e/accessibilite.spec.ts::axe-core
+- id: '11.2'
+  theme: Formulaires
+  critere: Chaque étiquette associée à un champ de formulaire est-elle pertinente (hors cas particuliers)
+    ?
+  statut: C
+  constat: 'Revue : étiquettes tirées des clés et de l''aide de la configuration, ou écrites (« Titre
+    », « Mot de passe »).'
+  tests:
+  - ui/e2e/consolidation.spec.ts::EF-GUI-03
+- id: '11.3'
+  theme: Formulaires
+  critere: Dans chaque formulaire, chaque étiquette associée à un champ de formulaire ayant la même fonction
+    et répétée plusieurs fois dans une même page ou dans un ensemble de pages est-elle cohérente ?
+  statut: C
+  constat: 'Même étiquette pour la même fonction : champs générés par un seul composant (Champs, FormulaireSchema).'
+  tests:
+  - tests/conformite/test_systeme_composants.py
+- id: '11.4'
+  theme: Formulaires
+  critere: Dans chaque formulaire, chaque étiquette de champ et son champ associé sont-ils accolés (hors
+    cas particuliers) ?
+  statut: C
+  constat: Étiquette au-dessus de son champ, dans le même bloc (TextField, Select).
+- id: '11.5'
+  theme: Formulaires
+  critere: Dans chaque formulaire, les champs de même nature sont-ils regroupés, si nécessaire ?
+  statut: C
+  constat: Sections de la configuration regroupées (details, role=group) et nommées par leur résumé, qui
+    reprend le nom de la section.
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 11.6 11.13
+- id: '11.6'
+  theme: Formulaires
+  critere: Dans chaque formulaire, chaque regroupement de champs de même nature a-t-il une légende ?
+  statut: C
+  constat: Sections de la configuration regroupées (details, role=group) et nommées par leur résumé, qui
+    reprend le nom de la section.
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 11.6 11.13
+- id: '11.7'
+  theme: Formulaires
+  critere: Dans chaque formulaire, chaque légende associée à un regroupement de champs de même nature
+    est-elle pertinente ?
+  statut: C
+  constat: Sections de la configuration regroupées (details, role=group) et nommées par leur résumé, qui
+    reprend le nom de la section.
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 11.6 11.13
+- id: '11.8'
+  theme: Formulaires
+  critere: Dans chaque formulaire, les items de même nature d’une liste de choix sont-ils regroupés de
+    manière pertinente ?
+  statut: C
+  constat: 'Listes de choix courtes, de même nature : aucun regroupement nécessaire.'
+- id: '11.9'
+  theme: Formulaires
+  critere: Dans chaque formulaire, l’intitulé de chaque bouton est-il pertinent (hors cas particuliers)
+    ?
+  statut: C
+  constat: Intitulés de boutons explicites (« Supprimer l'agent alpha », « Revenir au défaut pour budgets
+    ») ; axe button-name.
+  tests:
+  - ui/e2e/accessibilite.spec.ts::axe-core
+  - ui/e2e/consolidation.spec.ts::EF-GUI-05
+- id: '11.10'
+  theme: Formulaires
+  critere: Dans chaque formulaire, le contrôle de saisie est-il utilisé de manière pertinente (hors cas
+    particuliers) ?
+  statut: C
+  constat: Champs obligatoires signalés ; erreur reliée au champ et annoncée.
+  tests:
+  - ui/e2e/recette.spec.ts::EF-ACC-09
+- id: '11.11'
+  theme: Formulaires
+  critere: Dans chaque formulaire, le contrôle de saisie est-il accompagné, si nécessaire, de suggestions
+    facilitant la correction des erreurs de saisie ?
+  statut: C
+  constat: Messages d'erreur qui disent quoi corriger (validation en direct de la configuration par le
+    modèle, en français).
+  tests:
+  - ui/e2e/consolidation.spec.ts::EF-GUI-03
+  - ui/e2e/recette.spec.ts::EF-ACC-09
+- id: '11.12'
+  theme: Formulaires
+  critere: Pour chaque formulaire qui modifie ou supprime des données, ou qui transmet des réponses
+    à un test ou à un examen, ou dont la validation a des conséquences financières ou juridiques,
+    les données saisies peuvent-elles être modifiées, mises à jour ou récupérées par l’utilisateur ?
+  statut: C
+  constat: Suppressions confirmées dans une fenêtre qui nomme l'objet (focus sur « Garder ») ; configuration
+    enregistrée avec la version précédente gardée.
+  tests:
+  - ui/e2e/consolidation.spec.ts::EF-GUI-05
+  - tests/api/test_configuration.py
+- id: '11.13'
+  theme: Formulaires
+  critere: La finalité d’un champ de saisie peut-elle être déduite pour faciliter le remplissage automatique
+    des champs avec les données de l’utilisateur ?
+  statut: C
+  constat: autocomplete sur les mots de passe (current-password, new-password), l'identifiant (username)
+    et l'adresse (email) ; off sur les secrets.
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 11.6 11.13
+- id: '12.1'
+  theme: Navigation
+  critere: Chaque ensemble de pages dispose-t-il de deux systèmes de navigation différents, au moins (hors
+    cas particuliers) ?
+  statut: C
+  constat: Navigation principale et plan du site.
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 12.1 12.3 12.4
+- id: '12.2'
+  theme: Navigation
+  critere: Dans chaque ensemble de pages, le menu et les barres de navigation sont-ils toujours à la même
+    place (hors cas particuliers) ?
+  statut: C
+  constat: En-tête et navigation communs à toutes les pages (composant App).
+- id: '12.3'
+  theme: Navigation
+  critere: La page « plan du site » est-elle pertinente ?
+  statut: C
+  constat: Plan du site complet (pages et sous-pages), lié depuis le pied de chaque page.
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 12.1 12.3 12.4
+- id: '12.4'
+  theme: Navigation
+  critere: Dans chaque ensemble de pages, la page « plan du site » est-elle accessible à partir d’une
+    fonctionnalité identique ?
+  statut: C
+  constat: Plan du site complet (pages et sous-pages), lié depuis le pied de chaque page.
+  tests:
+  - ui/e2e/rgaa.spec.ts::RGAA 12.1 12.3 12.4
+- id: '12.5'
+  theme: Navigation
+  critere: Dans chaque ensemble de pages, le moteur de recherche est-il atteignable de manière identique
+    ?
+  statut: NA
+  constat: Pas de moteur de recherche du site.
+- id: '12.6'
+  theme: Navigation
+  critere: Les zones de regroupement de contenus présentes dans plusieurs pages web (zones d’en-tête,
+    de navigation principale, de contenu principal, de pied de page et de moteur de recherche) peuvent-elles
+    être atteintes ou évitées ?
+  statut: C
+  constat: Zones header, nav, main et footer sur chaque page.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_12_zones_et_evitement
+- id: '12.7'
+  theme: Navigation
+  critere: Dans chaque page web, un lien d’évitement ou d’accès rapide à la zone de contenu principal
+    est-il présent (hors cas particuliers) ?
+  statut: C
+  constat: Lien d'évitement « Aller au contenu », premier élément focusable.
+  tests:
+  - ui/e2e/parcours.spec.ts::lien d'évitement
+- id: '12.8'
+  theme: Navigation
+  critere: Dans chaque page web, l’ordre de tabulation est-il cohérent ?
+  statut: AV
+  constat: Ordre du DOM = ordre visuel (pas de tabindex positif) ; à confirmer à la tabulation sur chaque
+    page.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_12_zones_et_evitement
+- id: '12.9'
+  theme: Navigation
+  critere: Dans chaque page web, la navigation ne doit pas contenir de piège au clavier. Cette règle est-elle
+    respectée ?
+  statut: C
+  constat: Fenêtres modales qui rendent le focus à leur fermeture (Échap) ; parcours clavier complets
+    sans piège.
+  tests:
+  - ui/e2e/parcours.spec.ts::annuler une carte demande confirmation
+- id: '12.10'
+  theme: Navigation
+  critere: Dans chaque page web, les raccourcis clavier n’utilisant qu’une seule touche (lettre minuscule
+    ou majuscule, ponctuation, chiffre ou symbole) sont-ils contrôlables par l’utilisateur ?
+  statut: NA
+  constat: Aucun raccourci clavier d'une seule touche.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_12_10_aucun_raccourci
+- id: '12.11'
+  theme: Navigation
+  critere: Dans chaque page web, les contenus additionnels apparaissant au survol, à la prise de focus
+    ou à l’activation d’un composant d’interface sont-ils si nécessaire atteignables au clavier ?
+  statut: C
+  constat: Listes déroulantes, fenêtres et panneaux atteignables au clavier dès leur ouverture.
+  tests:
+  - ui/e2e/accessibilite.spec.ts::Liste déroulante ouverte
+- id: '13.1'
+  theme: Consultation
+  critere: Pour chaque page web, l’utilisateur a-t-il le contrôle de chaque limite de temps modifiant
+    le contenu (hors cas particuliers) ?
+  statut: C
+  constat: 'Seule limite de temps : la session (2 h d''inactivité, 12 h au plus), réglable par l''utilisateur
+    jusqu''à 7 jours et 30 jours, soit plus de dix fois la valeur par défaut.'
+- id: '13.2'
+  theme: Consultation
+  critere: Dans chaque page web, l’ouverture d’une nouvelle fenêtre ne doit pas être déclenchée sans action
+    de l’utilisateur. Cette règle est-elle respectée ?
+  statut: C
+  constat: Aucune ouverture de fenêtre sans action ; le seul lien vers un nouvel onglet l'annonce.
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_liens_nouvel_onglet_annonces
+- id: '13.3'
+  theme: Consultation
+  critere: Dans chaque page web, chaque document bureautique en téléchargement possède-t-il, si nécessaire,
+    une version accessible (hors cas particuliers) ?
+  statut: NA
+  constat: Aucun document bureautique en téléchargement.
+- id: '13.4'
+  theme: Consultation
+  critere: Pour chaque document bureautique ayant une version accessible, cette version offre-t-elle la
+    même information ?
+  statut: NA
+  constat: Aucun document bureautique en téléchargement.
+- id: '13.5'
+  theme: Consultation
+  critere: Dans chaque page web, chaque contenu cryptique (art ASCII, émoticône, syntaxe cryptique) a-t-il
+    une alternative ?
+  statut: AV
+  constat: 'Pas d''art ASCII ni d''émoticône dans l''interface ; les journaux et traces affichent des
+    identifiants techniques : à évaluer.'
+- id: '13.6'
+  theme: Consultation
+  critere: Dans chaque page web, pour chaque contenu cryptique (art ASCII, émoticône, syntaxe cryptique)
+    ayant une alternative, cette alternative est-elle pertinente ?
+  statut: NA
+  constat: Aucun contenu cryptique doté d'une alternative.
+- id: '13.7'
+  theme: Consultation
+  critere: Dans chaque page web, les changements brusques de luminosité ou les effets de flash sont-ils
+    correctement utilisés ?
+  statut: C
+  constat: Aucun flash ni changement brusque de luminosité.
+- id: '13.8'
+  theme: Consultation
+  critere: Dans chaque page web, chaque contenu en mouvement ou clignotant est-il contrôlable par l’utilisateur
+    ?
+  statut: C
+  constat: 'Seul contenu en mouvement : l''animation du flux de la carte des composants, avec bouton pause,
+    et coupée si l''utilisateur réduit les animations.'
+  tests:
+  - ui/e2e/observation.spec.ts::EF-ACC-07
+  - ui/e2e/recette.spec.ts::EF-ACC-07
+- id: '13.9'
+  theme: Consultation
+  critere: Dans chaque page web, le contenu proposé est-il consultable quelle que soit l’orientation de
+    l’écran (portrait ou paysage) (hors cas particuliers) ?
+  statut: C
+  constat: Aucune orientation imposée ; mise en page fluide jusqu'à 320 px.
+  tests:
+  - ui/e2e/recette.spec.ts::EF-ACC-08
+- id: '13.10'
+  theme: Consultation
+  critere: Dans chaque page web, les fonctionnalités utilisables ou disponibles au moyen d’un geste complexe
+    peuvent-elles être également disponibles au moyen d’un geste simple (hors cas particuliers) ?
+  statut: NA
+  constat: Aucun geste complexe (pas de glisser-déposer ni de geste à plusieurs doigts).
+  tests:
+  - tests/conformite/test_rgaa.py::test_rgaa_12_10_aucun_raccourci
+- id: '13.11'
+  theme: Consultation
+  critere: Dans chaque page web, les actions déclenchées au moyen d’un dispositif de pointage sur un point
+    unique de l’écran peuvent-elles faire l’objet d’une annulation (hors cas particuliers) ?
+  statut: C
+  constat: Actions déclenchées au relâchement du pointeur (usePress de react-aria).
+- id: '13.12'
+  theme: Consultation
+  critere: Dans chaque page web, les fonctionnalités qui impliquent un mouvement de l’appareil ou vers
+    l’appareil peuvent-elles être satisfaites de manière alternative (hors cas particuliers) ?
+  statut: NA
+  constat: Aucune fonction liée au mouvement de l'appareil.

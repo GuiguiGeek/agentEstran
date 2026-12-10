@@ -107,7 +107,13 @@ export function Graphique({
     instance.current = graphique;
     const observateur = new ResizeObserver(() => graphique.resize());
     observateur.observe(element);
+    // Infobulle du survol masquable par Échap sans bouger le pointeur (RGAA 10.13).
+    const echap = (e: KeyboardEvent) => {
+      if (e.key === "Escape") graphique.dispatchAction({ type: "hideTip" });
+    };
+    document.addEventListener("keydown", echap);
     return () => {
+      document.removeEventListener("keydown", echap);
       observateur.disconnect();
       graphique.dispose();
       instance.current = null;
@@ -135,6 +141,8 @@ export function Graphique({
         legend: series.length > 1 ? { top: 0, textStyle: { color: texte } } : { show: false },
         tooltip: {
           trigger: "axis",
+          // Le pointeur peut passer sur l'infobulle sans la faire disparaître (RGAA 10.13).
+          enterable: true,
           backgroundColor: surface,
           borderColor: separateur,
           textStyle: { color: texte },

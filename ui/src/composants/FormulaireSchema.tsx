@@ -3,7 +3,7 @@
 // renvoie pour son chemin : la validation est faite par le modèle Pydantic lui-même, en direct.
 
 import { Button, Checkbox, FieldError, Input, Label, Text, TextArea, TextField } from "react-aria-components";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Liste } from "./Champs";
 
 export type Schema = {
@@ -227,11 +227,18 @@ function Champ(props: {
   const aide = aideDe(ctx, chemin, schema, valeur);
   const messages = ctx.erreurs.get(cleChemin(chemin));
   const type = schema.type;
+  // Regroupement nommé par son résumé (RGAA 11.5, 11.6).
+  const idGroupe = useId();
 
   if (type === "object" || schema.properties || (typeof schema.additionalProperties === "object" && !type)) {
     return (
-      <details className="groupe-config" open={props.profondeur < 1 || messages !== undefined}>
-        <summary>{titre}</summary>
+      <details
+        className="groupe-config"
+        open={props.profondeur < 1 || messages !== undefined}
+        role="group"
+        aria-labelledby={idGroupe}
+      >
+        <summary id={idGroupe}>{titre}</summary>
         <p className="petit attenue">{aide}</p>
         {valeur === undefined || valeur === null ? (
           <Button className="bouton secondaire petit-bouton" onPress={() => ctx.modifier(chemin, {})}>
@@ -291,8 +298,13 @@ function Champ(props: {
     if (items.type === "object" || items.properties) {
       const liste = Array.isArray(valeur) ? valeur : [];
       return (
-        <details className="groupe-config" open={props.profondeur < 1 || messages !== undefined}>
-          <summary>
+        <details
+          className="groupe-config"
+          open={props.profondeur < 1 || messages !== undefined}
+          role="group"
+          aria-labelledby={idGroupe}
+        >
+          <summary id={idGroupe}>
             {titre} ({liste.length})
           </summary>
           <p className="petit attenue">{aide}</p>
@@ -368,6 +380,7 @@ function Champ(props: {
         aide={aide}
         messages={messages}
         multiligne={long}
+        autoComplete={AUTOCOMPLETION[props.cle]}
         valeur={typeof valeur === "string" ? valeur : ""}
         onChange={(t) => ctx.modifier(chemin, t === "" ? (nullable ? null : undefined) : t)}
       />
@@ -378,6 +391,9 @@ function Champ(props: {
   return <ChampJson ctx={ctx} titre={titre} aide={aide} messages={messages} valeur={valeur} chemin={chemin} />;
 }
 
+// Données propres à l'utilisateur : finalité du champ pour le navigateur (RGAA 11.13).
+const AUTOCOMPLETION: Record<string, string> = { utilisateur: "username", adresse: "email" };
+
 function ChampLibre(props: {
   titre: string;
   aide: string;
@@ -386,6 +402,7 @@ function ChampLibre(props: {
   onChange: (t: string) => void;
   multiligne?: boolean;
   numerique?: boolean;
+  autoComplete?: string;
 }) {
   return (
     <TextField
@@ -396,7 +413,7 @@ function ChampLibre(props: {
       validationBehavior="aria"
     >
       <Label>{props.titre}</Label>
-      {props.multiligne ? <TextArea rows={4} /> : <Input inputMode={props.numerique ? "decimal" : undefined} />}
+      {props.multiligne ? <TextArea rows={4} /> : <Input inputMode={props.numerique ? "decimal" : undefined} autoComplete={props.autoComplete} />}
       <Text slot="description">{props.aide}</Text>
       <FieldError className="champ-erreur">{props.messages?.join(" ; ")}</FieldError>
     </TextField>

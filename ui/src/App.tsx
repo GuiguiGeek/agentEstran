@@ -12,14 +12,15 @@ import { PageAlertes } from "./pages/Alertes";
 import { PageApparence } from "./pages/Apparence";
 import { PageBible } from "./pages/Bible";
 import { PageConnaissances } from "./pages/Connaissances";
-import { PageConfiguration, titreConfiguration } from "./pages/Configuration";
+import { PageAccessibilite, PagePlan, ETAT_CONFORMITE } from "./pages/Accessibilite";
+import { PageConfiguration, titreConfiguration, TITRES_CONFIGURATION } from "./pages/Configuration";
 import { PageJournal } from "./pages/Journal";
 import { PageKanban } from "./pages/Kanban";
 import { PagePlanification } from "./pages/Planification";
 import { PagePropositions } from "./pages/Propositions";
 import { PageSauvegardes } from "./pages/Sauvegardes";
 import { PageTableauDeBord } from "./pages/TableauDeBord";
-import { titreObservation } from "./pages/observation/titres";
+import { titreObservation, TITRES_VUES } from "./pages/observation/titres";
 
 // Pages à graphiques chargées à la demande : ECharts ne pèse que sur ces pages.
 const PageCouts = lazy(() => import("./pages/Couts").then((m) => ({ default: m.PageCouts })));
@@ -58,6 +59,23 @@ const PAGES: Page[] = [
   },
 ];
 
+// Pages hors de la navigation principale, liées depuis le pied de chaque page (RGAA 12.4).
+const ANNEXES: Page[] = [
+  { chemin: "/plan", titre: "Plan du site", contenu: () => <PagePlan pages={plan()} /> },
+  { chemin: "/accessibilite", titre: "Déclaration d'accessibilité", contenu: () => <PageAccessibilite /> },
+];
+
+function plan() {
+  const sous: Record<string, { chemin: string; titre: string }[]> = {
+    "/observation": TITRES_VUES.map((v) => ({ chemin: `/observation/${v.id}`, titre: v.titre })),
+    "/configuration": Object.entries(TITRES_CONFIGURATION).map(([nom, titre]) => ({
+      chemin: `/configuration/${nom}`,
+      titre,
+    })),
+  };
+  return [...PAGES, ...ANNEXES].map((p) => ({ chemin: p.chemin, titre: p.titre, sous: sous[p.chemin] }));
+}
+
 function cheminCourant(): string {
   const fragment = window.location.hash.replace(/^#/, "");
   return fragment.startsWith("/") ? fragment : "/";
@@ -77,7 +95,7 @@ export function App() {
   }, []);
 
   // « /observation/<vue>/… » : une page à sous-pages.
-  const page = PAGES.find((p) => p.chemin === chemin || (p.titreDe && chemin.startsWith(`${p.chemin}/`)));
+  const page = [...PAGES, ...ANNEXES].find((p) => p.chemin === chemin || (p.titreDe && chemin.startsWith(`${p.chemin}/`)));
   const titrePage = page ? (page.titreDe?.(chemin) ?? page.titre) : "Page introuvable";
 
   useEffect(() => {
@@ -142,7 +160,10 @@ export function App() {
         )}
       </main>
       <footer className="pied petit attenue">
-        <p>Estran {etat?.version ?? ""} · interface locale, accessible au clavier et aux lecteurs d'écran.</p>
+        <p>
+          Estran {etat?.version ?? ""} · <a href="#/plan">Plan du site</a> ·{" "}
+          <a href="#/accessibilite">Accessibilité : {ETAT_CONFORMITE}</a>
+        </p>
       </footer>
     </>
   );

@@ -41,6 +41,8 @@ const PAGES = [
   { chemin: "/configuration", titre: "Configuration" },
   { chemin: "/configuration/budgets", titre: "Configuration : Budgets" },
   { chemin: "/configuration/agents", titre: "Configuration : Agents" },
+  { chemin: "/plan", titre: "Plan du site" },
+  { chemin: "/accessibilite", titre: "Déclaration d'accessibilité" },
 ];
 
 // WCAG 2.2 A et AA : le socle commun au RGAA 4.1.2.

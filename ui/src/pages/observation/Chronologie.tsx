@@ -167,6 +167,7 @@ function ListeVirtuelle({ spans }: { spans: SpanChrono[] }) {
         aria-label="Opérations, de la plus récente à la plus ancienne"
       >
         <table className="tableau" aria-rowcount={recents.length + 1}>
+          <caption className="visuellement-cache">Opérations, de la plus récente à la plus ancienne</caption>
           <thead>
             <tr aria-rowindex={1}>
               <th scope="col">Début</th>
