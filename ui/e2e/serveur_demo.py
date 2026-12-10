@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import shutil
 import tempfile
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 from sqlalchemy.orm import Session
 
 from estran.api import ContexteApi, ServeurApi, creer_application, ouvrir_socket
@@ -326,6 +328,72 @@ class SondesDemo:
         return []
 
 
+CLE_DEMO = "sk-ant-demo-valide-0123456789"
+JETON_DEMO = "123456789:AAH" + "d" * 32
+
+
+def _faux_services(requete: httpx.Request) -> httpx.Response:
+    """Fournisseurs et Telegram simulés : la démonstration n'appelle aucun service réel."""
+    hote, chemin = requete.url.host, requete.url.path
+    if hote == "api.anthropic.com":
+        return httpx.Response(200 if requete.headers.get("x-api-key") == CLE_DEMO else 401)
+    if hote == "api.telegram.org":
+        if JETON_DEMO not in chemin:
+            return httpx.Response(401, json={"ok": False})
+        if chemin.endswith("/getMe"):
+            return httpx.Response(200, json={"ok": True, "result": {"username": "estran_demo_bot"}})
+        auteur = {"id": 4242, "first_name": "Camille", "is_bot": False}
+        return httpx.Response(200, json={"ok": True, "result": [{"message": {"from": auteur}}]})
+    raise httpx.ConnectError("injoignable", request=requete)
+
+
+def _servir_assistant(racine: Path, port: int) -> int:
+    """Installation neuve servie avec l'assistant (e2e/assistant.spec.ts, ADR 0043)."""
+    from estran.modules.assistant import Assistant
+    from estran.modules.assistant.machine import Machine
+    from estran.modules.superviseur.gestion import GestionAgents
+
+    dossier = DossierDonnees(racine)
+    initialiser(dossier, [])
+    definir_coffre(CoffreCompose([CoffreFichier(racine / "coffre.json")]))
+    config = racine / "config"
+    shutil.copytree(Path(__file__).resolve().parents[2] / "config", config, dirs_exist_ok=True)
+    machine = Machine(
+        systeme="raspberrypi", systeme_libelle="Raspberry Pi OS", version_systeme="6.6",
+        architecture="aarch64", processeur="Cortex-A76", coeurs_physiques=4, coeurs_logiques=4,
+        ram_go=8.0, gpus=(), adresses=("192.168.1.20",), ecran=False, nom_hote="pi",
+    )  # fmt: skip
+
+    def points() -> PointsSauvegarde:
+        return PointsSauvegarde(dossier, racine / "etat-estran", dossier_config=config)
+
+    assistant = Assistant(
+        racine,
+        config,
+        gestion=lambda: GestionAgents(dossier, config / "agents.yaml"),
+        points=points,
+        transport=httpx.MockTransport(_faux_services),
+        detecteur=lambda: machine,
+    )
+
+    def indexation_simulee(agent: str | None) -> None:
+        assistant._indexation = {"etat": "terminee", "message": "Indexation terminée (simulée)."}
+
+    assistant.lancer_indexation = indexation_simulee  # type: ignore[method-assign]
+    contexte = ContexteApi(
+        dossier,
+        config / "interface.yaml",
+        points=points,
+        acces=GardienAcces(racine),
+        depot_etat=ConfigDepotEtat(),
+        assistant=assistant,
+    )
+    serveur = ServeurApi(creer_application(contexte), ouvrir_socket("127.0.0.1", port))
+    print(f"Assistant de démonstration : {serveur.url} (données dans {racine})", flush=True)
+    asyncio.run(serveur.servir())
+    return 0
+
+
 def main() -> int:
     analyseur = argparse.ArgumentParser()
     analyseur.add_argument("--port", type=int, default=8799)
@@ -333,8 +401,13 @@ def main() -> int:
     analyseur.add_argument(
         "--authentification", action="store_true", help="Exiger un mot de passe (ADR 0038)"
     )
+    analyseur.add_argument(
+        "--assistant", action="store_true", help="Installation neuve, avec l'assistant (ADR 0043)"
+    )
     args = analyseur.parse_args()
     racine = args.racine or Path(tempfile.mkdtemp(prefix="estran-demo-"))
+    if args.assistant:
+        return _servir_assistant(racine, args.port)
     dossier = DossierDonnees(racine)
     asyncio.run(_preparer(dossier))
 

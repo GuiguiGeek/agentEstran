@@ -45,6 +45,7 @@ celle qui la remplace.
 | [0038](0038-authentification-de-l-interface.md) | Authentification de l'interface | proposée |
 | [0039](0039-export-otlp.md) | Export OTLP vers un outil d'observabilité externe | proposée |
 | [0040](0040-files-des-ressources-partagees.md) | Files des ressources partagées, avec priorité et quota par agent | proposée |
+| [0043](0043-assistant-de-premier-lancement.md) | Assistant de premier lancement, sur l'écran ou depuis le réseau | proposée |
 | [0044](0044-application-de-bureau.md) | Application de bureau Tauri et cœur Python en processus compagnon | proposée |
 | [0045](0045-installateurs-et-mises-a-jour.md) | Installateurs natifs, signatures, mises à jour et désinstallation | proposée |
 | [0041](0041-coffre-et-depot-distant.md) | Coffre des secrets, dépôt distant et miroir chiffré | proposée |

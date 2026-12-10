@@ -36,5 +36,13 @@ export default defineConfig({
       timeout: 60_000,
       stdout: "pipe",
     },
+    {
+      // Installation neuve : assistant de premier lancement (e2e/assistant.spec.ts, ADR 0043).
+      command: `uv run python e2e/serveur_demo.py --port ${port + 2} --assistant`,
+      url: `http://127.0.0.1:${port + 2}/api/session`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      stdout: "pipe",
+    },
   ],
 });
