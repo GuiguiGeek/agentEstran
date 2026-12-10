@@ -1381,7 +1381,7 @@ code.phrase {
   align-items: start;
 }
 
-.grille-12 > .champ {
+.grille-12 .champ {
   margin-bottom: 0;
 }
 
