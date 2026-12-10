@@ -38,6 +38,23 @@ uv run estran modeles lister              # modèles du registre et affectations
 uv run estran modeles tester <nom>        # connexion, tokens, latence, capacités
 ```
 
+### Premier lancement
+
+L'assistant de premier lancement s'ouvre de lui-même dans l'interface (fenêtre de bureau ou
+navigateur) tant que la configuration n'est pas terminée : affichage et langue, mot de
+passe, profil de la machine, clé d'API (une seule suffit), premier agent, Telegram, premier
+dossier de documents ; ou restauration d'une installation existante. Chaque étape se passe
+et se reprend depuis la page « Configuration ».
+
+```sh
+uv run estran assistant --ouvrir          # l'assistant dans le navigateur de cette machine
+uv run estran assistant --reseau          # sans écran : ouvert au réseau local, code à usage unique
+```
+
+Avec `--reseau`, la commande affiche l'adresse à ouvrir depuis un autre appareil et un code
+d'accès ; le serveur s'arrête à la fin de l'assistant. Sans HTTPS, à réserver à un réseau de
+confiance (sinon : tunnel SSH vers `estran assistant`, ADR 0043).
+
 ### Points de sauvegarde
 
 L'état complet (kanban, boucles, actions, objets, configuration sans secrets) est versionné

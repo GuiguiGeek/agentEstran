@@ -5,8 +5,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Button, FieldError, Input, Label, Text, TextField } from "react-aria-components";
-import { api } from "./api";
-import type { Session } from "./api";
+import { api, assistant } from "./api";
+import type { EtatAssistant, Session } from "./api";
+import { Assistant, EcranCode } from "./assistant/Assistant";
 
 type Acces = { authentification: boolean; deconnecter: () => Promise<void> };
 const ContexteAcces = createContext<Acces>({ authentification: false, deconnecter: async () => {} });
@@ -17,13 +18,16 @@ export function useAcces(): Acces {
 
 export function Portail({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [etatAssistant, setEtatAssistant] = useState<EtatAssistant | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   const verifier = useCallback(() => {
-    api
-      .session()
-      .then((s) => {
+    // L'assistant de premier lancement passe avant tout (ADR 0043) ; une API sans lui le dit
+    // terminé.
+    Promise.all([api.session(), assistant.etat().catch(() => null)])
+      .then(([s, a]) => {
         setSession(s);
+        setEtatAssistant(a);
         setErreur(null);
       })
       .catch((e: Error) => setErreur(e.message));
@@ -40,6 +44,13 @@ export function Portail({ children }: { children: ReactNode }) {
     verifier();
   }, [verifier]);
 
+  const enCours = etatAssistant && etatAssistant.disponible && !etatAssistant.termine;
+  if (!erreur && enCours && etatAssistant.invitation_requise) {
+    return <EcranCode apres={verifier} />;
+  }
+  if (!erreur && enCours && (!etatAssistant.compte_configure || session?.connecte)) {
+    return <Assistant etat={etatAssistant} actualiser={verifier} />;
+  }
   if (session?.connecte) {
     return (
       <ContexteAcces.Provider value={{ authentification: session.authentification, deconnecter }}>

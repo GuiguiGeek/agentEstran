@@ -459,6 +459,158 @@ export const api = {
     }),
 };
 
+// --- Assistant de premier lancement (ADR 0043) -------------------------------------------
+
+export type StatutEtape = "a_faire" | "faite" | "passee";
+
+export type EtapeAssistant = {
+  id: string;
+  titre: string;
+  statut: StatutEtape;
+  passable: boolean;
+  le: string | null;
+};
+
+export type EtatAssistant = {
+  disponible: boolean;
+  reseau: boolean;
+  invitation_requise: boolean;
+  compte_configure: boolean;
+  authentification: boolean;
+  termine: boolean;
+  etapes: EtapeAssistant[];
+  courante?: string | null;
+  passees: string[];
+  restauree?: boolean;
+  reseau_ferme?: boolean;
+};
+
+export type Verification = {
+  ok: boolean;
+  message: string;
+  aide: string[];
+  details: Record<string, unknown>;
+};
+
+export type InfoMachine = {
+  machine: {
+    systeme: string;
+    systeme_libelle: string;
+    version_systeme: string;
+    architecture: string;
+    processeur: string;
+    coeurs_physiques: number | null;
+    coeurs_logiques: number | null;
+    ram_go: number;
+    gpus: { nom: string; memoire_go: number | null; type: string }[];
+    adresses: string[];
+    ecran: boolean;
+    nom_hote: string;
+  };
+  proposition: {
+    profil: string;
+    libelle: string;
+    agents_conseilles: string;
+    raisons: string[];
+    limites: string[];
+    modele_local_possible: boolean;
+  };
+  profil_actuel: string;
+  profils: { id: string; libelle: string; agents_conseilles: string }[];
+};
+
+export type FournisseurModeles = {
+  id: string;
+  libelle: string;
+  aide: string;
+  page_cle: string | null;
+  secret: string | null;
+  configure: boolean;
+  modeles: { nom: string; identifiant: string; point_acces: string | null; gratuit: boolean }[];
+};
+
+export type AnalyseImport = {
+  point: string;
+  cree_le: string;
+  version_estran: string;
+  format_compatible: boolean;
+  machine_origine: Record<string, string>;
+  agents: string[];
+  secrets: { nom: string; fichiers: string[]; present: boolean }[];
+  chemins: { ancien: string; occurrences: string[]; proposition: string | null }[];
+  verrous_actifs: { agent: string; machine_nom: string }[];
+  verrous_perimes: { agent: string; machine_nom: string }[];
+};
+
+export type RapportImport = {
+  agents: string[];
+  secrets_enregistres: string[];
+  fichiers_config_modifies: string[];
+  projets_modifies: number;
+  verrous_repris: string[];
+  remarques: string[];
+  actions_a_verifier: string[];
+};
+
+function poster<T>(chemin: string, corps?: unknown, methode = "POST"): Promise<T> {
+  return requete<T>(chemin, { method: methode, body: JSON.stringify(corps ?? {}) });
+}
+
+export const assistant = {
+  etat: () => requete<EtatAssistant>("/api/assistant"),
+  code: (code: string) => poster<{ invite: boolean }>("/api/assistant/code", { code }),
+  marquer: (etape: string, statut: StatutEtape) =>
+    poster<EtatAssistant>(`/api/assistant/etapes/${encodeURIComponent(etape)}`, { statut }, "PUT"),
+  terminer: () => poster<EtatAssistant>("/api/assistant/terminer"),
+  reprendre: () => poster<EtatAssistant>("/api/assistant/reprendre"),
+  langue: (langue: string) => poster<{ langue: string }>("/api/assistant/langue", { langue }),
+  machine: () => requete<InfoMachine>("/api/assistant/machine"),
+  profil: (profil: string) => poster<{ profil: string }>("/api/assistant/profil", { profil }, "PUT"),
+  modeles: () =>
+    requete<{ fournisseurs: FournisseurModeles[]; utilisables: string[]; coffre: string }>(
+      "/api/assistant/modeles",
+    ),
+  verifierCle: (fournisseur: string, cle: string) =>
+    poster<Verification>("/api/assistant/modeles/cle", { fournisseur, cle }),
+  oublierCle: (fournisseur: string) =>
+    requete<{ oublie: string }>(`/api/assistant/modeles/${encodeURIComponent(fournisseur)}`, {
+      method: "DELETE",
+    }),
+  verifierLocal: (nom: string, point_acces: string, identifiant: string) =>
+    poster<Verification>("/api/assistant/modeles/local", { nom, point_acces, identifiant }),
+  affecter: () =>
+    poster<{ niveaux: Record<string, string[]>; roles: Record<string, string> }>(
+      "/api/assistant/modeles/affecter",
+    ),
+  agents: () => requete<{ agents: string[] }>("/api/assistant/agents"),
+  creerAgent: (nom: string, titre: string, description: string) =>
+    poster<{ nom: string; profil_existant: boolean }>("/api/assistant/agents", { nom, titre, description }),
+  verifierTelegram: (jeton: string) => poster<Verification>("/api/assistant/telegram/verifier", { jeton }),
+  chercherTelegram: () => poster<Verification>("/api/assistant/telegram/chercher"),
+  activerTelegram: (utilisateurs: number[]) =>
+    poster<{ actif: boolean }>("/api/assistant/telegram", { utilisateurs }, "PUT"),
+  verifierSource: (chemin: string) => poster<Verification>("/api/assistant/source/verifier", { chemin }),
+  ajouterSource: (agent: string, chemin: string) =>
+    poster<{ nom: string; cible: string }>("/api/assistant/source", { agent, chemin }),
+  indexation: () => requete<{ etat: string; message?: string }>("/api/assistant/indexation"),
+  recuperer: (source: string, jeton: string, phrase: string) =>
+    poster<{
+      phrase_requise: boolean;
+      bilan?: { references: number; objets_lfs: number; chiffre: boolean };
+      analyse?: AnalyseImport;
+    }>("/api/assistant/restauration/recuperer", {
+      source,
+      jeton: jeton || null,
+      phrase: phrase || null,
+    }),
+  importer: (reassociations: Record<string, string>, secrets: Record<string, string>, reprendre_verrous: boolean) =>
+    poster<RapportImport>("/api/assistant/restauration/importer", {
+      reassociations,
+      secrets,
+      reprendre_verrous,
+    }),
+};
+
 export const LIBELLES_ETATS_AGENT: Record<string, string> = {
   demarrage: "Démarrage",
   actif: "Actif",

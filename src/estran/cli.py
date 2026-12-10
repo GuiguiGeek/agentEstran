@@ -27,6 +27,7 @@ Commandes du squelette :
   estran agent <nom>   (lancé par le superviseur)
   estran bureau preparer | exporter --dossier D   (application de bureau)
   estran interface [--racine DOSSIER] [--port N] [--ouvrir] [--mot-de-passe]
+  estran assistant [--reseau] [--port N] [--ouvrir] [--reprendre]
   estran rag modele telecharger | etat [--racine DOSSIER]
   estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL | --web URL) [--nom SOURCE]
   estran rag chercher "requête" --agent NOM [-k 5] [--contexte]
@@ -275,6 +276,25 @@ def _analyseur() -> argparse.ArgumentParser:
         action="store_true",
         help="Créer ou changer le mot de passe de l'interface, puis quitter",
     )
+    assistant = sous.add_parser(
+        "assistant",
+        help="Assistant de premier lancement dans le navigateur (aussi depuis le réseau local)",
+    )
+    assistant.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
+    assistant.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+    assistant.add_argument("--interface", type=Path, help="interface.yaml (sinon à côté)")
+    assistant.add_argument(
+        "--reseau",
+        action="store_true",
+        help="Installation sans écran : ouvrir l'assistant au réseau local, protégé par un code "
+        "à usage unique, jusqu'à la fin de la configuration",
+    )
+    assistant.add_argument("--hote", help="Adresse d'écoute (avec --reseau : 0.0.0.0 par défaut)")
+    assistant.add_argument("--port", type=int, help="Port préféré (sinon config)")
+    assistant.add_argument("--ouvrir", action="store_true", help="Ouvrir le navigateur")
+    assistant.add_argument(
+        "--reprendre", action="store_true", help="Rouvrir l'assistant déjà terminé"
+    )
     rag = sous.add_parser("rag", help="RAG : modèle d'embedding et index")
     sous_rag = rag.add_subparsers(dest="objet", required=True)
     rag_modele = sous_rag.add_parser("modele", help="Modèle d'embedding local")
@@ -441,7 +461,7 @@ def _commande_interface(args: argparse.Namespace) -> int:
         gardien_pour,
     )
 
-    if args.mot_de_passe:
+    if getattr(args, "mot_de_passe", False):
         import getpass
 
         try:
@@ -463,24 +483,58 @@ def _commande_interface(args: argparse.Namespace) -> int:
         print("Mot de passe enregistré ; les sessions ouvertes sont fermées.")
         return 0
 
+    from estran.api.acces_distant import AccesDistant, hotes_de_la_machine
+    from estran.modules.assistant.machine import adresses_reseau
+    from estran.modules.assistant.service import Assistant
+    from estran.modules.superviseur.gestion import GestionAgents
+
+    mode_assistant = args.commande == "assistant"
+    reseau = mode_assistant and args.reseau
     try:
         config = charger_config(args.fichier)
         dossier = DossierDonnees(args.racine or resoudre_racine(config, PlateformeLocale()))
         initialiser(dossier, [])
         installer_coffre(dossier.racine)
-        sock = ouvrir_socket(args.hote or config.api.hote, args.port or config.api.port)
     except (ErreurConfiguration, OSError) as exc:
         print(exc, file=sys.stderr)
         return 1
-    fichier_interface = args.interface or args.fichier.parent / "interface.yaml"
+    dossier_config = args.fichier.parent
+
+    def points() -> PointsSauvegarde:
+        return PointsSauvegarde(dossier, dossier.depot_etat(config), dossier_config=dossier_config)
+
+    assistant = Assistant(
+        dossier.racine,
+        dossier_config,
+        gestion=lambda: GestionAgents(dossier, dossier_config / "agents.yaml"),
+        points=points,
+    )
+    if mode_assistant:
+        if args.reprendre:
+            assistant.reprendre()
+        elif assistant.termine:
+            print("L'assistant de premier lancement est déjà terminé ; « --reprendre » le rouvre.")
+            return 0
+    distant = None
+    try:
+        hote = args.hote or ("0.0.0.0" if reseau else config.api.hote)
+        sock = ouvrir_socket(hote, args.port or config.api.port, reseau=reseau)
+        if reseau:
+            distant = AccesDistant(
+                hotes_de_la_machine(adresses_reseau()), annoncer=lambda t: print(t, flush=True)
+            )
+    except (ErreurConfiguration, OSError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    fichier_interface = args.interface or dossier_config / "interface.yaml"
     contexte = ContexteApi(
         dossier,
         fichier_interface,
-        points=lambda: PointsSauvegarde(
-            dossier, dossier.depot_etat(config), dossier_config=args.fichier.parent
-        ),
+        points=points,
         acces=gardien_pour(config.api, dossier.racine),
         depot_etat=config.depot_etat,
+        assistant=assistant,
+        distant=distant,
     )
     serveur = ServeurApi(
         creer_application(contexte),
@@ -488,7 +542,19 @@ def _commande_interface(args: argparse.Namespace) -> int:
         fichier_adresse=dossier.racine / NOM_ADRESSE,
         jeton_bureau=contexte.jeton_bureau,
     )
-    print(f"Interface Estran : {serveur.url}  (Ctrl+C pour arrêter)")
+    contexte.apres_assistant = serveur.arreter if reseau else None
+    if reseau:
+        port = sock.getsockname()[1]
+        print("Assistant de premier lancement ouvert au réseau local. Depuis un autre appareil :")
+        for adresse in adresses_reseau():
+            print(f"  http://{f'[{adresse}]' if ':' in adresse else adresse}:{port}/")
+        print("Le code ci-dessus est demandé à l'ouverture. Sans HTTPS : réseau de confiance "
+              "seulement. Le serveur s'arrête à la fin de l'assistant (Ctrl+C pour arrêter).",
+              flush=True)  # fmt: skip
+    else:
+        print(f"Interface Estran : {serveur.url}  (Ctrl+C pour arrêter)")
+        if not assistant.termine:
+            print("Premier lancement : l'assistant de configuration s'ouvre à cette adresse.")
     if args.ouvrir:
         webbrowser.open(serveur.url)
     try:
@@ -1017,7 +1083,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.commande == "demarrage":
         return _demarrage(args)
-    if args.commande == "interface":
+    if args.commande in {"interface", "assistant"}:
         return _commande_interface(args)
     if args.commande in (SOUS_COMMANDE_SERVICE, "agent", "sous-agent"):
         return _commande_superviseur(args)
