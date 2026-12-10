@@ -131,6 +131,17 @@ class ConfigOTLP(Strict):
     delai_s: float = Field(default=10.0, gt=0, le=120)
 
 
+#: Opérations de lecture appelées en boucle par les agents et le superviseur (ADR 0053).
+OPERATIONS_DISCRETES = (
+    "kanban.lister",
+    "kanban.lire",
+    "kanban.eligible",
+    "registreconsommation.totaux",
+    "sessionsproactives.lister",
+    "journalboucle.boucles_ouvertes",
+)
+
+
 class ConfigTelemetrie(Strict):
     """Collecte des spans (ET-OBS-02) et rétention (EF-MON-04, ET-OBS-03)."""
 
@@ -149,6 +160,11 @@ class ConfigTelemetrie(Strict):
     #: Relevés de la machine par le superviseur (EF-VIS-11, ET-OBS-05) ; ``null`` les coupe.
     #: Ils suivent la rétention des spans.
     machine_intervalle_s: float | None = Field(default=10.0, ge=1, le=3600)
+    #: Lectures banales et répétées (relève du kanban, totaux de budget…) : tracées seulement
+    #: en cas d'erreur ou au-delà de ``seuil_lecture_lente_ms``, pour ne pas noyer le journal.
+    #: Liste vide : tout est tracé.
+    operations_discretes: list[str] = Field(default_factory=lambda: list(OPERATIONS_DISCRETES))
+    seuil_lecture_lente_ms: float = Field(default=250.0, ge=0, le=60_000)
     #: Copie des spans vers un outil externe (EF-MON-05) ; la base locale reste la référence.
     otlp: ConfigOTLP = Field(default_factory=ConfigOTLP)
 

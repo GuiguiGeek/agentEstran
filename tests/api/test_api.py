@@ -347,3 +347,55 @@ def test_ef_rag_12_requete_d_essai_et_contribution_de_chaque_niveau(
     assert contributions["texte"] >= 1 and donnees["duree_ms"] >= 0
     inconnu = {**essai, "agent": "fantome"}
     assert client.post("/api/rag/essai", json=inconnu, headers=ECRITURE).status_code == 404
+
+
+def test_erreur_de_l_interface_mise_au_journal(client: TestClient) -> None:
+    """ADR 0053 : une page plantée laisse une trace exploitable dans le Journal."""
+    from estran.core.evenements import BusEvenements, bus, definir_bus
+
+    recus: list[Evenement] = []
+
+    class Puits:
+        def recevoir(self, e: Evenement) -> None:
+            recus.append(e)
+
+        async def vider(self) -> None:
+            return None
+
+    ancien = definir_bus(BusEvenements())
+    bus().brancher(Puits())
+    try:
+        corps = {"message": "TypeError: x is undefined", "page": "#/machine", "pile": "a\nb"}
+        assert client.post("/api/erreurs-interface", json=corps).status_code == 403
+        reponse = client.post("/api/erreurs-interface", json=corps, headers=ECRITURE)
+        assert reponse.status_code == 204
+    finally:
+        definir_bus(ancien)
+    assert [(e.nom, e.statut, e.attributs["page"]) for e in recus] == [
+        ("interface.erreur", StatutEvenement.ERREUR, "#/machine")
+    ]
+
+
+def test_erreur_inattendue_expliquee(contexte: ContexteApi) -> None:
+    application = creer_application(contexte)
+
+    @application.get("/api/essai-panne")
+    async def panne() -> None:
+        raise RuntimeError("base verrouillée")
+
+    # Avant la route de repli de l'application monopage.
+    application.router.routes.insert(0, application.router.routes.pop())
+    client = TestClient(application, base_url=BASE, raise_server_exceptions=False)
+    reponse = client.get("/api/essai-panne")
+    assert reponse.status_code == 500
+    detail = reponse.json()["detail"]
+    assert "RuntimeError" in detail["message"] and detail["causes"]
+    assert "base verrouillée" in detail["detail"]
+
+
+def test_modules_javascript_servis_comme_tels() -> None:
+    import mimetypes
+
+    import estran.api.application  # noqa: F401  (règle les types au chargement)
+
+    assert mimetypes.guess_type("Graphique-abc.js")[0] == "text/javascript"

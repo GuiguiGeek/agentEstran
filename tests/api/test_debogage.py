@@ -191,15 +191,10 @@ def test_erreurs_de_l_interface_au_journal(
     caplog.set_level(logging.WARNING, logger="estran.interface.client")
     corps = {"message": "TypeError: x is undefined", "pile": "at Page (Couts.tsx:12)",
              "page": "#/couts"}  # fmt: skip
-    assert client.post("/api/debogage/client", json=corps, headers=ECRITURE).json() == {
-        "retenu": True
-    }
+    assert client.post("/api/erreurs-interface", json=corps, headers=ECRITURE).status_code == 204
     (enregistrement,) = [r for r in caplog.records if r.name == "estran.interface.client"]
     assert enregistrement.levelno == logging.ERROR
-    assert enregistrement.page == "#/couts"  # type: ignore[attr-defined]
-    for _ in range(40):
-        dernier = client.post("/api/debogage/client", json=corps, headers=ECRITURE).json()
-    assert dernier == {"retenu": False}  # plafond par minute
+    assert enregistrement.pile_js == "at Page (Couts.tsx:12)"  # type: ignore[attr-defined]
 
 
 def test_requetes_en_echec_journalisees(

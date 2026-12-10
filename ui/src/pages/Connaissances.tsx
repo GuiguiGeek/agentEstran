@@ -8,6 +8,7 @@ import type { Competence, SourceRag, Souvenir } from "../api";
 import { Liste } from "../composants/Champs";
 import { BoutonSuppression } from "../composants/Confirmation";
 import { useDirect } from "../direct";
+import { MessageErreur } from "../composants/Erreur";
 
 const LIBELLES_ETAGE: Record<string, string> = { projet: "Projet", transprojet: "Transprojet", archive: "Archive" };
 const LIBELLES_STATUT: Record<string, string> = {
@@ -40,9 +41,7 @@ export function PageConnaissances() {
 
 function Erreur({ message }: { message: string | null }) {
   return message ? (
-    <p className="message erreur" role="alert">
-      {message}
-    </p>
+    <MessageErreur message={message} />
   ) : null;
 }
 

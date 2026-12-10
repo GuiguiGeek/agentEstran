@@ -46,7 +46,7 @@ test("EF-INS-03 premier lancement de bout en bout, au clavier et accessible", as
   // EF-INS-05 : machine détectée, profil conseillé et limites expliquées.
   await etape(page, "Machine et profil");
   await expect(page.getByRole("heading", { name: "Profil conseillé : Raspberry Pi" })).toBeVisible();
-  await expect(page.getByText(/Modèle de langage local : trop lent ici/)).toBeVisible();
+  await expect(page.getByText(/Modèle de langage local : seuls de petits modèles/)).toBeVisible();
   await accessible(page);
   // Tient sur un écran étroit (320 px, RGAA 10.11).
   await page.setViewportSize({ width: 320, height: 700 });
@@ -65,6 +65,17 @@ test("EF-INS-03 premier lancement de bout en bout, au clavier et accessible", as
   await anthropic.getByRole("button", { name: "Vérifier et enregistrer" }).click();
   await expect(anthropic.getByRole("status")).toContainText("Clé acceptée");
   await expect(page.getByText(/Modèles utilisables : claude-standard, claude-expert/)).toBeVisible();
+
+  // ADR 0055 : modèle local proposé selon la machine (Pi de 8 Go : le plus petit), téléchargé
+  // par Ollama puis inscrit au registre.
+  const locaux = page.getByRole("region", { name: "Modèles locaux proposés pour cette machine" });
+  await expect(locaux.getByText(/Ollama répond à/)).toBeVisible();
+  const petit = locaux.getByRole("listitem", { name: /Qwen 3\.5 0,8 B/ });
+  await expect(petit.getByText("Conseillé")).toBeVisible();
+  await accessible(page);
+  await petit.getByRole("button", { name: /Télécharger/ }).click();
+  await expect(petit.getByText("Utilisable", { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/Modèles utilisables : .*local-qwen3\.5-0\.8b-q8_0/)).toBeVisible();
   await accessible(page);
   await page.getByRole("button", { name: "Continuer" }).click();
 

@@ -60,7 +60,7 @@ export function ReglagesAdaptation({
           <span className="interrupteur-piste" aria-hidden="true">
             <span className="interrupteur-curseur" />
           </span>
-          <Label elementType="span">Mode sombre atténué (moins éblouissant)</Label>
+          <Label elementType="span">Mode sombre atténué (moins éblouissant, remplace les couleurs du thème)</Label>
         </Switch>
       </section>
 

@@ -162,6 +162,13 @@
           "maximum": 60,
           "title": "Intervalle Releve S",
           "type": "number"
+        },
+        "intervalle_kanban_partage_s": {
+          "default": 15.0,
+          "exclusiveMinimum": 0,
+          "maximum": 3600,
+          "title": "Intervalle Kanban Partage S",
+          "type": "number"
         }
       },
       "title": "LimitesBus",

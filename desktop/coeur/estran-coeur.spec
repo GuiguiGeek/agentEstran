@@ -60,6 +60,9 @@ for paquet in (
     # Coffre des secrets : trousseau du système (Windows, macOS, Secret Service).
     "keyring",
     "cryptography",
+    # HTTPS : magasin de certificats du système, liste certifi en repli (ADR 0053).
+    "truststore",
+    "certifi",
 ):
     try:
         d, b, h = collect_all(paquet)

@@ -25,7 +25,7 @@ import asyncio
 import functools
 import inspect
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -71,11 +71,29 @@ class BusEvenements:
     :attr:`erreurs_puits` : la télémétrie ne doit pas faire tomber l'opération observée.
     """
 
-    def __init__(self, masqueur: Masqueur | None = None) -> None:
+    def __init__(
+        self,
+        masqueur: Masqueur | None = None,
+        *,
+        discretes: Iterable[str] = (),
+        seuil_lent_ms: float = 250.0,
+    ) -> None:
         self.masqueur = masqueur or Masqueur()
         self._puits: tuple[PuitsEvenements, ...] = ()
         self._verrou = threading.Lock()
         self.erreurs_puits = 0
+        #: Opérations banales (``kanban.lister``…) émises seulement en erreur ou si lentes.
+        self.discretes = frozenset(discretes)
+        self.seuil_lent_ms = seuil_lent_ms
+        #: Spans discrets écartés depuis le lancement (visibles dans l'état du superviseur).
+        self.ecartes = 0
+
+    def _banal(self, evenement: Evenement) -> bool:
+        if evenement.nom not in self.discretes or evenement.statut is not StatutEvenement.OK:
+            return False
+        fin = evenement.fin or evenement.debut
+        duree_ms = (fin - evenement.debut).total_seconds() * 1000
+        return duree_ms < self.seuil_lent_ms
 
     @property
     def puits(self) -> tuple[PuitsEvenements, ...]:
@@ -93,6 +111,9 @@ class BusEvenements:
     def emettre(self, evenement: Evenement) -> None:
         puits = self._puits  # instantané : un branchement concurrent ne gêne pas la boucle
         if not puits:
+            return
+        if self.discretes and self._banal(evenement):
+            self.ecartes += 1
             return
         masque = evenement.model_copy(
             update={"attributs": self.masqueur.valeur(evenement.attributs)}
@@ -118,6 +139,14 @@ _bus: BusEvenements = BusEvenements()
 def bus() -> BusEvenements:
     """Bus du processus, utilisé par défaut par :func:`span`, :func:`tracer`…"""
     return _bus
+
+
+def bus_du_processus(telemetrie: Any) -> BusEvenements:
+    """Bus d'un processus (superviseur, agent, sous-agent) réglé par ``telemetrie:``."""
+    return BusEvenements(
+        discretes=telemetrie.operations_discretes,
+        seuil_lent_ms=telemetrie.seuil_lecture_lente_ms,
+    )
 
 
 def definir_bus(nouveau: BusEvenements) -> BusEvenements:

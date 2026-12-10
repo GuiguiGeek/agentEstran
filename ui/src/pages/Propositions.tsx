@@ -7,6 +7,7 @@ import { Button } from "react-aria-components";
 import { api } from "../api";
 import type { Proposition } from "../api";
 import { useDirect } from "../direct";
+import { MessageErreur } from "../composants/Erreur";
 
 export function PagePropositions() {
   const { ecouter, annoncer } = useDirect();
@@ -52,9 +53,7 @@ export function PagePropositions() {
         proposition la met dans « À faire » ; la refuser l'annule.
       </p>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {propositions === null ? (
         <p>Chargement des propositions…</p>

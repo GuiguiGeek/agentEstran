@@ -12,8 +12,9 @@
 - ``GET /api/debogage/fichiers`` et ``/fichiers/{nom}`` : fichiers de ``journaux/``, dont
   ceux de l'application de bureau (Tauri et sortie brute du cœur), lus par la fin.
 - ``GET /api/debogage/export`` : les entrées filtrées en JSON Lines, à joindre à un rapport.
-- ``POST /api/debogage/client`` : erreurs JavaScript de l'interface, versées au journal
-  (``estran.interface.client``) pour retrouver l'origine d'un écran vide.
+
+Les erreurs JavaScript de l'interface arrivent par ``POST /api/erreurs-interface`` (ADR 0053)
+et sont journalisées sous ``estran.interface.client`` : elles se filtrent ici comme le reste.
 
 Tout se lit en ``mode=ro`` ; rien n'est exposé hors session (contrôle d'accès commun).
 """
@@ -56,11 +57,8 @@ FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 LIMITE_MAX = 2000
 EXPORT_MAX = 50_000
 LIGNES_FICHIER_MAX = 5000
-#: Erreurs de l'interface acceptées par minute (une boucle d'erreurs ne remplit pas la base).
-RAPPORTS_CLIENT_PAR_MINUTE = 30
 NIVEAU_SPAN = {"erreur": logging.ERROR, "annule": logging.WARNING}
 journal_api = logging.getLogger("estran.api")
-journal_client = logging.getLogger("estran.interface.client")
 
 
 @dataclass(frozen=True)
@@ -427,14 +425,6 @@ class ChangementNiveau(BaseModel):
     duree_min: int | None = Field(default=None, ge=0, le=10_080)
 
 
-class RapportClient(BaseModel):
-    message: str = Field(max_length=4000)
-    pile: str | None = Field(default=None, max_length=20_000)
-    page: str | None = Field(default=None, max_length=500)
-    source: str | None = Field(default=None, max_length=500)
-    niveau: str = Field(default="ERROR", max_length=16)
-
-
 # --- Routes --------------------------------------------------------------------------------
 
 Liste = Annotated[list[str] | None, Query()]
@@ -451,14 +441,8 @@ def ajouter_routes_debogage(app: FastAPI, contexte: ContexteApi) -> None:
     @app.middleware("http")
     async def journaliser_requetes(request: Request, suivant: Any) -> Response:
         debut = time.perf_counter()
-        try:
-            reponse: Response = await suivant(request)
-        except Exception:
-            journal_api.exception(
-                "%s %s : erreur interne", request.method, request.url.path,
-                extra={"http.methode": request.method, "http.chemin": request.url.path},
-            )  # fmt: skip
-            raise
+        # Une exception est journalisée (avec sa pile) par le gestionnaire d'erreurs de l'API.
+        reponse: Response = await suivant(request)
         duree = (time.perf_counter() - debut) * 1000
         chemin = request.url.path
         extra = {
@@ -614,23 +598,3 @@ def ajouter_routes_debogage(app: FastAPI, contexte: ContexteApi) -> None:
         texte: str | None = None,
     ) -> dict[str, Any]:
         return await asyncio.to_thread(lire_fichier, racine, nom, lignes, texte)
-
-    compteur = {"minute": 0, "nombre": 0}
-
-    @app.post("/api/debogage/client")
-    async def rapport_client(rapport: RapportClient) -> dict[str, Any]:
-        minute = int(time.time() // 60)
-        if compteur["minute"] != minute:
-            compteur.update(minute=minute, nombre=0)
-        compteur["nombre"] += 1
-        if compteur["nombre"] > RAPPORTS_CLIENT_PAR_MINUTE:
-            return {"retenu": False}
-        try:
-            niveau = max(logging.WARNING, niveau_numerique(rapport.niveau))
-        except ValueError:
-            niveau = logging.ERROR
-        journal_client.log(
-            niveau, "%s", rapport.message,
-            extra={"page": rapport.page, "source_js": rapport.source, "pile_js": rapport.pile},
-        )  # fmt: skip
-        return {"retenu": True}

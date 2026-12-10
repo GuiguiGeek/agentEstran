@@ -31,6 +31,8 @@ AUTORISES: dict[str, str] = {
     "modules/assistant/machine.py": "aucun envoi : adresses locales de la machine",
     "modules/assistant/service.py": "essais des fournisseurs et canaux saisis dans l'assistant",
     "modules/assistant/verifications.py": "essais des fournisseurs et canaux saisis",
+    "modules/assistant/modeles_locaux.py": "Ollama, LM Studio, llama.cpp sur 127.0.0.1 ou "
+    "à l'adresse saisie (détection, téléchargement de modèle)",
     "modules/bac_a_sable/mandataire.py": "mandataire local filtrant le réseau du bac à sable",
     "modules/canaux/email.py": "serveur de courriel configuré (canal de secours)",
     "modules/canaux/telegram.py": "API Telegram, si le canal est configuré",

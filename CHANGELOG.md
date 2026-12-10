@@ -7,6 +7,20 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Robustesse sous Windows (ADR 0053) : appels HTTPS vérifiés avec les certificats du
+  système (`truststore`), pour les proxys et antivirus d'entreprise qui inspectent le HTTPS ;
+  erreurs expliquées partout (causes possibles, résolution de chacune, détail technique),
+  dans l'assistant comme dans l'interface ; limite d'erreur par page (une page qui plante ne
+  bloque plus la navigation) et erreurs de l'interface remontées au Journal
+  (`interface.erreur`) ; lectures répétées tracées seulement si lentes ou en erreur
+  (`telemetrie.operations_discretes`) ; kanban partagé regardé toutes les 15 s
+  (`limites.intervalle_kanban_partage_s`) ; fréquences d'actualisation de l'interface
+  réglables dans Apparence ; fenêtre de bureau ouverte sur `localhost` (clés d'accès).
+- Modèles locaux proposés selon la machine (ADR 0055) : selon la mémoire, le processeur et
+  la carte graphique détectés, l'assistant et Configuration > Registre de modèles proposent
+  des modèles gratuits servis par Ollama, du plus petit (Qwen 3.5 0,8 B, qui tourne sur un
+  Raspberry Pi) aux modèles à experts pour serveur, avec la mémoire nécessaire et la vitesse
+  estimée ; téléchargement par Ollama en un clic, ajout et vérification dans `modeles.yaml`.
 - Passerelle des modèles (ADR 0052) : le superviseur lance un seul processus qui charge
   LiteLLM pour tous les agents et sous-agents de la machine, qui l'appellent en local avec
   un jeton tiré à chaque démarrage ; relancée après un crash, sans état, erreurs typées

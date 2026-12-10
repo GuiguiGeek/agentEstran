@@ -11,6 +11,7 @@ import { Graphe } from "../../composants/Graphe";
 import { Graphique } from "../../composants/Graphique";
 import { duree } from "./Chronologie";
 import { useVue } from "./Filtres";
+import { MessageErreur } from "../../composants/Erreur";
 
 const nombre = (v: number) => v.toLocaleString("fr-FR");
 const tokens = (v: number) => `${v.toLocaleString("fr-FR")} tokens`;
@@ -18,9 +19,7 @@ const tokens = (v: number) => `${v.toLocaleString("fr-FR")} tokens`;
 function Etat({ erreur, charge, children }: { erreur: string | null; charge: boolean; children: () => React.ReactNode }) {
   if (erreur)
     return (
-      <p className="message erreur" role="alert">
-        {erreur}
-      </p>
+      <MessageErreur message={erreur} />
     );
   return charge ? <>{children()}</> : <p>Chargement…</p>;
 }
@@ -330,9 +329,7 @@ export function EssaiRequeteRag() {
         </Button>
       </Form>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {resultat ? (
         <>

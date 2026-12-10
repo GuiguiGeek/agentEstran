@@ -1,5 +1,56 @@
 {
   "$defs": {
+    "Actualisation": {
+      "additionalProperties": false,
+      "description": "Fréquences d'actualisation de l'interface, en secondes (ADR 0053).",
+      "properties": {
+        "flux_s": {
+          "default": 1.0,
+          "description": "Relève des nouveautés pour le flux en direct",
+          "maximum": 10,
+          "minimum": 0.2,
+          "title": "Flux S",
+          "type": "number"
+        },
+        "tableau_de_bord_s": {
+          "default": 15,
+          "maximum": 3600,
+          "minimum": 2,
+          "title": "Tableau De Bord S",
+          "type": "integer"
+        },
+        "agents_s": {
+          "default": 15,
+          "maximum": 3600,
+          "minimum": 2,
+          "title": "Agents S",
+          "type": "integer"
+        },
+        "machine_s": {
+          "default": 15,
+          "maximum": 3600,
+          "minimum": 2,
+          "title": "Machine S",
+          "type": "integer"
+        },
+        "planification_s": {
+          "default": 60,
+          "maximum": 3600,
+          "minimum": 2,
+          "title": "Planification S",
+          "type": "integer"
+        },
+        "observation_s": {
+          "default": 30,
+          "maximum": 3600,
+          "minimum": 2,
+          "title": "Observation S",
+          "type": "integer"
+        }
+      },
+      "title": "Actualisation",
+      "type": "object"
+    },
     "PaletteGraphiques": {
       "enum": [
         "theme",
@@ -212,6 +263,9 @@
     },
     "reglages": {
       "$ref": "#/$defs/ReglagesAdaptation"
+    },
+    "actualisation": {
+      "$ref": "#/$defs/Actualisation"
     }
   },
   "title": "ConfigInterface",

@@ -3,6 +3,7 @@
 
 import { Button } from "react-aria-components";
 import type { StatutEtape, Verification } from "../api";
+import { MessageErreur } from "../composants/Erreur";
 
 export type PropsEtape = {
   /** Marque l'étape (faite ou passée) et passe à la suivante. */
@@ -19,6 +20,28 @@ export function ResultatVerification({ resultat }: { resultat: Verification | nu
             <span aria-hidden="true">{resultat.ok ? "✓ " : "✗ "}</span>
             {resultat.message}
           </p>
+          {resultat.causes && resultat.causes.length > 0 ? (
+            <>
+              <p className="petit">
+                {resultat.causes.length > 1 ? "Causes possibles et que faire :" : "Cause probable et que faire :"}
+              </p>
+              <ol className="marche-a-suivre causes">
+                {resultat.causes.map((c) => (
+                  <li key={c.cause}>
+                    <strong>{c.cause}</strong>
+                    <br />
+                    {c.resolution}
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : null}
+          {resultat.detail_technique ? (
+            <details className="petit">
+              <summary>Détail technique</summary>
+              <code className="detail-technique">{resultat.detail_technique}</code>
+            </details>
+          ) : null}
           {resultat.aide.length > 0 ? (
             <>
               <p className="petit">{resultat.ok ? "Ensuite :" : "Marche à suivre :"}</p>
@@ -73,8 +96,6 @@ export function ActionsEtape({
 
 export function Erreur({ message }: { message: string | null }) {
   return message ? (
-    <p className="message erreur" role="alert">
-      {message}
-    </p>
+    <MessageErreur message={message} />
   ) : null;
 }

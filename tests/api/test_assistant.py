@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import shutil
+import time
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,7 +21,15 @@ from estran.core.config import ConfigDepotEtat, ProfilMateriel, charger_config
 from estran.core.registre_modeles import charger_config_modeles, charger_registre
 from estran.modules.assistant import Assistant, affectations
 from estran.modules.assistant.machine import Gpu, Machine, proposer
-from estran.modules.assistant.yaml_edition import modifier_yaml
+from estran.modules.assistant.modeles_locaux import (
+    OLLAMA_LOCAL,
+    Recommandation,
+    charger_catalogue,
+    entree_registre,
+    nom_registre,
+    recommander,
+)
+from estran.modules.assistant.yaml_edition import ajouter_element, modifier_yaml
 from estran.modules.coffre import CoffreCompose, CoffreFichier, definir_coffre
 from estran.modules.rag.sources import charger as charger_sources
 from estran.modules.superviseur.gestion import GestionAgents
@@ -53,9 +63,38 @@ def faux_services(requete: httpx.Request) -> httpx.Response:
             {"message": {"from": {"id": 4242, "first_name": "Guillaume", "is_bot": False}}},
             {"message": {"from": {"id": 7, "first_name": "Robot", "is_bot": True}}},
         ]})  # fmt: skip
+    if hote == "127.0.0.1" and requete.url.port == 11434:
+        return ollama_local(requete)
     if hote == "ollama.local" and chemin == "/v1/models":
         return httpx.Response(200, json={"data": [{"id": "qwen3:8b"}]})
     raise httpx.ConnectError("injoignable", request=requete)
+
+
+#: Modèles présents dans le faux Ollama local ; le téléchargement y ajoute le modèle demandé.
+OLLAMA_INSTALLES: list[str] = []
+
+
+def ollama_local(requete: httpx.Request) -> httpx.Response:
+    chemin = requete.url.path
+    if chemin == "/api/tags":
+        return httpx.Response(200, json={"models": [{"name": n} for n in OLLAMA_INSTALLES]})
+    if chemin == "/v1/models":
+        return httpx.Response(200, json={"data": [{"id": n} for n in OLLAMA_INSTALLES]})
+    if chemin == "/api/pull":
+        demande = json.loads(requete.content)["model"]
+        if demande == "inconnu:1b":
+            return httpx.Response(
+                200, text='{"error":"pull model manifest: file does not exist"}\n'
+            )
+        OLLAMA_INSTALLES.append(demande)
+        lignes = [
+            {"status": "pulling manifest"},
+            {"status": "pulling abc", "completed": 50, "total": 100},
+            {"status": "pulling abc", "completed": 100, "total": 100},
+            {"status": "success"},
+        ]
+        return httpx.Response(200, text="".join(json.dumps(x) + "\n" for x in lignes))
+    return httpx.Response(404)
 
 
 @pytest.fixture
@@ -298,7 +337,7 @@ def test_ef_ins_06_serveur_local_et_cle_injoignable(
     assert local.point_acces == "http://ollama.local/v1"
     assert [m.nom for m in assistant.utilisables()] == ["local-leger"]
     panne = asyncio.run(assistant.verifier_local("local-leger", "http://ailleurs:11434/v1", ""))
-    assert not panne.ok and any("ollama serve" in e for e in panne.aide)
+    assert not panne.ok and any("ollama serve" in c["resolution"] for c in panne.causes)
     google = asyncio.run(assistant.verifier_cle("google", "AIza-cle"))
     assert google.ok and "limite" in google.message
 
@@ -415,3 +454,111 @@ def test_restaurer_depuis_une_archive(
     assert etat["restauree"] and etat["courante"] == "accueil"
     with pytest.raises(ValueError, match="déjà des agents"):
         assistant.recuperer(str(archive), None, None)
+
+
+# --- modèles locaux proposés selon la machine (ADR 0055) ----------------------------------------
+
+
+def _machine(**valeurs: object) -> Machine:
+    return Machine(**{**MACHINE_PC.__dict__, **valeurs})  # type: ignore[arg-type]
+
+
+def test_modeles_locaux_conseilles_selon_la_machine() -> None:
+    catalogue = charger_catalogue()
+    assert catalogue and all(m.taille_go > 0 for m in catalogue)
+
+    def conseille(machine: Machine) -> Recommandation:
+        return next(r for r in recommander(machine, catalogue) if r.conseille)
+
+    # PC Windows de 16 Go sans carte graphique : un modèle de 4 B environ, sur le processeur.
+    windows = _machine(systeme="windows", ram_go=16.0)
+    choix = conseille(windows)
+    assert choix.materiel == "cpu" and choix.tient and choix.vitesse in {"rapide", "correcte"}
+    assert 2 <= choix.modele.parametres <= 9
+    assert not any(r.tient for r in recommander(windows, catalogue) if r.modele.memoire_go > 12)
+
+    # Raspberry Pi de 4 Go : le plus petit, qui tient quand même.
+    pi = conseille(_machine(systeme="raspberrypi", architecture="aarch64", ram_go=4.0))
+    assert pi.plus_petit and pi.tient and pi.modele.parametres < 1
+
+    # VPS de 2 Go : rien ne tient, le plus petit reste proposé avec un avertissement.
+    vps = conseille(_machine(ram_go=2.0, ecran=False))
+    assert vps.plus_petit and not vps.tient and "plus petit" in vps.raison
+
+    # Carte graphique de 24 Go : un modèle bien plus capable, sur la carte.
+    gpu = recommander(_machine(ram_go=32.0, gpus=(Gpu("RTX", 24.0, "dediee"),)), catalogue)
+    assert next(r for r in gpu if r.conseille).modele.qualite > choix.modele.qualite
+    assert all(r.materiel == "gpu" for r in gpu if r.modele.memoire_go <= 22)
+
+
+def test_nom_registre_et_entree_valide(tmp_path: Path) -> None:
+    modele = charger_catalogue()[0]
+    assert nom_registre("qwen3.5:4b-q4_K_M") == "local-qwen3.5-4b-q4_k_m"
+    fichier = tmp_path / "modeles.yaml"
+    shutil.copy(CONFIG_DEPOT / "modeles.yaml", fichier)
+    avant = fichier.read_text(encoding="utf-8")
+    assert ajouter_element(fichier, ("modeles",), entree_registre(modele, OLLAMA_LOCAL))
+    apres = fichier.read_text(encoding="utf-8")
+    assert apres.startswith(avant.rstrip("\n")) and "# Registre des modèles" in apres
+    # Deuxième ajout : mis à jour sur place, pas de doublon.
+    assert not ajouter_element(
+        fichier, ("modeles",), entree_registre(modele, "http://autre:11434/v1")
+    )
+    registre, _ = charger_registre(fichier)
+    locaux = [m for m in registre.modeles if m.identifiant == modele.identifiant]
+    assert len(locaux) == 1 and locaux[0].point_acces == "http://autre:11434/v1"
+    assert locaux[0].prix.entree == 0 and locaux[0].fournisseur.value == "compatible-openai"
+
+
+def test_modeles_locaux_par_l_api_telechargement_et_registre(
+    installation: tuple[Assistant, ContexteApi, Path],
+) -> None:
+    _, contexte, config = installation
+    OLLAMA_INSTALLES[:] = ["qwen3.5:0.8b-q8_0"]
+    with TestClient(creer_application(contexte), base_url=BASE) as client:
+        client.post("/api/session/configurer", json={"mot_de_passe": MOT_DE_PASSE},
+                    headers=ECRITURE)  # fmt: skip
+        reponse = client.get("/api/assistant/modeles/locaux")
+        assert reponse.status_code == 200, reponse.text
+        donnees = reponse.json()
+        assert [s["nom"] for s in donnees["serveurs"]] == ["Ollama"]
+        assert donnees["point_acces"] == OLLAMA_LOCAL
+        assert "ollama.com/download" in donnees["installation"]["lien"]
+        modeles = {m["identifiant"]: m for m in donnees["modeles"]}
+        assert modeles["qwen3.5:0.8b-q8_0"]["installe"]
+        assert sum(m["conseille"] for m in donnees["modeles"]) == 1
+        conseille = next(m for m in donnees["modeles"] if m["conseille"])
+        assert conseille["commande"] == f"ollama pull {conseille['identifiant']}"
+
+        # Déjà présent dans Ollama : inscrit au registre et utilisable tout de suite.
+        ajout = client.post("/api/assistant/modeles/locaux", headers=ECRITURE,
+                            json={"identifiant": "qwen3.5:0.8b-q8_0"}).json()  # fmt: skip
+        assert ajout["ok"], ajout
+        assert (
+            "local-qwen3.5-0.8b-q8_0" in client.get("/api/assistant/modeles").json()["utilisables"]
+        )
+
+        # Absent : téléchargé par Ollama en tâche de fond, puis inscrit.
+        cible = "qwen3.5:2b-q4_K_M"
+        etat = client.post("/api/assistant/modeles/locaux/telecharger", headers=ECRITURE,
+                           json={"identifiant": cible}).json()  # fmt: skip
+        assert etat["etat"] in {"en_cours", "fini"}
+        for _ in range(50):
+            suivi = next(
+                m
+                for m in client.get("/api/assistant/modeles/locaux").json()["modeles"]
+                if m["identifiant"] == cible
+            )
+            if suivi["telechargement"]["etat"] != "en_cours":
+                break
+            time.sleep(0.05)
+        assert suivi["telechargement"]["etat"] == "fini", suivi
+        assert suivi["installe"] and suivi["utilisable"] and suivi["dans_registre"]
+
+        refus = client.post("/api/assistant/modeles/locaux", headers=ECRITURE,
+                            json={"identifiant": "inconnu:1b"})  # fmt: skip
+        assert refus.status_code == 422
+    registre, _ = charger_registre(config / "modeles.yaml")
+    assert {"local-qwen3.5-0.8b-q8_0", "local-qwen3.5-2b-q4_k_m"} <= {
+        m.nom for m in registre.modeles
+    }

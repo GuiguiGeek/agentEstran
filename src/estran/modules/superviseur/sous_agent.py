@@ -28,7 +28,7 @@ from estran.core.appel_modeles import AppelModeles, ResultatAppel
 from estran.core.boucle import BoucleAgentique, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete
 from estran.core.config import ConfigEstran
-from estran.core.evenements import BusEvenements, definir_bus, instrumenter
+from estran.core.evenements import bus_du_processus, definir_bus, instrumenter
 from estran.core.multi_agents import ConfigAgents
 from estran.core.outils import ConfigOutils
 from estran.core.politique import ConfigPolitique, ControleurIndependant, PolitiqueConfigurable
@@ -260,7 +260,7 @@ def executer_sous_agent(
     """Point d'entrée du processus : mission sur l'entrée standard, épisode en sortie."""
     flux_sortie = sys.stdout
     sys.stdout = sys.stderr  # seul l'épisode va sur la sortie standard
-    ancien_bus = definir_bus(BusEvenements())
+    ancien_bus = definir_bus(bus_du_processus(config.telemetrie))
     puits = None
     try:
         mission = Mission.model_validate_json(sys.stdin.read())

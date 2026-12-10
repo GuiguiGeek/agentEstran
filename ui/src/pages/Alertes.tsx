@@ -6,6 +6,7 @@ import { Button } from "react-aria-components";
 import { api, CLASSES_GRAVITE, dateLisible, LIBELLES_GRAVITE } from "../api";
 import type { Alerte, Alertes } from "../api";
 import { useDirect } from "../direct";
+import { MessageErreur } from "../composants/Erreur";
 
 export const LIBELLES_REGLE: Record<string, string> = {
   budget: "Budget",
@@ -97,9 +98,7 @@ export function PageAlertes() {
 
   if (donnees === null) {
     return erreur ? (
-      <p className="message erreur" role="alert">
-        {erreur}
-      </p>
+      <MessageErreur message={erreur} />
     ) : (
       <p>Chargement des alertes…</p>
     );
@@ -112,9 +111,7 @@ export function PageAlertes() {
         partent sur Telegram, avec l'e-mail en secours.
       </p>
       {erreur ? (
-        <p className="message erreur" role="alert">
-          {erreur}
-        </p>
+        <MessageErreur message={erreur} />
       ) : null}
       {!donnees.acquittement_disponible ? (
         <p className="message info">

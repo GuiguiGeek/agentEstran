@@ -691,6 +691,20 @@
           "default": 10.0,
           "title": "Machine Intervalle S"
         },
+        "operations_discretes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Operations Discretes",
+          "type": "array"
+        },
+        "seuil_lecture_lente_ms": {
+          "default": 250.0,
+          "maximum": 60000,
+          "minimum": 0,
+          "title": "Seuil Lecture Lente Ms",
+          "type": "number"
+        },
         "otlp": {
           "$ref": "#/$defs/ConfigOTLP"
         }

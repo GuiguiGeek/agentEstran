@@ -54,9 +54,9 @@ réglables, et une vue de débogage avancée qui filtre ce qui se passe.
    période), pagination par instant, suivi par `apres`, spans mêlés sur demande (erreur =
    ERROR, annulé = WARNING, réussi = DEBUG), résumé par niveau, niveaux, fichiers de
    `journaux/` lus par la fin, export JSON Lines. Les requêtes de l'API en échec (4xx sauf
-   401/404, 5xx avec pile) sont journalisées. Les erreurs JavaScript de l'interface
-   (`error`, `unhandledrejection`) sont envoyées à `POST /api/debogage/client` (30 par
-   minute au plus) sous le composant `estran.interface.client`. Nouvelle page « Débogage »
+   401/404, 5xx avec pile) sont journalisées. Les erreurs JavaScript de l'interface,
+   déjà envoyées à `POST /api/erreurs-interface` (ADR 0053), sont journalisées en ERROR
+   avec leur pile sous le composant `estran.interface.client`. Nouvelle page « Débogage »
    (Journaux, Niveaux, Fichiers) ; la page « Journal » des spans reste telle quelle.
 7. **Application de bureau.** Tauri écrit `journaux/bureau.log` (même format texte :
    changements d'état du cœur, lancements, relances, paniques) et la sortie brute du cœur

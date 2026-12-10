@@ -777,6 +777,7 @@ dependencies = [
     { name = "sqlalchemy" },
     { name = "sqlite-vec" },
     { name = "tokenizers" },
+    { name = "truststore" },
     { name = "tzdata", marker = "sys_platform == 'win32'" },
     { name = "uvicorn" },
 ]
@@ -812,6 +813,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "sqlite-vec", specifier = ">=0.1.9" },
     { name = "tokenizers", specifier = ">=0.23.3" },
+    { name = "truststore", specifier = ">=0.10.5" },
     { name = "tzdata", marker = "sys_platform == 'win32'", specifier = ">=2025.2" },
     { name = "uvicorn", specifier = ">=0.32" },
 ]
