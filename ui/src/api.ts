@@ -1090,7 +1090,32 @@ export type PropositionRepartition = {
   cout: number;
 };
 
+export type ActionProposee = {
+  action: string;
+  parametres: Record<string, unknown>;
+  description: string;
+  sensible?: boolean;
+  /** Raison pour laquelle l'action échouerait ; absente si elle est faisable. */
+  erreur?: string;
+};
+
+export type ReponseDemande = {
+  reponse: string;
+  proposition: PropositionRepartition | null;
+  actions: ActionProposee[];
+  modele: string | null;
+};
+
+export type ResultatAction = { action: string; ok: boolean; message: string };
+
 export const apiDemandes = {
+  demander: (texte: string) =>
+    requete<ReponseDemande>("/api/demandes", { method: "POST", body: JSON.stringify({ texte }) }),
+  executer: (actions: { action: string; parametres: Record<string, unknown> }[]) =>
+    requete<{ resultats: ResultatAction[] }>("/api/demandes/executer", {
+      method: "POST",
+      body: JSON.stringify({ actions }),
+    }),
   proposer: (texte: string, agent?: string) =>
     requete<PropositionRepartition>("/api/demandes/proposer", {
       method: "POST",

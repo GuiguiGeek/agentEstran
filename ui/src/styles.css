@@ -610,6 +610,22 @@ main {
   white-space: pre-wrap;
 }
 
+.bloc-demande {
+  border-block-start: var(--estran-bordure-epaisseur) solid var(--estran-couleur-separateur);
+  padding-block-start: var(--estran-espace-s);
+}
+
+.reponse-estran {
+  white-space: pre-wrap;
+}
+
+.liste-actions {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--estran-espace-s);
+}
+
 /* Tâches planifiées en clair (ADR 0060). */
 .liste-taches {
   list-style: none;

@@ -7,6 +7,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Tout faire par une demande (ADR 0061) : la zone « Nouvelle demande » répond aux questions
+  sur l'installation et propose des actions décrites en clair (tâches planifiées, agents,
+  sources, bible, réglages, sauvegardes, cartes), vérifiées à blanc et exécutées seulement
+  une fois cochées ; routes `POST /api/demandes` et `POST /api/demandes/executer`.
 - Tâches planifiées en clair (ADR 0060) : chaque tâche dit d'abord ce qu'elle fera (carte
   créée, consignes, critères, agent, projet, quand, en français courant) ; fiche détaillée
   `#/planification/<nom>`, création (`#/planification/nouvelle`), modification, activation,

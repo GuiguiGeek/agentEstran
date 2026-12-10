@@ -1,20 +1,25 @@
-// Demande en langage courant (ADR 0059) : une seule zone de saisie, Estran propose l'agent et
-// prépare la carte, le propriétaire change d'agent ou retouche la carte, puis l'envoie.
-// Rien n'est créé avant « Envoyer ». Le focus suit les étapes (titre de la proposition, puis
-// message de confirmation) et chaque étape est annoncée aux lecteurs d'écran (RGAA 7.5).
+// Demande en langage courant (ADR 0059, 0061) : une seule zone de saisie. Estran répond, propose
+// de confier le travail à un agent (carte pré-remplie, agent modifiable) et propose des actions
+// sur l'installation (tâche planifiée, agent, source, réglage…), chacune décrite en clair.
+// Rien n'est exécuté sans accord : on envoie la carte, on coche les actions à faire.
+// Le focus suit les étapes (titre du résultat, puis bilan) et chaque étape est annoncée
+// aux lecteurs d'écran (RGAA 7.5).
 
 import { useEffect, useId, useRef, useState } from "react";
 import {
   Button,
+  Checkbox,
+  CheckboxGroup,
   Dialog,
   DialogTrigger,
   Form,
   Heading,
+  Label,
   Modal,
   ModalOverlay,
 } from "react-aria-components";
 import { api, apiDemandes, LIBELLES_ETATS_AGENT } from "../api";
-import type { PropositionRepartition } from "../api";
+import type { PropositionRepartition, ReponseDemande, ResultatAction } from "../api";
 import { useDirect } from "../direct";
 import { ChampTexte, Liste } from "./Champs";
 import { MessageErreur } from "./Erreur";
@@ -32,36 +37,26 @@ export function ZoneDemande(props: { autoFocus?: boolean; titre?: string }) {
   const [texte, setTexte] = useState("");
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [proposition, setProposition] = useState<PropositionRepartition | null>(null);
-  const [agent, setAgent] = useState("");
-  const [titre, setTitre] = useState("");
-  const [projet, setProjet] = useState("");
-  const [priorite, setPriorite] = useState("3");
-  const [criteres, setCriteres] = useState("");
-  const [creee, setCreee] = useState<Creee | null>(null);
-  const titreProposition = useRef<HTMLHeadingElement>(null);
-  const confirmation = useRef<HTMLParagraphElement>(null);
+  const [resultat, setResultat] = useState<ReponseDemande | null>(null);
+  const titreResultat = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (proposition) titreProposition.current?.focus();
-  }, [proposition]);
-  useEffect(() => {
-    if (creee) confirmation.current?.focus();
-  }, [creee]);
+    if (resultat) titreResultat.current?.focus();
+  }, [resultat]);
 
-  async function proposer() {
+  async function demander() {
     setEnCours(true);
     setErreur(null);
-    setCreee(null);
     try {
-      const p = await apiDemandes.proposer(texte);
-      setProposition(p);
-      setAgent(p.agent);
-      setTitre(p.carte.titre);
-      setProjet(p.carte.projet);
-      setPriorite(String(p.carte.priorite));
-      setCriteres(p.carte.criteres.join("\n"));
-      annoncer(`Proposition prête : agent ${p.agent}, carte « ${p.carte.titre} ».`);
+      const r = await apiDemandes.demander(texte);
+      setResultat(r);
+      const n = r.actions.length;
+      const morceaux = [
+        r.reponse,
+        r.proposition ? `Agent proposé : ${r.proposition.agent}.` : "",
+        n ? `${n} action${n > 1 ? "s" : ""} proposée${n > 1 ? "s" : ""}.` : "",
+      ].filter(Boolean);
+      annoncer(morceaux.join(" ") || "Réponse prête.");
     } catch (e) {
       setErreur((e as Error).message);
     } finally {
@@ -69,8 +64,88 @@ export function ZoneDemande(props: { autoFocus?: boolean; titre?: string }) {
     }
   }
 
+  if (!resultat) {
+    return (
+      <div className="zone-demande">
+        <Form
+          aria-label={props.titre ?? "Nouvelle demande"}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void demander();
+          }}
+        >
+          <ChampTexte
+            label="Que voulez-vous confier à Estran ?"
+            aide="Écrivez en langage courant : un travail pour un agent, une question, ou un changement (« crée une tâche chaque lundi à 9 h… », « ajoute le dossier Documents aux sources »). Estran propose, vous validez avant toute action. @nom vise un agent précis."
+            valeur={texte}
+            onChange={setTexte}
+            multiligne
+            requis
+            autoFocus={props.autoFocus}
+          />
+          <div className="actions">
+            <Button type="submit" className="bouton" isDisabled={enCours}>
+              {enCours ? "Estran réfléchit…" : "Envoyer la demande"}
+            </Button>
+            <a href="#/kanban" className="petit">
+              Formulaire détaillé (kanban)
+            </a>
+          </div>
+        </Form>
+        {erreur ? <MessageErreur message={erreur} /> : null}
+      </div>
+    );
+  }
+
+  const vide = !resultat.reponse && !resultat.proposition && !resultat.actions.length;
+  return (
+    <div className="zone-demande">
+      <h3 id={`${ids}-resultat`} ref={titreResultat} tabIndex={-1}>
+        Réponse d'Estran
+      </h3>
+      <p className="petit attenue">Votre demande :</p>
+      <blockquote className="demande-citee">{texte}</blockquote>
+      {resultat.reponse ? <p className="reponse-estran">{resultat.reponse}</p> : null}
+      {resultat.proposition ? <Confier proposition={resultat.proposition} /> : null}
+      {resultat.actions.length ? <Actions resultat={resultat} /> : null}
+      {vide ? <p>Estran n'a rien à proposer pour cette demande. Reformulez-la ou précisez-la.</p> : null}
+      <div className="actions">
+        <Button className="bouton secondaire" onPress={() => setResultat(null)}>
+          Modifier la demande
+        </Button>
+        <Button
+          className="bouton secondaire"
+          onPress={() => {
+            setTexte("");
+            setResultat(null);
+          }}
+        >
+          Nouvelle demande
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Carte proposée pour un agent : agent modifiable, champs retouchables, puis envoi. */
+function Confier({ proposition }: { proposition: PropositionRepartition }) {
+  const { annoncer } = useDirect();
+  const ids = useId();
+  const [agent, setAgent] = useState(proposition.agent);
+  const [titre, setTitre] = useState(proposition.carte.titre);
+  const [projet, setProjet] = useState(proposition.carte.projet);
+  const [priorite, setPriorite] = useState(String(proposition.carte.priorite));
+  const [criteres, setCriteres] = useState(proposition.carte.criteres.join("\n"));
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [creee, setCreee] = useState<Creee | null>(null);
+  const confirmation = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (creee) confirmation.current?.focus();
+  }, [creee]);
+
   async function envoyer() {
-    if (!proposition) return;
     setEnCours(true);
     setErreur(null);
     try {
@@ -82,8 +157,6 @@ export function ZoneDemande(props: { autoFocus?: boolean; titre?: string }) {
         criteres: criteres.split("\n"),
       });
       setCreee({ agent, titre: carte.titre });
-      setProposition(null);
-      setTexte("");
       annoncer(`Carte « ${carte.titre} » envoyée à ${agent}.`);
     } catch (e) {
       setErreur((e as Error).message);
@@ -92,93 +165,149 @@ export function ZoneDemande(props: { autoFocus?: boolean; titre?: string }) {
     }
   }
 
-  const candidat = proposition?.candidats.find((c) => c.nom === agent);
+  if (creee) {
+    return (
+      <p className="message succes" ref={confirmation} tabIndex={-1}>
+        Carte « {creee.titre} » envoyée à {creee.agent}.{" "}
+        <a href={`#/kanban/${encodeURIComponent(creee.agent)}`}>Voir le kanban de {creee.agent}</a>
+      </p>
+    );
+  }
+
+  const candidat = proposition.candidats.find((c) => c.nom === agent);
+  return (
+    <section aria-labelledby={`${ids}-confier`} className="bloc-demande">
+      <h4 id={`${ids}-confier`}>Confier à un agent</h4>
+      <Form
+        aria-label="Confier à un agent"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void envoyer();
+        }}
+      >
+        <Liste
+          label="Agent"
+          options={proposition.candidats.map((c) => ({
+            id: c.nom,
+            libelle: `${c.nom}${c.titre ? ` · ${c.titre}` : ""} (${LIBELLES_ETATS_AGENT[c.etat] ?? c.etat})`,
+          }))}
+          valeur={agent}
+          onChange={setAgent}
+          aide={
+            agent === proposition.agent
+              ? proposition.decideur === "modele"
+                ? `Proposé par le modèle de répartition : ${proposition.motif}`
+                : `Proposé : ${proposition.motif}`
+              : `Vous avez remplacé ${proposition.agent} par ${agent}.`
+          }
+        />
+        {candidat?.description ? <p className="petit attenue">{candidat.description}</p> : null}
+        <ChampTexte label="Titre de la carte" valeur={titre} onChange={setTitre} requis />
+        <ChampTexte label="Projet" valeur={projet} onChange={setProjet} requis />
+        <Liste label="Priorité" options={PRIORITES} valeur={priorite} onChange={setPriorite} />
+        <ChampTexte
+          label="Critères d'acceptation"
+          aide="Un critère par ligne ; facultatif."
+          valeur={criteres}
+          onChange={setCriteres}
+          multiligne
+        />
+        {erreur ? <MessageErreur message={erreur} /> : null}
+        <div className="actions">
+          <Button type="submit" className="bouton" isDisabled={enCours}>
+            Envoyer à {agent}
+          </Button>
+        </div>
+      </Form>
+    </section>
+  );
+}
+
+/** Actions proposées : chacune décrite, cochée si faisable ; exécution des cochées. */
+function Actions({ resultat }: { resultat: ReponseDemande }) {
+  const { annoncer } = useDirect();
+  const ids = useId();
+  const [cochees, setCochees] = useState<string[]>(() =>
+    resultat.actions.flatMap((a, i) => (a.erreur ? [] : [String(i)])),
+  );
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [bilan, setBilan] = useState<ResultatAction[] | null>(null);
+  const titreBilan = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (bilan) titreBilan.current?.focus();
+  }, [bilan]);
+
+  async function executer() {
+    setEnCours(true);
+    setErreur(null);
+    try {
+      const choisies = cochees.map((i) => resultat.actions[Number(i)]!);
+      const r = await apiDemandes.executer(choisies.map((a) => ({ action: a.action, parametres: a.parametres })));
+      setBilan(r.resultats);
+      const faites = r.resultats.filter((x) => x.ok).length;
+      annoncer(`${faites} action${faites > 1 ? "s" : ""} faite${faites > 1 ? "s" : ""} sur ${r.resultats.length}.`);
+    } catch (e) {
+      setErreur((e as Error).message);
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  if (bilan) {
+    return (
+      <section aria-labelledby={`${ids}-bilan`} className="bloc-demande">
+        <h4 id={`${ids}-bilan`} ref={titreBilan} tabIndex={-1}>
+          Actions faites
+        </h4>
+        <ul className="liste-actions">
+          {bilan.map((r, i) => (
+            <li key={i} className={`message ${r.ok ? "succes" : "erreur"}`}>
+              {r.ok ? "Fait : " : "Échec : "}
+              {r.message}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
 
   return (
-    <div className="zone-demande">
-      {!proposition ? (
-        <Form
-          aria-label={props.titre ?? "Nouvelle demande"}
-          onSubmit={(e) => {
-            e.preventDefault();
-            void proposer();
-          }}
-        >
-          <ChampTexte
-            label="Que voulez-vous confier à Estran ?"
-            aide="Écrivez en langage courant. Estran choisit l'agent et prépare la carte ; vous relisez avant l'envoi. Écrivez @nom pour viser un agent précis."
-            valeur={texte}
-            onChange={setTexte}
-            multiligne
-            requis
-            autoFocus={props.autoFocus}
-          />
-          <div className="actions">
-            <Button type="submit" className="bouton" isDisabled={enCours}>
-              {enCours ? "Préparation…" : "Préparer la demande"}
-            </Button>
-            <a href="#/kanban" className="petit">
-              Formulaire détaillé (kanban)
-            </a>
-          </div>
-        </Form>
-      ) : (
-        <Form
-          aria-labelledby={`${ids}-proposition`}
-          onSubmit={(e) => {
-            e.preventDefault();
-            void envoyer();
-          }}
-        >
-          <h3 id={`${ids}-proposition`} ref={titreProposition} tabIndex={-1}>
-            Proposition
-          </h3>
-          <blockquote className="demande-citee">{proposition.carte.description}</blockquote>
-          <Liste
-            label="Agent"
-            options={proposition.candidats.map((c) => ({
-              id: c.nom,
-              libelle: `${c.nom}${c.titre ? ` · ${c.titre}` : ""} (${LIBELLES_ETATS_AGENT[c.etat] ?? c.etat})`,
-            }))}
-            valeur={agent}
-            onChange={setAgent}
-            aide={
-              agent === proposition.agent
-                ? proposition.decideur === "modele"
-                  ? `Proposé par le modèle de répartition : ${proposition.motif}`
-                  : `Proposé : ${proposition.motif}`
-                : `Vous avez remplacé ${proposition.agent} par ${agent}.`
-            }
-          />
-          {candidat?.description ? <p className="petit attenue">{candidat.description}</p> : null}
-          <ChampTexte label="Titre de la carte" valeur={titre} onChange={setTitre} requis />
-          <ChampTexte label="Projet" valeur={projet} onChange={setProjet} requis />
-          <Liste label="Priorité" options={PRIORITES} valeur={priorite} onChange={setPriorite} />
-          <ChampTexte
-            label="Critères d'acceptation"
-            aide="Un critère par ligne ; facultatif."
-            valeur={criteres}
-            onChange={setCriteres}
-            multiligne
-          />
-          <div className="actions">
-            <Button type="submit" className="bouton" isDisabled={enCours}>
-              Envoyer à {agent}
-            </Button>
-            <Button className="bouton secondaire" onPress={() => setProposition(null)}>
-              Modifier la demande
-            </Button>
-          </div>
-        </Form>
-      )}
-      {erreur ? <MessageErreur message={erreur} /> : null}
-      {creee ? (
-        <p className="message succes" ref={confirmation} tabIndex={-1}>
-          Carte « {creee.titre} » envoyée à {creee.agent}.{" "}
-          <a href={`#/kanban/${encodeURIComponent(creee.agent)}`}>Voir le kanban de {creee.agent}</a>
-        </p>
-      ) : null}
-    </div>
+    <section aria-labelledby={`${ids}-actions`} className="bloc-demande">
+      <h4 id={`${ids}-actions`}>Actions proposées</h4>
+      <Form
+        aria-label="Actions proposées"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void executer();
+        }}
+      >
+        <CheckboxGroup value={cochees} onChange={setCochees} className="champ">
+          <Label>Cochez celles à faire. Rien n'est fait avant votre validation.</Label>
+          <ul className="liste-actions">
+            {resultat.actions.map((a, i) => (
+              <li key={i}>
+                <Checkbox className="case" value={String(i)} isDisabled={Boolean(a.erreur)}>
+                  <span className="case-boite" aria-hidden="true" />
+                  <span>
+                    {a.description}
+                    {a.sensible ? <span className="bloc petit">Attention : action difficile à défaire.</span> : null}
+                    {a.erreur ? <span className="bloc petit">Impossible : {a.erreur}</span> : null}
+                  </span>
+                </Checkbox>
+              </li>
+            ))}
+          </ul>
+        </CheckboxGroup>
+        {erreur ? <MessageErreur message={erreur} /> : null}
+        <div className="actions">
+          <Button type="submit" className="bouton" isDisabled={enCours || cochees.length === 0}>
+            {cochees.length > 1 ? `Faire les ${cochees.length} actions cochées` : "Faire l'action cochée"}
+          </Button>
+        </div>
+      </Form>
+    </section>
   );
 }
 

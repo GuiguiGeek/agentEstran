@@ -5,7 +5,9 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 - ``GET /api/etat`` : superviseur et agents ;
 - ``GET /api/agents/{agent}/kanban``, ``POST …/cartes``, ``POST …/cartes/{id}/transition`` ;
 - ``POST /api/demandes/proposer`` : agent et carte proposés pour une demande en langage
-  courant (ADR 0059, voir :mod:`estran.api.demandes`) ;
+  courant (ADR 0059, voir :mod:`estran.api.demandes`) ; ``POST /api/demandes`` et
+  ``…/executer`` : réponse et actions proposées puis exécutées (ADR 0061, voir
+  :mod:`estran.api.pilotage`) ;
 - ``POST /api/agents/{agent}/commandes`` : suspendre, reprendre, message (superviseur requis) ;
 - ``POST /api/agents``, ``POST /api/agents/{agent}/cloner``, ``PUT …/suspension``,
   ``DELETE /api/agents/{agent}`` : créer, cloner, suspendre ou reprendre durablement, et
@@ -84,6 +86,7 @@ from estran.api.donnees import (
     projets_de_la_bible,
 )
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
+from estran.api.pilotage import ajouter_routes_pilotage
 from estran.api.taches import ajouter_routes_taches
 from estran.core.evenements import signaler
 from estran.core.liaison import TypeMessage
@@ -375,7 +378,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
 
     ajouter_routes_assistant(app, contexte)
     ajouter_routes_debogage(app, contexte)
-    ajouter_routes_demandes(app, contexte)
+    ajouter_routes_pilotage(app, contexte, ajouter_routes_demandes(app, contexte))
     ajouter_routes_taches(app, contexte)
 
     def agent_connu(agent: str) -> str:
