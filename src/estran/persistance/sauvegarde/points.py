@@ -19,6 +19,7 @@ diffèrent.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import re
 import shutil
@@ -30,6 +31,7 @@ from contextlib import AbstractContextManager, closing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from estran import __version__
 from estran.persistance.dossiers import DossierDonnees
@@ -58,7 +60,11 @@ from estran.persistance.sauvegarde.export_depot import (
     planifier,
 )
 from estran.persistance.sauvegarde.manifeste import NOM_MANIFESTE, Manifeste
-from estran.persistance.sauvegarde.secrets import Detection, ScannerSecrets
+from estran.persistance.sauvegarde.secrets import (
+    FICHIER_AUTORISATIONS,
+    Detection,
+    ScannerSecrets,
+)
 from estran.persistance.sauvegarde.verrou import NOM_VERROU, IdentiteMachine
 from estran.persistance.schema.socle import FORMAT_HORODATAGE, VERSION_SCHEMA_COMMUN
 
@@ -68,6 +74,11 @@ Pause = Callable[[], AbstractContextManager[None]]
 
 #: Objets LFS de cette taille au plus et décodables en UTF-8 : passés au scanner de secrets.
 TAILLE_MAX_SCAN = 5 * 1024 * 1024
+
+#: Dernier échec de création d'un point, relatif au dossier de données : lu par la page
+#: « Sauvegardes » (ADR 0057). Effacé au premier point réussi.
+FICHIER_ECHEC = "sauvegardes/dernier_echec.json"
+_EMPREINTE = re.compile(r"[0-9a-f]{64}")
 
 #: Fichiers de configuration copiés dans ``config/`` (jamais ``.env`` ni le coffre).
 MOTIF_CONFIG = ("*.yaml", "*.yml")
@@ -81,8 +92,9 @@ class SecretsDetectes(RuntimeError):
         reste = f"\n  … et {len(detections) - 20} autres" if len(detections) > 20 else ""
         super().__init__(
             f"Export bloqué : {len(detections)} secret(s) probable(s).\n{lignes}{reste}\n"
-            "Retirez le secret des données, ou, s'il s'agit d'un faux positif, ajoutez son "
-            "empreinte au fichier .secrets-autorises du dépôt d'état."
+            "Retirez le secret des données, ou, s'il s'agit d'un faux positif, autorisez son "
+            "empreinte depuis la page « Sauvegardes » (fichier .secrets-autorises du dépôt "
+            "d'état)."
         )
         self.detections = detections
 
@@ -201,14 +213,87 @@ class PointsSauvegarde:
                 f"Aucune donnée dans {self.dossier.racine} : lancez « estran donnees initialiser »."
             )
         debut = time.perf_counter()
-        depot = DepotGit.ouvrir_ou_creer(self.chemin_depot)
         try:
-            with _exclusion(depot):
-                return self._creer(
-                    depot, nom, type, declencheur, pause, complet, agent, carte, debut
-                )
-        finally:
-            depot.fermer()
+            depot = DepotGit.ouvrir_ou_creer(self.chemin_depot)
+            try:
+                with _exclusion(depot):
+                    resultat = self._creer(
+                        depot, nom, type, declencheur, pause, complet, agent, carte, debut
+                    )
+            finally:
+                depot.fermer()
+        except PointEnCours:
+            raise  # l'autre point en cours dira lui-même s'il échoue
+        except Exception as exc:
+            self._noter_echec(exc, nom, type, declencheur, agent, carte)
+            raise
+        self._fichier_echec.unlink(missing_ok=True)
+        return resultat
+
+    # --- échecs et faux positifs (ADR 0057) ----------------------------------------------------
+
+    @property
+    def _fichier_echec(self) -> Path:
+        return self.dossier.racine / FICHIER_ECHEC
+
+    def _noter_echec(
+        self, exc: Exception, nom: str, type_point: str, declencheur: str,
+        agent: str | None, carte: str | None,
+    ) -> None:  # fmt: skip
+        """Garde la trace d'un point non créé, pour que l'interface la montre."""
+        detections = exc.detections if isinstance(exc, SecretsDetectes) else []
+        echec = {
+            "date": datetime.now(UTC).strftime(FORMAT_HORODATAGE),
+            "nom": nom,
+            "type": type_point,
+            "declencheur": declencheur,
+            "agent": agent,
+            "carte": carte,
+            "erreur": str(exc).split("\n", 1)[0] or type(exc).__name__,
+            "detections": [
+                {"chemin": d.chemin, "ligne": d.ligne, "regle": d.regle, "empreinte": d.empreinte}
+                for d in detections[:200]
+            ],
+            "detections_total": len(detections),
+        }
+        with contextlib.suppress(OSError):
+            self._fichier_echec.parent.mkdir(parents=True, exist_ok=True)
+            temporaire = self._fichier_echec.with_suffix(".tmp")
+            temporaire.write_text(json.dumps(echec, ensure_ascii=False, indent=1), "utf-8")
+            temporaire.replace(self._fichier_echec)
+
+    def dernier_echec(self) -> dict[str, Any] | None:
+        """Le dernier point non créé depuis le dernier point réussi, ou ``None``."""
+        try:
+            echec = json.loads(self._fichier_echec.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return echec if isinstance(echec, dict) else None
+
+    def autoriser(self, empreintes: list[str], motif: str = "faux positif") -> int:
+        """Ajoute des empreintes à ``.secrets-autorises`` ; rend le nombre d'ajouts.
+
+        Seules des empreintes SHA-256 sont acceptées : la valeur elle-même n'est jamais
+        demandée ni écrite.
+        """
+        propres = [e.strip().lower() for e in empreintes]
+        invalides = [e for e in propres if not _EMPREINTE.fullmatch(e)]
+        if invalides:
+            raise ValueError(f"Empreinte SHA-256 invalide : {invalides[0][:80]}")
+        fichier = self.chemin_depot / FICHIER_AUTORISATIONS
+        connues = ScannerSecrets.pour_depot(self.chemin_depot).autorisees
+        nouvelles = sorted(set(propres) - connues)
+        if not nouvelles:
+            return 0
+        fichier.parent.mkdir(parents=True, exist_ok=True)
+        existant = fichier.read_text(encoding="utf-8") if fichier.is_file() else ""
+        if existant and not existant.endswith("\n"):
+            existant += "\n"
+        date = datetime.now(UTC).strftime("%Y-%m-%d")
+        commentaire = re.sub(r"[\r\n#]+", " ", motif).strip()[:120] or "faux positif"
+        lignes = "".join(f"{e}  # {commentaire}, {date}\n" for e in nouvelles)
+        fichier.write_text(existant + lignes, encoding="utf-8")
+        return len(nouvelles)
 
     def _precedent(self, depot: DepotGit) -> tuple[Manifeste | None, str | None]:
         """Manifeste et date du dernier point, s'ils décrivent bien la tête du dépôt."""

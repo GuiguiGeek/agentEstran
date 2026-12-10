@@ -16,6 +16,7 @@ export const LIBELLES_REGLE: Record<string, string> = {
   disque: "Disque",
   fournisseur: "Fournisseur de modèles",
   approbation: "Approbation en attente",
+  sauvegarde: "Sauvegarde",
 };
 
 function etatAlerte(a: Alerte): string {

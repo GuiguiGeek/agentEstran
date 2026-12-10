@@ -33,7 +33,7 @@ from estran.persistance.sauvegarde import (
 )
 from estran.persistance.sauvegarde.manifeste import Manifeste
 from estran.persistance.sauvegarde.points import nom_etiquette
-from estran.persistance.schema.agent import Action, Boucle, Carte, Objet, Projet
+from estran.persistance.schema.agent import Action, Boucle, Carte, Objet, Projet, Tour
 
 MACHINE = IdentiteMachine("01MACHINEICI0000000000000A", "ici", "linux")
 AUTRE = IdentiteMachine("01MACHINEAILLEURS000000000", "ailleurs", "windows")
@@ -581,6 +581,11 @@ def test_cli_initialiser_prend_un_point_avant_migration(
         "https://compte:S3cretValeur@example.org/depot.git",
         "jeton 8Kx2mQ9vR4tL7wZ1pN6bY3cF5hJ0sD8gA2eU",
         "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawZ",
+        # Un champ d'identifiant n'excuse que l'entropie : une clé connue reste bloquée, et
+        # un champ quelconque reste soumis à l'entropie.
+        '{"id": "sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx"}',
+        '{"api_key": "Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD"}',
+        '{"identifiant_client": "Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD"}',
     ],
 )
 def test_scanner_detecte(texte: str) -> None:
@@ -599,10 +604,73 @@ def test_scanner_detecte(texte: str) -> None:
         "etiquette: sauvegarde/20261208T213549Z-apres-restauration-0dbf764e27c4",
         # Clé d'idempotence d'une action, dans le journal et la bible (relevé en endurance).
         '{"cle_idempotence": "01M9FHT6TQM44AB2JTN18GZA2G-1-0-1265d73af2367e09"}',
+        # Identifiants d'appel d'outil tirés au hasard par llama.cpp (essai sous Windows,
+        # ADR 0057) : dans les tours, les points de reprise, et en JSON échappé.
+        '{"appels_outils": [{"id": "Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD", "nom": "terminer"}]}',
+        '{"role": "tool", "id_appel": "Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD"}',
+        '"{\\"tool_call_id\\":\\"Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD\\"}"',
+        "id: Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD",
+        "réponse chatcmpl-Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD reçue",
+        '{"signature": "EqQBCkgIARABGAIiQL2Xk9fP0qR7sT1uV3wY5zA8bC0dE2fG4hJ6kL8mN"}',
     ],
 )
 def test_scanner_ignore(texte: str) -> None:
     assert ScannerSecrets().scanner("f", texte) == []
+
+
+def test_point_avec_identifiants_d_appel_llama_cpp(
+    points: PointsSauvegarde, donnees: DossierDonnees
+) -> None:
+    """Essai réel sous Windows (ADR 0057) : les identifiants d'appel d'outil de llama.cpp
+    (32 caractères au hasard) bloquaient le point de fin de carte, dans ``tour.jsonl`` et dans
+    les objets ``archive/`` (messages du tour, points de reprise)."""
+    ids = peupler(donnees)
+    appel = {"id": "Xa8kQ2mT9vR4tL7wZ1pN6bY3cF5hJ0sD", "nom": "terminer", "arguments": {}}
+    messages = [
+        {"role": "assistant", "contenu": "", "appels_outils": [appel], "id_appel": None},
+        {"role": "tool", "contenu": "ok", "appels_outils": [], "id_appel": appel["id"]},
+    ]
+    brut = json.dumps(messages).encode()
+    contexte = json.dumps({"messages": messages}, indent=1).encode()
+    magasin = MagasinObjets(donnees.objets)
+    e_messages, e_contexte = magasin.deposer(brut), magasin.deposer(contexte)
+    with session(donnees) as s:
+        s.add_all([
+            Objet(empreinte=e_messages, taille=len(brut), nature="tour"),
+            Objet(empreinte=e_contexte, taille=len(contexte), nature="point_reprise"),
+            Tour(boucle_id=ids["boucle"], rang=1, messages=e_messages, appels_outils=[appel]),
+        ])  # fmt: skip
+        s.commit()
+    assert points.creer("fin de carte", type="auto", declencheur="fin_de_carte").commit
+    assert points.dernier_echec() is None
+
+
+def test_echec_note_puis_efface_au_point_suivant(
+    points: PointsSauvegarde, donnees: DossierDonnees
+) -> None:
+    ids = peupler(donnees)
+    with session(donnees) as s:
+        carte = s.get(Carte, ids["carte"])
+        assert carte is not None
+        carte.description = "jeton 8Kx2mQ9vR4tL7wZ1pN6bY3cF5hJ0sD8gA2eU"
+        s.commit()
+    with pytest.raises(SecretsDetectes):
+        points.creer("fin de carte", type="auto", declencheur="fin_de_carte", agent="alpha")
+    echec = points.dernier_echec()
+    assert echec is not None
+    assert (echec["declencheur"], echec["agent"], echec["detections_total"]) == (
+        "fin_de_carte", "alpha", 1,
+    )  # fmt: skip
+    assert "8Kx2m" not in json.dumps(echec)
+    [detection] = echec["detections"]
+    assert points.autoriser([detection["empreinte"]], "essai\n# injecté") == 1
+    assert points.autoriser([detection["empreinte"].upper()]) == 0  # déjà connue
+    with pytest.raises(ValueError):
+        points.autoriser(["abc"])
+    lignes = (points.chemin_depot / ".secrets-autorises").read_text().splitlines()
+    assert len(lignes) == 1 and lignes[0].startswith(detection["empreinte"])
+    assert points.creer("reprise").commit
+    assert points.dernier_echec() is None
 
 
 def test_scanner_autorisations_et_binaire() -> None:

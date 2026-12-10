@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -27,7 +28,7 @@ from estran.interfaces.types import (
     StatutEvenement,
 )
 from estran.modules.controle import RegistreAlertesSQLite
-from estran.modules.superviseur.alertes import taux_erreurs
+from estran.modules.superviseur.alertes import SondesSuperviseur, taux_erreurs
 from estran.modules.telemetrie import PuitsSQLite
 from estran.persistance import DossierDonnees, initialiser
 
@@ -160,6 +161,30 @@ def test_alertes_a_etat_rafraichies_puis_resolues(registre: RegistreAlertesSQLit
     assert asyncio.run(registre.actives()) == []
     (resolue,) = asyncio.run(registre.historique())
     assert resolue.resolue_le is not None
+
+
+def test_point_de_sauvegarde_non_cree(registre: RegistreAlertesSQLite, tmp_path: Path) -> None:
+    """ADR 0057 : un point bloqué (secret probable…) ouvre une alerte, résolue au point
+    réussi suivant ; la sonde du superviseur lit le fichier écrit par ``PointsSauvegarde``."""
+    fichier = tmp_path / "sauvegardes" / "dernier_echec.json"
+    sondes = SondesSuperviseur(dict, tmp_path / "telemetrie.db", None, None, fichier)  # type: ignore[arg-type]
+    envois: list[tuple[str, Sequence[str] | None]] = []
+    moteur = _moteur(registre, sondes, envois=envois)  # type: ignore[arg-type]
+    assert asyncio.run(moteur.verifier()) == []
+    fichier.parent.mkdir()
+    fichier.write_text(json.dumps({
+        "declencheur": "fin_de_carte", "agent": "yann",
+        "erreur": "Export bloqué : 8 secret(s) probable(s).", "detections": [],
+    }), encoding="utf-8")  # fmt: skip
+    (alerte,) = asyncio.run(moteur.verifier())
+    assert (alerte.regle, alerte.agent) == ("sauvegarde", "yann")
+    assert "fin de carte" in alerte.titre and "Export bloqué" in alerte.detail
+    assert "Sauvegardes" in envois[0][0]
+    fichier.unlink()
+    asyncio.run(moteur.verifier())
+    assert asyncio.run(registre.actives()) == []
+    # Une sonde sans ``echec_sauvegarde`` (les autres processus) ne constate rien.
+    assert asyncio.run(_moteur(registre, Sondes()).verifier()) == []
 
 
 def test_fournisseur_resolu_par_un_succes(registre: RegistreAlertesSQLite) -> None:

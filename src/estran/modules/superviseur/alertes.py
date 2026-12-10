@@ -7,6 +7,7 @@ minute de ``telemetrie.db``, le dernier relevé de la machine et les approbation
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Callable, Mapping
 from contextlib import closing
@@ -49,8 +50,10 @@ class SondesSuperviseur:
         telemetrie: Path,
         approbations: RegistreApprobations,
         releveur: ReleveurMachine | None,
+        echec_sauvegarde: Path | None = None,
     ) -> None:
         self._etats = etats_agents
+        self._echec_sauvegarde = echec_sauvegarde
         self._telemetrie = telemetrie
         self._approbations = approbations
         self._releveur = releveur
@@ -66,6 +69,16 @@ class SondesSuperviseur:
 
     async def approbations_en_attente(self) -> list[DemandeApprobation]:
         return await self._approbations.en_attente()
+
+    def echec_sauvegarde(self) -> Mapping[str, Any] | None:
+        """Contenu de ``sauvegardes/dernier_echec.json`` (écrit par ``PointsSauvegarde``)."""
+        if self._echec_sauvegarde is None:
+            return None
+        try:
+            echec = json.loads(self._echec_sauvegarde.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return echec if isinstance(echec, dict) else None
 
 
 def _signature(chemin: Path) -> tuple[int, int] | None:

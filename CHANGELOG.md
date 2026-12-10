@@ -256,6 +256,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Corrigé
 
+- Points de sauvegarde de fin de carte bloqués avec un modèle local llama.cpp (ADR 0057) :
+  ses identifiants d'appel d'outil, tirés au hasard, passaient pour des secrets. Le scanner
+  ignore l'entropie des champs d'identifiant et des préfixes de fournisseur connus (les clés
+  connues restent bloquées partout). Un point non créé ouvre désormais une alerte
+  (`regles.sauvegarde`) et apparaît dans la page « Sauvegardes », qui permet de lever un faux
+  positif par son empreinte et de réessayer.
 - `evals/performance/mesurer.py` attendait sans fin le tableau de bord depuis l'ajout du
   mot de passe de l'interface : il désactive l'authentification de son installation de test.
 - Une panne entre la conclusion de la validation et la clôture d'une boucle laissait la
