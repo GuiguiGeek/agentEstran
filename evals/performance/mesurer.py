@@ -115,6 +115,8 @@ def mesurer_demarrage_et_ram(dossier: Path) -> list[Mesure]:
         "PYTHONUTF8": "1",
         "ESTRAN_API__PORT": "0",
         "ESTRAN_TELEMETRIE__ACTIF": "true",
+        # La page d'accueil et /api/etat sans mot de passe, comme dans l'outil d'endurance.
+        "ESTRAN_API__AUTHENTIFICATION": "false",
     }
     commande = [
         sys.executable,
