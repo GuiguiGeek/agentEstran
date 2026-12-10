@@ -55,3 +55,4 @@ celle qui la remplace.
 | [0048](0048-interface-de-consolidation.md) | Approbations, bible, connaissances et système de composants dans l'interface | proposée |
 | [0049](0049-configuration-par-formulaires.md) | Configuration par formulaires | proposée |
 | [0050](0050-cles-d-acces-webauthn.md) | Clés d'accès WebAuthn | proposée |
+| [0051](0051-qualite-mesuree-accessibilite-et-endurance.md) | Jeu de tâches de référence, audit RGAA et outils d'endurance | proposée |

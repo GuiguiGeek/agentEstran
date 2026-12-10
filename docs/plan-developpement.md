@@ -216,8 +216,10 @@ ACC-10, QUA-02. Rapport : [recette du lot 7](recette/lot-7.md).
 - [x] Interface : configuration par formulaires, validation en direct et aide contextuelle
       (GUI-03 ; [ADR 0049](adr/0049-configuration-par-formulaires.md)).
 - [x] Clés d'accès WebAuthn (ET-SEC-07 ; [ADR 0050](adr/0050-cles-d-acces-webauthn.md)).
-- [ ] Jeu de tâches de référence, audit RGAA et déclaration d'accessibilité, outils
-      d'endurance et de charge (QUA-06, ACC-10, QUA-02).
+- [x] Jeu de tâches de référence, audit RGAA et déclaration d'accessibilité, outils
+      d'endurance et de charge (QUA-06, ACC-10, QUA-02 ;
+      [ADR 0051](adr/0051-qualite-mesuree-accessibilite-et-endurance.md)). Passage de 72 h,
+      mesures du Raspberry Pi et contrôle aux lecteurs d'écran : chez le propriétaire.
 
 ## Décisions prises avant le lot 1
 
