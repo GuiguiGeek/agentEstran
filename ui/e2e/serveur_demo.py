@@ -151,8 +151,15 @@ def _journaux(dossier: DossierDonnees) -> None:
 
     from estran.modules.telemetrie.journal import INSERTION
 
-    def ligne(minutes: float, niveau: int, nom: str, composant: str, processus: str,
-              message: str, **autres: Any) -> tuple[Any, ...]:
+    def ligne(
+        minutes: float,
+        niveau: int,
+        nom: str,
+        composant: str,
+        processus: str,
+        message: str,
+        **autres: Any,
+    ) -> tuple[Any, ...]:
         instant = (MAINTENANT - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
         return (instant, niveau, nom, composant, processus, 4242, autres.get("agent"),
                 autres.get("projet"), autres.get("carte"), autres.get("trace"), None, message,
