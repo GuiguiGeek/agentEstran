@@ -61,3 +61,4 @@ celle qui la remplace.
 | [0054](0054-journaux-de-debogage.md) | Journaux de débogage, niveaux réglables et page « Débogage » | proposée |
 | [0055](0055-modeles-locaux-proposes-selon-la-machine.md) | Modèles locaux proposés selon la machine | proposée |
 | [0059](0059-demandes-en-langage-courant-et-repartiteur.md) | Demandes en langage courant et répartiteur | proposée |
+| [0060](0060-taches-planifiees-en-clair.md) | Tâches planifiées en clair, créées et modifiées depuis l'interface | proposée |
