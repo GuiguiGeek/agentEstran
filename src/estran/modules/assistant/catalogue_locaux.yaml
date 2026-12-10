@@ -1,0 +1,128 @@
+# Catalogue des modèles locaux proposés selon la machine (ADR 0055).
+#
+# Relevé le 10 décembre 2026 sur https://ollama.com/library (étiquettes et tailles de
+# téléchargement) ; à revérifier avant de le modifier. Tous gratuits, licences ouvertes.
+# Un fichier config/modeles_locaux.yaml de même forme remplace ce catalogue s'il existe.
+#
+# Champs :
+#   identifiant  étiquette Ollama (« ollama pull <identifiant> »)
+#   parametres   milliards de paramètres au total
+#   actifs       milliards de paramètres actifs par token (modèles à experts) ; sinon = parametres
+#   taille_go    taille téléchargée (poids quantifiés)
+#   memoire_go   mémoire occupée en marche, poids + cache du contexte « fenetre » compris
+#   fenetre      fenêtre de contexte inscrite au registre (volontairement modeste sur CPU)
+#   qualite      rang relatif (plus haut = meilleures réponses), pour choisir le conseillé
+#   niveaux      niveaux de roles.yaml où le modèle a sa place
+
+modeles:
+  - identifiant: qwen3.5:0.8b-q8_0
+    libelle: Qwen 3.5 0,8 B
+    parametres: 0.8
+    taille_go: 1.0
+    memoire_go: 1.8
+    fenetre: 8192
+    qualite: 1
+    capacites: [outils]
+    niveaux: [leger]
+    usage: "Le plus petit. Tourne sur n'importe quel processeur, Raspberry Pi compris ; pour trier, étiqueter et résumer court."
+    licence: Apache 2.0
+
+  - identifiant: qwen3.5:2b-q4_K_M
+    libelle: Qwen 3.5 2 B
+    parametres: 2
+    taille_go: 1.9
+    memoire_go: 3.0
+    fenetre: 16384
+    qualite: 2
+    capacites: [outils]
+    niveaux: [leger]
+    usage: "Petit et rapide sur processeur ; rôles annexes (classement, curateur, compaction)."
+    licence: Apache 2.0
+
+  - identifiant: qwen3.5:4b-q4_K_M
+    libelle: Qwen 3.5 4 B
+    parametres: 4
+    taille_go: 3.3
+    memoire_go: 4.8
+    fenetre: 16384
+    qualite: 3
+    capacites: [outils, sortie_structuree]
+    niveaux: [leger, standard]
+    usage: "Bon compromis sur un ordinateur sans carte graphique ; appels d'outils fiables."
+    licence: Apache 2.0
+
+  - identifiant: gemma4:e4b-it-qat
+    libelle: Gemma 4 E4B
+    parametres: 8
+    actifs: 4
+    taille_go: 6.1
+    memoire_go: 7.6
+    fenetre: 16384
+    qualite: 4
+    capacites: [outils, vision]
+    niveaux: [leger, standard]
+    usage: "Lit aussi les images ; un peu plus lourd que Qwen 3.5 4 B."
+    licence: Apache 2.0
+
+  - identifiant: qwen3.5:9b-q4_K_M
+    libelle: Qwen 3.5 9 B
+    parametres: 9
+    taille_go: 6.6
+    memoire_go: 9.0
+    fenetre: 32768
+    qualite: 5
+    capacites: [outils, sortie_structuree]
+    niveaux: [standard]
+    usage: "Niveau standard confortable avec une carte graphique de 10 Go ou plus."
+    licence: Apache 2.0
+
+  - identifiant: gpt-oss:20b
+    libelle: gpt-oss 20 B
+    parametres: 21
+    actifs: 3.6
+    taille_go: 14
+    memoire_go: 16.5
+    fenetre: 32768
+    qualite: 6
+    capacites: [outils, sortie_structuree]
+    niveaux: [standard]
+    usage: "Modèle à experts : peu de paramètres actifs, donc correct sur processeur avec 24 Go de mémoire."
+    licence: Apache 2.0
+
+  - identifiant: gemma4:26b-a4b-it-qat
+    libelle: Gemma 4 26B A4B
+    parametres: 26
+    actifs: 4
+    taille_go: 16
+    memoire_go: 18.5
+    fenetre: 32768
+    qualite: 7
+    capacites: [outils, vision]
+    niveaux: [standard, expert]
+    usage: "Modèle à experts avec vision ; bon niveau standard sur une machine à 32 Go."
+    licence: Apache 2.0
+
+  - identifiant: qwen3.5:27b-q4_K_M
+    libelle: Qwen 3.5 27 B
+    parametres: 27
+    taille_go: 17
+    memoire_go: 20
+    fenetre: 32768
+    qualite: 8
+    capacites: [outils, sortie_structuree]
+    niveaux: [standard, expert]
+    usage: "Dense : réservé à une carte graphique de 24 Go ou à une puce Apple bien dotée."
+    licence: Apache 2.0
+
+  - identifiant: qwen3.5:35b-a3b-q4_K_M
+    libelle: Qwen 3.5 35B A3B
+    parametres: 35
+    actifs: 3
+    taille_go: 22
+    memoire_go: 25
+    fenetre: 32768
+    qualite: 9
+    capacites: [outils, sortie_structuree]
+    niveaux: [standard, expert]
+    usage: "Le meilleur local proposé ; à experts, donc utilisable sur processeur avec 32 Go ou plus."
+    licence: Apache 2.0

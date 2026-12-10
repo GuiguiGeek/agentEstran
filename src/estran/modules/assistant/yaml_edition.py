@@ -22,7 +22,7 @@ import yaml
 
 from estran.interfaces.erreurs import ErreurConfiguration
 
-__all__ = ["ecrire_valeurs", "modifier_yaml", "valeur_compacte"]
+__all__ = ["ajouter_element", "ecrire_valeurs", "modifier_yaml", "valeur_compacte"]
 
 Chemin = Sequence[str]
 
@@ -192,3 +192,54 @@ def ecrire_valeurs(fichier: Path, changements: Iterable[tuple[Chemin, Any]]) -> 
     provisoire = fichier.with_name(fichier.name + ".tmp")
     provisoire.write_text(nouveau, encoding="utf-8", newline="\n")
     provisoire.replace(fichier)
+
+
+def _inserer_element(texte: str, liste: Chemin, element: dict[str, Any]) -> str:
+    racine = yaml.compose(texte) if texte.strip() else None
+    noeud: yaml.Node | None = racine
+    for partie in liste:
+        noeud = _enfant(noeud, partie) if noeud is not None else None
+    if not isinstance(noeud, yaml.SequenceNode) or _en_ligne(noeud) or not noeud.value:
+        raise ErreurConfiguration(
+            f"Impossible d'ajouter à {'.'.join(liste)} : ce n'est pas une liste en blocs non vide."
+        )
+    premier = noeud.value[0]
+    # « - nom: x » : le tiret est deux colonnes avant le contenu de l'élément.
+    marge = " " * max(0, premier.start_mark.column - 2)
+    corps = yaml.safe_dump(
+        [element], default_flow_style=None, allow_unicode=True, sort_keys=False, width=10_000
+    )
+    bloc = "".join(marge + ligne + "\n" for ligne in corps.splitlines())
+    fin = noeud.value[-1].end_mark.index
+    position = fin if fin > 0 and texte[fin - 1] == "\n" else _fin_de_ligne(texte, fin) + 1
+    if position > len(texte):
+        texte += "\n"
+        position = len(texte)
+    return texte[:position] + "\n" + bloc + texte[position:]
+
+
+def ajouter_element(
+    fichier: Path, liste: Chemin, element: dict[str, Any], *, cle: str = "nom"
+) -> bool:
+    """Ajoute ``element`` à la liste ``liste`` de ``fichier`` ; rend ``False`` s'il y était.
+
+    Un élément de même ``cle`` existant est mis à jour champ par champ (commentaires gardés).
+    """
+    texte = fichier.read_text(encoding="utf-8")
+    existants = _lire(yaml.safe_load(texte), liste) or []
+    selecteur = f"{cle}={element[cle]}"
+    if any(isinstance(e, dict) and str(e.get(cle)) == str(element[cle]) for e in existants):
+        champs = [(champ, v) for champ, v in element.items() if champ != cle]
+        ecrire_valeurs(fichier, [((*liste, selecteur, champ), v) for champ, v in champs])
+        return False
+    try:
+        nouveau = _inserer_element(texte, liste, element)
+        relu = yaml.safe_load(nouveau)
+    except yaml.YAMLError as exc:
+        raise ErreurConfiguration(f"YAML invalide après ajout : {exc}") from exc
+    if _lire(relu, (*liste, selecteur)) != element:
+        raise ErreurConfiguration(f"L'ajout à {'.'.join(liste)} n'a pas donné l'élément attendu.")
+    provisoire = fichier.with_name(fichier.name + ".tmp")
+    provisoire.write_text(nouveau, encoding="utf-8", newline="\n")
+    provisoire.replace(fichier)
+    return True

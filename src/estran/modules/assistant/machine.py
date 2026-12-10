@@ -222,8 +222,10 @@ def proposer(machine: Machine) -> Proposition:
             else "pas de carte graphique adaptée détectée"
         )
         limites.append(
-            f"Modèle de langage local : trop lent ici ({detail}). Utilisez un fournisseur en "
-            "ligne, ou un serveur de modèles sur une autre machine du réseau."
+            f"Modèle de langage local : seuls de petits modèles tourneront ici, sur le "
+            f"processeur ({detail}). L'étape suivante en propose, adaptés à cette machine ; "
+            "pour les tâches longues, ajoutez un fournisseur en ligne ou un serveur de modèles "
+            "sur une autre machine du réseau."
         )
     if machine.systeme == "macos" and machine.architecture == "x86_64":
         limites.append(

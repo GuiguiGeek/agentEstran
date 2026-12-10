@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import shutil
 import tempfile
 from collections.abc import Mapping
@@ -400,7 +401,26 @@ def _faux_services(requete: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json={"ok": True, "result": {"username": "estran_demo_bot"}})
         auteur = {"id": 4242, "first_name": "Camille", "is_bot": False}
         return httpx.Response(200, json={"ok": True, "result": [{"message": {"from": auteur}}]})
+    if hote == "127.0.0.1" and requete.url.port == 11434:
+        return _faux_ollama(requete)
     raise httpx.ConnectError("injoignable", request=requete)
+
+
+#: Modèles du faux Ollama local ; un téléchargement y ajoute le modèle demandé (ADR 0055).
+_OLLAMA_DEMO: list[str] = []
+
+
+def _faux_ollama(requete: httpx.Request) -> httpx.Response:
+    chemin = requete.url.path
+    if chemin == "/api/tags":
+        return httpx.Response(200, json={"models": [{"name": n} for n in _OLLAMA_DEMO]})
+    if chemin == "/v1/models":
+        return httpx.Response(200, json={"data": [{"id": n} for n in _OLLAMA_DEMO]})
+    if chemin == "/api/pull":
+        _OLLAMA_DEMO.append(json.loads(requete.content)["model"])
+        lignes = [{"status": "pulling manifest"}, {"status": "success"}]
+        return httpx.Response(200, text="".join(json.dumps(x) + "\n" for x in lignes))
+    return httpx.Response(404)
 
 
 def _servir_assistant(racine: Path, port: int) -> int:
