@@ -7,6 +7,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Passerelle des modèles (ADR 0052) : le superviseur lance un seul processus qui charge
+  LiteLLM pour tous les agents et sous-agents de la machine, qui l'appellent en local avec
+  un jeton tiré à chaque démarrage ; relancée après un crash, sans état, erreurs typées
+  conservées ; `superviseur.passerelle_modeles: false` rétablit LiteLLM dans chaque agent.
+  Les processus d'agents n'importent plus la CLI complète, l'API web ni Alembic. Passage de
+  charge à 2 agents : RAM d'Estran de 938 Mo à moins de 700 Mo (ET-PLT-03, EF-QUA-02).
 - Assistant de premier lancement, lot 5 (ADR 0043) : partie de l'interface web, dans la
   fenêtre de bureau ou un navigateur ; réglages d'adaptation et langue dès le premier écran,
   avant le mot de passe ; compte propriétaire ; nouvelle installation ou restauration depuis

@@ -6,6 +6,7 @@ ils lanceraient ``python``. Ce point d'entrée imite donc les formes d'appel uti
 
 - ``estran-coeur <commande>``            : ``estran <commande>`` ;
 - ``estran-coeur -m estran <commande>``  : idem (superviseur, agents, démarrage automatique) ;
+- ``estran-coeur -m <module> [args]``    : passerelle des modèles (ADR 0052) ;
 - ``estran-coeur -I -c CODE [args]``     : relais réseau du bac à sable ;
 - ``estran-coeur -I script.py [args]``   : outil « exécuter du code » hors bac.
 
@@ -41,6 +42,11 @@ def principal(arguments: list[str]) -> int:
         return 0
 
     sys.argv = ["estran", *arguments]
+    if arguments[:1] in (["agent"], ["sous-agent"]):
+        # Entrée légère des processus d'agents, comme ``python -m estran`` (ADR 0052).
+        from estran.cli_processus import main as main_processus
+
+        return main_processus(arguments)
     from estran.cli import main
 
     return main()

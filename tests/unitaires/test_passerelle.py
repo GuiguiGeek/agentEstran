@@ -37,7 +37,7 @@ JETON = "jeton-de-test"
 
 @pytest.fixture
 def config(tmp_path: Path) -> ConfigModeles:
-    return charger_config_modeles(*ecrire(tmp_path / "config"))
+    return charger_config_modeles(*ecrire(tmp_path))
 
 
 def _fabrique(entree: EntreeModele) -> FournisseurLiteLLM:
@@ -202,14 +202,11 @@ def test_repli_d_appel_modeles_par_la_passerelle(config: ConfigModeles, tmp_path
 
     async def corps(fichier: Path, _serveur: ServeurPasserelle) -> str:
         appel = AppelModeles(config, lambda e: FournisseurPasserelle(e, fichier, JETON))
-        resultat = await appel.generer(
-            MESSAGES, modeles=["fort", "secours"], parametres={"mock_response": "Repli"}
-        )
+        chaine = [config.registre.obtenir("fort"), config.registre.obtenir("secours")]
+        resultat = await appel.generer_avec(chaine, MESSAGES, parametres={"mock_response": "Repli"})
         return resultat.modele
 
-    modele = avec_passerelle(
-        tmp_path, corps, lambda e: Capricieux(e, lire_secret=lambda _n: "cle")
-    )
+    modele = avec_passerelle(tmp_path, corps, lambda e: Capricieux(e, lire_secret=lambda _n: "cle"))
     assert modele == "secours" and essais == ["fort", "secours"]
 
 
