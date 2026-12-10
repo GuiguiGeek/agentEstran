@@ -146,7 +146,15 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           DEPOT_MAJ_ESTRAN: ${{ github.server_url }}/${{ github.repository }}
-        run: pnpm tauri build --bundles "${{ matrix.paquets }}" --config src-tauri/surcharge.json
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            # linuxdeploy (AppImage) résout les dépendances de chaque fichier ELF, y compris
+            # celles du cœur gelé, rangées par PyInstaller dans _internal et *.libs.
+            internes="$PWD/src-tauri/coeur/estran-coeur/_internal"
+            LD_LIBRARY_PATH="$(find "$internes" -type d -name '*.libs' | tr '\n' ':')$internes"
+            export LD_LIBRARY_PATH
+          fi
+          pnpm tauri build --bundles "${{ matrix.paquets }}" --config src-tauri/surcharge.json
 
       - name: Livrables, signatures et empreintes
         env:
