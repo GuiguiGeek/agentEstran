@@ -83,8 +83,9 @@ export function SaisieHoraire(props: {
             ))}
           </div>
         </div>
+        <div className="col-3">
         <TextField
-          className="col-3 champ"
+          className="champ"
           value={heure}
           onChange={(t) => {
             const m = /^(\d{1,2}):(\d{2})$/.exec(t);
@@ -94,6 +95,7 @@ export function SaisieHoraire(props: {
           <Label>Heure</Label>
           <Input type="time" step={60} />
         </TextField>
+        </div>
       </div>
       <p className="resume-clair" aria-live="polite">
         {resume}.{" "}
