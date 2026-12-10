@@ -244,6 +244,62 @@ async def _memoire_kanban_messages(dossier: DossierDonnees) -> None:
     moteur.dispose()
 
 
+async def _lot7(dossier: DossierDonnees, dossier_config: Path) -> None:
+    """Approbations, bible, mémoire, sources et compétences (ADR 0048)."""
+    from estran.interfaces.types import (
+        Competence,
+        DemandeApprobation,
+        EntreeBible,
+        NatureEntreeBible,
+    )
+    from estran.modules.competences.sqlite import CompetencesSQLite
+    from estran.modules.controle import RegistreApprobationsSQLite
+    from estran.modules.memoire.bible import BibleSQLite
+    from estran.modules.rag.sources import Source, inscrire
+
+    kanban = KanbanSQLite(dossier.agent_db("principal"))
+    registre = RegistreApprobationsSQLite(dossier.commun_db)
+    bible = BibleSQLite(dossier.agent_db("principal"))
+    competences = CompetencesSQLite(dossier.commun_db)
+    try:
+        carte = await kanban.creer(Carte(projet="Estran", titre="Publier la version 0.7"))
+        for titre, outil, raison in (
+            ("Publier la version 0.7", "git_push", "Pousser l'étiquette v0.7 sur le dépôt."),
+            ("Commander un disque", "achat", "Acheter un SSD de 1 To pour le Pi."),
+        ):
+            await registre.creer(DemandeApprobation(
+                agent="principal", projet="Estran", carte=carte, boucle="B-DEMO",
+                titre_carte=titre, cle=outil, outil=outil, raison=raison, cout_estime=0.02,
+            ))  # fmt: skip
+        await bible.ajouter(EntreeBible(
+            projet="Estran", enonce="SQLite pour la persistance", carte=carte,
+            justification="Embarqué, sans serveur, sauvegardable par simple copie.",
+            alternatives=["PostgreSQL", "fichiers JSON"],
+        ))  # fmt: skip
+        await bible.ajouter(EntreeBible(
+            projet="Estran", nature=NatureEntreeBible.ACTION, enonce="Étiquette v0.6 poussée",
+            details={"outil": "git_push", "resultat": "ok"},
+        ))  # fmt: skip
+        await bible.ajouter(EntreeBible(projet="Maison", enonce="Chauffage au bois"))
+        for nom, partagee in (("publier-une-version", True), ("ranger-les-notes", False)):
+            await competences.enregistrer(Competence(
+                nom=nom, description=f"Procédure pour {nom.replace('-', ' ')}.",
+                agent="principal", partagee=partagee,
+                contenu=f"---\nnom: {nom}\n---\n## Étapes\n1. Vérifier.\n2. Faire.\n",
+            ))  # fmt: skip
+    finally:
+        kanban.fermer()
+        registre.fermer()
+        bible.fermer()
+        competences.fermer()
+    moteur = creer_moteur(dossier.agent_db("principal"))
+    with Session(moteur) as session, session.begin():
+        session.add(Souvenir(etage="transprojet", contenu="Le propriétaire préfère le tutoiement."))
+    moteur.dispose()
+    inscrire(dossier_config, Source(agent="principal", nom="notes", type="dossier",
+                                    cible=str(dossier.racine)))  # fmt: skip
+
+
 async def _monitoring(dossier: DossierDonnees) -> None:
     """Relevés de la machine, consommation des modèles et alertes (lot 5)."""
     instants = iter(MAINTENANT - timedelta(seconds=10 * i) for i in range(360, -1, -1))
@@ -465,6 +521,7 @@ def main() -> int:
     # Deux points de démonstration pour la page Sauvegardes (EF-SAV-04).
     dossier_config = racine / "config"
     dossier_config.mkdir(exist_ok=True)
+    asyncio.run(_lot7(dossier, dossier_config))
     (dossier_config / "estran.yaml").write_text("version_format: 1\n", encoding="utf-8")
     points = PointsSauvegarde(dossier, racine / "etat-estran", dossier_config=dossier_config)
     points.creer("Installation", type="manuel", declencheur="manuel")
@@ -487,6 +544,7 @@ def main() -> int:
         budgets=GardienBudgets(budgets, RegistreConsommationSQLite(dossier.commun_db)),
         acces=GardienAcces(racine) if args.authentification else None,
         depot_etat=ConfigDepotEtat(),
+        dossier_config=dossier_config,
     )
     moteur_rag = _rag_demo(racine)
     contexte.moteur_rag = lambda agent: moteur_rag

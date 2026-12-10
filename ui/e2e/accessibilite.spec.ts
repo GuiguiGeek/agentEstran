@@ -20,6 +20,8 @@ const PAGES = [
   { chemin: "/", titre: "Agents" },
   { chemin: "/kanban", titre: "Kanban" },
   { chemin: "/propositions", titre: "Propositions" },
+  { chemin: "/bible", titre: "Bible des projets" },
+  { chemin: "/connaissances", titre: "Connaissances" },
   { chemin: "/planification", titre: "Tâches planifiées" },
   { chemin: "/alertes", titre: "Alertes" },
   { chemin: "/couts", titre: "Coûts" },

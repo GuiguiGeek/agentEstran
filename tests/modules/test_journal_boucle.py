@@ -183,7 +183,7 @@ def test_migration_0003_ajoute_motif_et_recu_et_se_defait(tmp_path: Path) -> Non
             "'2026-12-08T00:00:00.000000Z', '2026-12-08T00:00:00.000000Z', 2)"
         )
         c.commit()
-    assert migrer(chemin, Base.AGENT).actuelle == "0005"
+    assert migrer(chemin, Base.AGENT).actuelle == "0006"
     with closing(sqlite3.connect(chemin)) as c:
         assert c.execute("SELECT motif, recu, version_schema FROM boucle").fetchone() == (
             None,

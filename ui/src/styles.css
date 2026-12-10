@@ -1216,3 +1216,12 @@ code.phrase {
     background: Highlight;
   }
 }
+
+/* --- Connaissances (lot 7) ------------------------------------------------------------- */
+
+.texte-preformate {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--estran-typographie-police-code, monospace);
+  max-inline-size: 100%;
+}

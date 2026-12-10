@@ -10,6 +10,8 @@ import { useAcces } from "./Portail";
 import { PageAgents } from "./pages/Agents";
 import { PageAlertes } from "./pages/Alertes";
 import { PageApparence } from "./pages/Apparence";
+import { PageBible } from "./pages/Bible";
+import { PageConnaissances } from "./pages/Connaissances";
 import { PageConfiguration } from "./pages/Configuration";
 import { PageJournal } from "./pages/Journal";
 import { PageKanban } from "./pages/Kanban";
@@ -33,6 +35,8 @@ const PAGES: Page[] = [
   { chemin: "/", titre: "Agents", contenu: () => <PageAgents /> },
   { chemin: "/kanban", titre: "Kanban", contenu: () => <PageKanban /> },
   { chemin: "/propositions", titre: "Propositions", contenu: () => <PagePropositions /> },
+  { chemin: "/bible", titre: "Bible des projets", contenu: () => <PageBible /> },
+  { chemin: "/connaissances", titre: "Connaissances", contenu: () => <PageConnaissances /> },
   { chemin: "/planification", titre: "Tâches planifiées", contenu: () => <PagePlanification /> },
   { chemin: "/alertes", titre: "Alertes", contenu: () => <PageAlertes /> },
   { chemin: "/couts", titre: "Coûts", contenu: () => <PageCouts /> },

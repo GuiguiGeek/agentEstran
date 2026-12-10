@@ -363,6 +363,7 @@ def _serveur_api(
         arreter=superviseur.arreter,
         depot_etat=lancement.config.depot_etat,
         assistant=assistant,
+        dossier_config=lancement.fichiers.estran.parent,
     )
     serveur = ServeurApi(
         creer_application(contexte),

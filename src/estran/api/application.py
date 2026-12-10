@@ -69,7 +69,12 @@ from estran.api.bureau import (
     ajouter_routes_bureau,
     jeton_valide,
 )
-from estran.api.donnees import LIBELLES_ETATS, ContexteApi, carte_vers_dict
+from estran.api.donnees import (
+    LIBELLES_ETATS,
+    ContexteApi,
+    carte_vers_dict,
+    projets_de_la_bible,
+)
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
 from estran.core.liaison import TypeMessage
 from estran.interfaces.erreurs import (
@@ -118,6 +123,13 @@ class NouvelleCarte(BaseModel):
 class DemandeTransition(BaseModel):
     vers: EtatCarte
     motif: str | None = Field(default=None, max_length=2000)
+
+
+class ReponseInterface(BaseModel):
+    """Réponse du propriétaire à une demande d'approbation, depuis l'interface (EF-GUI-04)."""
+
+    reponse: Literal["approuvee", "refusee", "modifiee"]
+    commentaire: str = Field(default="", max_length=4000)
 
 
 class MotDePasse(BaseModel):
@@ -555,6 +567,150 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
                 resultat.append(donnees)
         resultat.sort(key=lambda c: c.get("cree_le") or "", reverse=True)
         return {"propositions": resultat}
+
+    # --- Approbations depuis l'interface (EF-GUI-04, ADR 0048) ---------------------------
+
+    @app.get("/api/approbations")
+    async def approbations() -> dict[str, Any]:
+        """Demandes en attente, de tous les agents, la plus ancienne d'abord."""
+        demandes = await contexte.magasin("approbations").en_attente()
+        return {"demandes": [d.model_dump(mode="json") for d in demandes]}
+
+    @app.post("/api/approbations/{id_demande}")
+    async def repondre_approbation(id_demande: str, reponse: ReponseInterface) -> dict[str, Any]:
+        """Tranche la demande, remet la carte « En cours » et réveille l'agent."""
+        from estran.interfaces.types import ReponseApprobation
+
+        if reponse.reponse == "modifiee" and not reponse.commentaire.strip():
+            raise HTTPException(422, "Une modification demande une consigne pour l'agent.")
+        try:
+            demande = await contexte.magasin("approbations").repondre(
+                id_demande, ReponseApprobation(reponse.reponse), auteur="proprietaire",
+                canal="interface", commentaire=reponse.commentaire.strip(),
+            )  # fmt: skip
+        except KeyError:
+            raise HTTPException(404, "Demande introuvable.") from None
+        except ConflitConcurrent as exc:
+            raise HTTPException(409, str(exc)) from None
+        reveille = False
+        if demande.agent in contexte.dossier.agents_existants():
+            tableau = contexte.kanban(demande.agent)
+            with contextlib.suppress(CarteIntrouvable, ConflitConcurrent, TransitionInterdite):
+                carte = await tableau.lire(demande.carte)
+                if carte.etat is EtatCarte.EN_ATTENTE_APPROBATION:
+                    await tableau.transitionner(
+                        carte.id, EtatCarte.EN_COURS,
+                        motif=f"Réponse à la demande {demande.id}.",
+                    )  # fmt: skip
+            if contexte.commander is not None:
+                reveille = await contexte.commander(demande.agent, TypeMessage.REPRENDRE, {})
+        return {"demande": demande.model_dump(mode="json"), "agent_reveille": reveille}
+
+    # --- Bible, mémoire, sources et compétences (EF-QUA-03, EF-GUI-05, ADR 0048) ----------
+
+    @app.get("/api/bible")
+    async def bible(
+        agent: str | None = None,
+        projet: str | None = None,
+        nature: Literal["decision", "action", "note"] | None = None,
+        q: str | None = None,
+        toutes: bool = False,
+    ) -> dict[str, Any]:
+        """Décisions, actions et notes d'un projet, retrouvables depuis le tableau de bord."""
+        from estran.interfaces.types import NatureEntreeBible, StatutEntreeBible
+
+        agents = contexte.dossier.agents_existants()
+        choisi = agent or (agents[0] if agents else None)
+        if choisi is None:
+            return {"agents": [], "agent": None, "projets": [], "projet": None, "entrees": []}
+        agent_connu(choisi)
+        projets = await asyncio.to_thread(projets_de_la_bible, contexte.dossier.agent_db(choisi))
+        projet_choisi = projet or (projets[0] if projets else None)
+        entrees = []
+        if projet_choisi is not None:
+            magasin = contexte.magasin("bible", choisi)
+            if q and q.strip():
+                entrees = await magasin.chercher(
+                    projet_choisi, q.strip(), actives_seulement=not toutes, k=200
+                )
+                if nature:
+                    entrees = [e for e in entrees if e.nature.value == nature]
+            else:
+                entrees = await magasin.lister(
+                    projet_choisi,
+                    NatureEntreeBible(nature) if nature else None,
+                    None if toutes else StatutEntreeBible.ACTIVE,
+                    limite=500,
+                )
+                entrees.reverse()  # la plus récente d'abord
+        return {
+            "agents": agents, "agent": choisi, "projets": projets, "projet": projet_choisi,
+            "entrees": [e.model_dump(mode="json") for e in entrees],
+        }  # fmt: skip
+
+    @app.get("/api/agents/{agent}/memoire")
+    async def memoire(
+        agent: str, etage: Literal["projet", "transprojet", "archive"] | None = None
+    ) -> dict[str, Any]:
+        from estran.interfaces.types import EtageMemoire
+
+        agent_connu(agent)
+        souvenirs = await contexte.magasin("memoire", agent).lister(
+            EtageMemoire(etage) if etage else None, None, None, 500
+        )
+        souvenirs.sort(key=lambda s: str(s.modifie_le or s.cree_le or ""), reverse=True)
+        return {"agent": agent, "souvenirs": [s.model_dump(mode="json") for s in souvenirs]}
+
+    @app.delete("/api/agents/{agent}/memoire/{id_souvenir}")
+    async def supprimer_souvenir(agent: str, id_souvenir: str) -> dict[str, Any]:
+        agent_connu(agent)
+        magasin = contexte.magasin("memoire", agent)
+        if await magasin.lire(id_souvenir) is None:
+            raise HTTPException(404, "Souvenir introuvable.")
+        await magasin.supprimer(id_souvenir)
+        return {"agent": agent, "supprime": id_souvenir}
+
+    @app.get("/api/rag/sources")
+    async def sources_rag() -> dict[str, Any]:
+        """Sources déclarées dans ``sources.yaml`` (EF-RAG-10)."""
+        from estran.modules.rag.sources import charger as charger_sources
+
+        try:
+            fichier = await asyncio.to_thread(charger_sources, contexte.config)
+        except ErreurConfiguration as exc:
+            raise HTTPException(422, str(exc)) from None
+        return {
+            "sources": [
+                {"agent": src.agent, "nom": src.nom, "type": src.type, "cible": str(src.cible),
+                 "intervalle_minutes": src.intervalle}
+                for src in fichier.sources
+            ]
+        }  # fmt: skip
+
+    @app.delete("/api/agents/{agent}/rag/sources/{nom}")
+    async def retirer_source_rag(agent: str, nom: str) -> dict[str, Any]:
+        """Retire une source : sa déclaration et toutes ses portions indexées (EF-RAG-10)."""
+        from estran.modules.rag.sources import retirer
+
+        agent_connu(agent)
+        declaree = await asyncio.to_thread(retirer, contexte.config, agent, nom)
+        moteur = await asyncio.to_thread(contexte.ouvrir_moteur_rag, agent)
+        portions = await moteur.retirer_source(nom) if moteur is not None else 0
+        if not declaree and not portions:
+            raise HTTPException(404, "Source introuvable.")
+        return {"agent": agent, "source": nom, "declaration_retiree": declaree,
+                "portions_retirees": portions}  # fmt: skip
+
+    @app.get("/api/competences")
+    async def competences() -> dict[str, Any]:
+        """Compétences en service : partagées (annuaire, EF-AGT-06) et propres à chaque agent."""
+        liste = await contexte.magasin("competences").lister()
+        return {
+            "competences": [
+                c.model_dump(mode="json", exclude={"sources"})
+                for c in sorted(liste, key=lambda c: (not c.partagee, c.nom))
+            ]
+        }
 
     # --- Vues détaillées (lot 5, ADR 0037) ------------------------------------------------
 

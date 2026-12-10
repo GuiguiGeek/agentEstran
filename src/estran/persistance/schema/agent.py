@@ -78,6 +78,20 @@ class Carte(BaseAgent):
     revision: Mapped[int] = mapped_column(default=0)
 
 
+class TransitionCarte(BaseAgent):
+    """Changement d'état d'une carte, pour le flux cumulé du kanban (EF-MON-07, ADR 0048).
+
+    ``de`` est vide pour la naissance de la carte ; ``le`` est l'heure de l'horloge du kanban.
+    """
+
+    __tablename__ = "transition_carte"
+
+    carte_id: Mapped[str] = mapped_column(ForeignKey("carte.id", ondelete="CASCADE"), index=True)
+    de: Mapped[str | None] = mapped_column(String(32))
+    vers: Mapped[str] = mapped_column(String(32))
+    le: Mapped[datetime] = mapped_column(index=True)
+
+
 class Dependance(BaseAgent):
     """Arête « carte requiert carte_requise » ; graphe acyclique vérifié par le kanban."""
 

@@ -33,7 +33,8 @@ type Props = {
   titre: string;
   /** Résumé en une phrase, lu par les lecteurs d'écran à la place du dessin. */
   description: string;
-  type: "barres-empilees" | "courbes";
+  /** « aires-empilees » : diagramme de flux cumulé (une aire par état). */
+  type: "barres-empilees" | "courbes" | "aires-empilees";
   categories: string[];
   series: Serie[];
   formatValeur?: (v: number) => string;
@@ -123,6 +124,7 @@ export function Graphique({
     const police = getComputedStyle(document.body).fontFamily;
     const couleurs = JETONS_SERIES.map((n) => jeton(`couleur-${n}`)).filter(Boolean);
     const empilees = type === "barres-empilees";
+    const aires = type === "aires-empilees";
     graphique.setOption(
       {
         animation: !mouvementReduit(),
@@ -154,11 +156,12 @@ export function Graphique({
         series: series.map((s, i) => ({
           name: s.nom,
           type: empilees ? "bar" : "line",
-          stack: empilees ? "total" : undefined,
+          stack: empilees || aires ? "total" : undefined,
+          areaStyle: aires ? { opacity: 0.85 } : undefined,
           data: s.valeurs,
           showSymbol: !empilees && categories.length < 40,
           connectNulls: false,
-          lineStyle: empilees ? undefined : { width: 2, type: i % 2 ? "dashed" : "solid" },
+          lineStyle: empilees ? undefined : { width: aires ? 1 : 2, type: i % 2 && !aires ? "dashed" : "solid" },
           markLine:
             i === 0 && seuils.length
               ? {

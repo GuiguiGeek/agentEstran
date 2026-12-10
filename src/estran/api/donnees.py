@@ -38,6 +38,7 @@ __all__ = [
     "Commander",
     "ContexteApi",
     "carte_vers_dict",
+    "projets_de_la_bible",
     "transitions_proprietaire",
 ]
 
@@ -71,6 +72,18 @@ def carte_vers_dict(carte: Carte) -> dict[str, Any]:
     donnees = carte.model_dump(mode="json")
     donnees["transitions"] = [e.value for e in transitions_proprietaire(carte.etat)]
     return donnees
+
+
+def projets_de_la_bible(base: Path) -> list[str]:
+    """Projets qui ont au moins une entrée dans la bible de l'agent, par ordre alphabétique."""
+    if not base.is_file():
+        return []
+    with closing(sqlite3.connect(f"file:{base.as_posix()}?mode=ro", uri=True)) as cnx:
+        try:
+            lignes = cnx.execute("SELECT DISTINCT projet FROM entree_bible ORDER BY 1").fetchall()
+        except sqlite3.Error:
+            return []
+    return [str(projet) for (projet,) in lignes]
 
 
 @dataclass
@@ -117,7 +130,10 @@ class ContexteApi:
     #: Moteur RAG d'un agent pour la requête d'essai (EF-RAG-12) ; par défaut, celui du
     #: dossier de données si le modèle d'embedding local est téléchargé.
     moteur_rag: Callable[[str], Any] | None = None
+    #: Dossier de la configuration (``sources.yaml``…) ; par défaut celui d'``interface.yaml``.
+    dossier_config: Path | None = None
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
+    _magasins: dict[tuple[str, str], Any] = field(default_factory=dict, repr=False)
     _moteurs_rag: dict[str, Any] = field(default_factory=dict, repr=False)
 
     def ouvrir_moteur_rag(self, agent: str) -> Any | None:
@@ -199,6 +215,37 @@ class ContexteApi:
         if nom not in self.dossier.agents_existants():
             raise KeyError(nom)
         return nom
+
+    @property
+    def config(self) -> Path:
+        return self.dossier_config or self.fichier_interface.parent
+
+    def magasin(self, nature: str, agent: str = "") -> Any:
+        """Magasin ouvert à la demande et gardé : approbations et compétences (``commun.db``),
+        bible et mémoire d'un agent (``agent.db``)."""
+        cle = (nature, agent)
+        if cle not in self._magasins:
+            if agent:
+                self.verifier_agent(agent)
+            if nature == "approbations":
+                from estran.modules.controle import RegistreApprobationsSQLite
+
+                self._magasins[cle] = RegistreApprobationsSQLite(self.dossier.commun_db)
+            elif nature == "competences":
+                from estran.modules.competences.sqlite import CompetencesSQLite
+
+                self._magasins[cle] = CompetencesSQLite(self.dossier.commun_db)
+            elif nature == "bible":
+                from estran.modules.memoire.bible import BibleSQLite
+
+                self._magasins[cle] = BibleSQLite(self.dossier.agent_db(agent))
+            elif nature == "memoire":
+                from estran.modules.memoire.memoire import MemoireSQLite
+
+                self._magasins[cle] = MemoireSQLite(self.dossier.agent_db(agent))
+            else:
+                raise ValueError(f"Magasin inconnu : {nature}")
+        return self._magasins[cle]
 
     # --- Kanban --------------------------------------------------------------------------
 
@@ -333,6 +380,11 @@ class ContexteApi:
         for kanban in self._kanbans.values():
             kanban.fermer()
         self._kanbans.clear()
+        for magasin in self._magasins.values():
+            fermer = getattr(magasin, "fermer", None)
+            if fermer is not None:
+                fermer()
+        self._magasins.clear()
         if self._registre_alertes is not None:
             self._registre_alertes.fermer()
             self._registre_alertes = None

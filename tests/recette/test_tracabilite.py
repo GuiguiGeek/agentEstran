@@ -23,11 +23,7 @@ ECARTS_LOT_1: dict[str, str] = {}
 #: Tous lots confondus : exigences DOIT encore sans test, avec ce qui les fermera (lot 7).
 #: Fermer un écart oblige à le retirer d'ici ; en ouvrir un nouveau fait échouer le test.
 ECARTS: dict[str, str] = {
-    "EF-QUA-03": "bible consultable depuis le tableau de bord (lot 7, PR interface)",
-    "EF-GUI-03": "formulaires de configuration (lot 7, PR interface)",
-    "EF-GUI-04": "actions fréquentes en deux clics (lot 7, PR interface)",
-    "EF-GUI-05": "confirmations nommant ce qui est supprimé (lot 7, PR interface)",
-    "EF-GUI-06": "système de composants unique vérifié (lot 7, PR interface)",
+    "EF-GUI-03": "formulaires de configuration (lot 7, PR interface 2)",
 }
 
 

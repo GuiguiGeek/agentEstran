@@ -417,6 +417,22 @@ export function VueFluxKanban() {
               enteteCategories="Jour"
             />
             <Graphique
+              titre="Flux cumulé par état"
+              description={
+                d.flux_par_etat.length
+                  ? `Cartes dans chaque état à la fin du dernier jour : ${d.flux_par_etat
+                      .map((e) => `${LIBELLES_ETATS_CARTE[e.etat] ?? e.etat} ${e.valeurs.at(-1) ?? 0}`)
+                      .join(", ")}.`
+                  : "Aucune carte sur la période."
+              }
+              type="aires-empilees"
+              categories={jours}
+              series={d.flux_par_etat.map((e) => ({ nom: LIBELLES_ETATS_CARTE[e.etat] ?? e.etat, valeurs: e.valeurs }))}
+              formatValeur={nombre}
+              min={0}
+              enteteCategories="Jour"
+            />
+            <Graphique
               titre="Débit : cartes terminées par jour"
               description={`${d.debit.reduce((a, b) => a + b, 0)} cartes terminées sur la période.`}
               type="barres-empilees"

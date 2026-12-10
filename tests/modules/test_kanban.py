@@ -509,3 +509,28 @@ def test_consigner_refuse_les_autres_etats(kanban: KanbanSQLite, etat: EtatCarte
         run(kanban.consigner(
             Carte(projet="Estran", titre="y", etat=E.BLOQUE, dependances=[autre]), AGENT
         ))  # fmt: skip
+
+
+def test_ef_vis_09_chaque_changement_d_etat_est_journalise(
+    kanban: KanbanSQLite, chemin: Path, horloge: Horloge
+) -> None:
+    """Le flux cumulé par état lit l'historique des transitions (ADR 0048)."""
+    id_carte = amener_en_validation(kanban)
+    horloge.avancer(30)
+    run(kanban.conclure_validation(id_carte, AGENT, valide=True))
+    run(kanban.modifier(creer(kanban, "autre"), {"titre": "renommée"}))
+    with closing(sqlite3.connect(chemin)) as c:
+        lignes = c.execute(
+            "SELECT de, vers, le FROM transition_carte WHERE carte_id = ? ORDER BY le, rowid",
+            (id_carte,),
+        ).fetchall()
+        total = c.execute("SELECT COUNT(*) FROM transition_carte").fetchone()[0]
+    assert [(de, vers) for de, vers, _ in lignes] == [
+        (None, "a_faire"),
+        ("a_faire", "en_cours"),
+        ("en_cours", "en_validation"),
+        ("en_validation", "termine"),
+    ]
+    assert lignes[-1][2] == "2026-12-08T20:00:30.000000Z"
+    # Une modification sans changement d'état n'ajoute rien : naissance de « autre » seule.
+    assert total == 5

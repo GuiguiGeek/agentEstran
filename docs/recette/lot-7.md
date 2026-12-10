@@ -11,15 +11,11 @@ livré en plusieurs pull requests ; ce rapport est tenu à jour par chacune.
 exigence DOIT a un test qui la cite ou un scénario documenté, sauf les écarts de `ECARTS`.
 
 Au début du lot : 27 exigences DOIT sans test. Après la première pull request : 11 ; après
-la deuxième (RAG) : 5.
+la deuxième (RAG) : 5 ; après la troisième (interface) : 1.
 
 | Exigence | Écart | Suite |
 | --- | --- | --- |
-| EF-QUA-03 | Les décisions de la bible ne sont pas consultables depuis le tableau de bord. | PR interface du lot 7. |
-| EF-GUI-03 | La configuration ne se modifie pas par formulaires. | PR interface. |
-| EF-GUI-04 | Actions fréquentes en deux clics depuis l'accueil non vérifiées. | PR interface. |
-| EF-GUI-05 | Pas de confirmation nommant ce qui sera supprimé hors du kanban. | PR interface. |
-| EF-GUI-06 | Système de composants unique non vérifié par un test. | PR interface. |
+| EF-GUI-03 | La configuration ne se modifie pas par formulaires. | Deuxième PR interface (avec WebAuthn). |
 
 ## Fermés par la première pull request
 
@@ -43,6 +39,21 @@ la deuxième (RAG) : 5.
 - EF-RAG-12 : formulaire « Tester une requête » dans la vue RAG du tableau de bord.
 - EF-RAG-13 : un nouveau modèle d'embedding est revectorisé en tâche de fond, l'ancien index
   servant jusqu'à la bascule.
+
+## Fermés par la troisième pull request (interface, ADR 0048)
+
+- EF-QUA-03 : page « Bible des projets » : décisions, actions et notes de chaque agent, par
+  projet, nature ou recherche, avec le reçu de la carte d'origine.
+- EF-GUI-04 : l'accueil montre les demandes d'approbation (approuver ou refuser en un clic),
+  un bouton « Nouvelle tâche » par agent (deux clics) et « Suspendre » (un clic).
+- EF-GUI-05 : supprimer un agent, un souvenir ou une source passe par une fenêtre qui nomme
+  ce qui sera supprimé, le focus sur « Garder ».
+- EF-GUI-06 : `tests/conformite/test_systeme_composants.py` vérifie que couleurs, polices et
+  espacements viennent des jetons du thème, que chaque thème livré définit tous les jetons
+  utilisés, et que boutons et champs viennent d'un seul jeu de composants.
+- Ajouts reportés du lot 5 : flux cumulé par état du kanban (historique `transition_carte`,
+  migration agent 0006) et page « Connaissances » (mémoire, sources du RAG, compétences
+  partagées dans l'annuaire et propres à chaque agent).
 
 ## Ce qui demande le matériel ou les comptes du propriétaire
 
