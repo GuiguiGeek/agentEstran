@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import IO, Any, ClassVar
 
 from estran.core.alertes import EVENEMENTS_ALERTES
-from estran.core.appel_modeles import AppelModeles
+from estran.core.appel_modeles import AppelModeles, FabriqueFournisseur
 from estran.core.boucle import BoucleAgentique, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete, charger_budgets
 from estran.core.compaction import ArchiveMemoire, CompacteurModele, Compaction
@@ -298,6 +298,7 @@ def assembler(
     bacs_disponibles: list[str] | None = None,
     config_proactif: ConfigProactif | None = None,
     lanceur_sous_agents: LanceurSousAgents | None = None,
+    fabrique: FabriqueFournisseur | None = None,
 ) -> AgentAssemble:
     """Boucle de l'agent avec les modules par défaut, instrumentés (ET-OBS-01).
 
@@ -315,6 +316,9 @@ def assembler(
 
     Sous-agents (lot 6, ADR 0029) : avec ``lanceur_sous_agents``, l'outil ``sous_agent``
     confie des missions courtes à des processus enfants à contexte neuf.
+
+    ``fabrique`` remplace les fournisseurs réels : le jeu de tâches de référence s'en sert
+    pour rejouer l'agent complet avec des modèles simulés, sans clé ni coût (EF-QUA-06).
     """
     routage = config_routage or ConfigRoutage()
     # Niveaux de roles.yaml (EF-ROUT-01) : routage.yaml ne peut citer que ceux-là.
@@ -335,7 +339,7 @@ def assembler(
     competences = instrumenter(competences_reelles, Competences)
     approbations = RegistreApprobationsSQLite(dossier.commun_db)
     consommation = RegistreConsommationSQLite(dossier.commun_db)
-    appel = AppelModeles(config_modeles, FournisseurLiteLLM)
+    appel = AppelModeles(config_modeles, fabrique or FournisseurLiteLLM)
     canaux = assembler_canal(config.canaux)
     canal = CanalSecours(canaux) if canaux else None
     budgets = GardienBudgets(

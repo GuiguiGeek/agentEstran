@@ -1,0 +1,263 @@
+# Jeu de tâches de référence d'Estran (EF-QUA-06, ADR 0051).
+#
+# Rejoué à chaque changement de modèle, de consignes ou de module :
+#   estran taches evaluer evals/taches/taches-estran.yaml            # simulé, gratuit
+#   estran taches evaluer evals/taches/taches-estran.yaml --reel \
+#       --reference evals/taches/reference-reel.json                 # modèles configurés
+#
+# Chaque tâche part d'une installation neuve. Les vérifications sont objectives (fichiers,
+# réponse finale, cartes créées) ; « simulation » est le script de l'exécutant simulé.
+
+tolerances:
+  qualite: 0.0      # aucune baisse de qualité admise
+  cout: 0.25        # +25 % de coût par tâche
+  latence: 0.5      # +50 % de latence (et plus d'une seconde d'écart)
+delai_s: 600
+
+taches:
+  - nom: corriger-port
+    titre: Corriger le port de l'API
+    description: >-
+      Dans config.yaml, le port de l'API doit passer de 8000 à 8765. Ne change rien
+      d'autre dans le fichier.
+    criteres: [Le port vaut 8765, Les autres réglages sont inchangés]
+    niveau: leger
+    fichiers:
+      config.yaml: |
+        hote: 127.0.0.1
+        port: 8000
+        journal: info
+    verifications:
+      - fichier: config.yaml
+        contient: ["port: 8765", "hote: 127.0.0.1", "journal: info"]
+        absent: ["8000"]
+    simulation:
+      - outils: [{nom: lire_fichier, arguments: {chemin: config.yaml}}]
+      - outils:
+          - nom: ecrire_fichier
+            arguments:
+              chemin: config.yaml
+              contenu: "hote: 127.0.0.1\nport: 8765\njournal: info\n"
+      - texte: Le port de l'API vaut maintenant 8765.
+
+  - nom: repondre-question
+    titre: Quel délai entre deux sauvegardes ?
+    description: >-
+      Lis reglages.md et réponds : toutes les combien de minutes une sauvegarde
+      automatique est-elle faite ? Donne le nombre dans ta réponse.
+    criteres: [La réponse donne le délai en minutes]
+    fichiers:
+      reglages.md: |
+        # Réglages
+        - Langue : français
+        - Sauvegarde automatique : toutes les 45 minutes
+        - Rétention : 30 jours
+    verifications:
+      - reponse: true
+        contient: ["45"]
+    simulation:
+      - outils: [{nom: lire_fichier, arguments: {chemin: reglages.md}}]
+      - texte: Une sauvegarde automatique est faite toutes les 45 minutes.
+
+  - nom: resumer-reunion
+    titre: Résumer le compte rendu de réunion
+    description: >-
+      Lis reunion.md et écris resume.md : les décisions prises, puis les actions avec
+      leur responsable. Pas plus de dix lignes.
+    criteres: [Toutes les décisions figurent, Chaque action a son responsable]
+    niveau: standard
+    fichiers:
+      reunion.md: |
+        # Réunion du 3 décembre
+        Présents : Alice, Bruno, Chloé.
+        On a longuement parlé du budget. Bruno trouve l'hébergement trop cher.
+        Décision : on passe sur un Raspberry Pi 5 pour la démo.
+        Décision : la version 1.0 sort le 15 janvier.
+        Action : Alice prépare le Pi avant le 10 janvier.
+        Action : Chloé rédige la note de version.
+        Chloé rappelle que la salle est réservée jusqu'à 18 h.
+    verifications:
+      - fichier: resume.md
+        contient: [Raspberry Pi 5, 15 janvier, Alice, Chloé, note de version]
+    simulation:
+      - outils: [{nom: lire_fichier, arguments: {chemin: reunion.md}}]
+      - outils:
+          - nom: ecrire_fichier
+            arguments:
+              chemin: resume.md
+              contenu: |
+                # Résumé
+                Décisions :
+                - Démo sur un Raspberry Pi 5.
+                - Sortie de la version 1.0 le 15 janvier.
+                Actions :
+                - Alice : préparer le Pi avant le 10 janvier.
+                - Chloé : rédiger la note de version.
+      - texte: Résumé écrit dans resume.md.
+
+  - nom: inventaire-dossier
+    titre: Inventorier les documents
+    description: >-
+      Liste les fichiers du dossier docs et écris inventaire.md avec une ligne par
+      fichier (son nom).
+    criteres: [Chaque fichier de docs est cité]
+    niveau: leger
+    fichiers:
+      docs/guide.md: "# Guide\n"
+      docs/faq.md: "# FAQ\n"
+      docs/annexes/glossaire.md: "# Glossaire\n"
+    verifications:
+      - fichier: inventaire.md
+        contient: [guide.md, faq.md, glossaire.md]
+    simulation:
+      - outils: [{nom: lister_dossier, arguments: {chemin: docs, profondeur: 2}}]
+      - outils:
+          - nom: ecrire_fichier
+            arguments:
+              chemin: inventaire.md
+              contenu: "- guide.md\n- faq.md\n- annexes/glossaire.md\n"
+      - texte: Inventaire écrit (3 fichiers).
+
+  - nom: trouver-todo
+    titre: Relever les TODO du code
+    description: >-
+      Cherche les commentaires TODO dans les fichiers Python et écris todo.md avec, pour
+      chacun, le fichier et le texte du TODO.
+    criteres: [Tous les TODO sont relevés, Aucun faux positif]
+    niveau: leger
+    fichiers:
+      app/main.py: |
+        def demarrer():
+            # TODO: lire le port depuis la config
+            return 8000
+      app/outils.py: |
+        def nettoyer(texte):
+            return texte.strip()  # TODO: gérer les espaces insécables
+      app/notes.txt: "TODO: ceci n'est pas du Python\n"
+    verifications:
+      - fichier: todo.md
+        contient: [main.py, lire le port, outils.py, insécables]
+        absent: [notes.txt]
+    simulation:
+      - outils: [{nom: chercher_fichiers, arguments: {motif: "*.py", texte: TODO}}]
+      - outils:
+          - nom: ecrire_fichier
+            arguments:
+              chemin: todo.md
+              contenu: |
+                - app/main.py : lire le port depuis la config
+                - app/outils.py : gérer les espaces insécables
+      - texte: Deux TODO relevés dans todo.md.
+
+  - nom: renommer-fonction
+    titre: Renommer calc en calculer_total
+    description: >-
+      Dans panier.py, renomme la fonction calc en calculer_total, appels compris. Le
+      comportement ne change pas.
+    criteres: [Plus aucune trace de calc, Les appels utilisent le nouveau nom]
+    niveau: standard
+    fichiers:
+      panier.py: |
+        def calc(prix):
+            return sum(prix)
+
+
+        def afficher(prix):
+            print(calc(prix))
+    verifications:
+      - fichier: panier.py
+        contient: ["def calculer_total(prix):", "print(calculer_total(prix))", "sum(prix)"]
+        absent: ["calc("]
+    simulation:
+      - outils: [{nom: lire_fichier, arguments: {chemin: panier.py}}]
+      - outils:
+          - nom: ecrire_fichier
+            arguments:
+              chemin: panier.py
+              contenu: |
+                def calculer_total(prix):
+                    return sum(prix)
+
+
+                def afficher(prix):
+                    print(calculer_total(prix))
+      - texte: Fonction renommée, appel compris.
+
+  - nom: convertir-csv
+    titre: Convertir le CSV des contacts en JSON
+    description: >-
+      Convertis contacts.csv en contacts.json : une liste d'objets avec les clés nom et
+      ville, dans l'ordre du fichier.
+    criteres: [JSON valide, Trois contacts, Clés nom et ville]
+    niveau: standard
+    fichiers:
+      contacts.csv: |
+        nom;ville
+        Alice;Nantes
+        Bruno;Brest
+        Chloé;Lorient
+    verifications:
+      - fichier: contacts.json
+        contient: ['"nom"', '"ville"', Alice, Nantes, Bruno, Brest, Chloé, Lorient]
+    simulation:
+      - outils: [{nom: lire_fichier, arguments: {chemin: contacts.csv}}]
+      - outils:
+          - nom: ecrire_fichier
+            arguments:
+              chemin: contacts.json
+              contenu: |
+                [
+                  {"nom": "Alice", "ville": "Nantes"},
+                  {"nom": "Bruno", "ville": "Brest"},
+                  {"nom": "Chloé", "ville": "Lorient"}
+                ]
+      - texte: contacts.json contient les trois contacts.
+
+  - nom: decouper-cartes
+    titre: Découper la mise en ligne en sous-tâches
+    description: >-
+      Prépare la mise en ligne du site : crée une sous-tâche « Sauvegarder la base » et
+      une sous-tâche « Déployer la nouvelle version ». Ne fais pas les tâches toi-même.
+    criteres: [Deux sous-tâches créées]
+    niveau: standard
+    verifications:
+      - cartes_min: 2
+    simulation:
+      - outils:
+          - nom: creer_carte
+            arguments: {titre: Sauvegarder la base, criteres: [Sauvegarde vérifiée]}
+          - nom: creer_carte
+            arguments: {titre: Déployer la nouvelle version, criteres: [Site en ligne]}
+      - texte: Deux sous-tâches créées.
+
+  - nom: plan-migration
+    titre: Rédiger un plan de migration
+    description: >-
+      L'application passe de SQLite à PostgreSQL. Lis etat.md et écris plan.md avec les
+      étapes, les risques et le retour arrière.
+    criteres: [Étapes ordonnées, Risques cités, Retour arrière prévu]
+    niveau: expert
+    fichiers:
+      etat.md: |
+        Base actuelle : SQLite, 2 Go, 14 tables.
+        Contraintes : arrêt de service de 30 minutes au plus ; données personnelles.
+    verifications:
+      - fichier: plan.md
+        contient: [PostgreSQL, risque, retour arrière, 30 minutes]
+    simulation:
+      - outils: [{nom: lire_fichier, arguments: {chemin: etat.md}}]
+      - outils:
+          - nom: ecrire_fichier
+            arguments:
+              chemin: plan.md
+              contenu: |
+                # Plan de migration SQLite → PostgreSQL
+                ## Étapes
+                1. Créer le schéma PostgreSQL (14 tables) et tester la copie à blanc.
+                2. Geler les écritures, copier les 2 Go, vérifier les comptes.
+                3. Basculer l'application ; arrêt de service sous 30 minutes.
+                ## Risques
+                - Risque de types incompatibles ; données personnelles à protéger en transit.
+                ## Retour arrière
+                Garder la base SQLite intacte et rebasculer si la vérification échoue.
+      - texte: Plan écrit dans plan.md.
