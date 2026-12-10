@@ -30,6 +30,8 @@ jobs:
           - { nom: macos-x64, os: macos-15-intel }
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true

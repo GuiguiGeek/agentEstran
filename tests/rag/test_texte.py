@@ -12,7 +12,7 @@ from estran.modules.rag.stockage import BaseRag
 from estran.modules.rag.texte import IndexTexteSQLite
 
 PORTIONS = {
-    "p1": "Guillaume Lefèvre a conçu l'Ordonnanceur du kanban.",
+    "p1": "Morgane Lemoine a conçu l'Ordonnanceur du kanban.",
     "p2": "La boucle principale appelle le modèle léger.",
     "p3": "Le superviseur relance les agents tombés.",
     "p4": "Rendez-vous avec Éléonore Kerguelen à Douarnenez.",
@@ -47,7 +47,7 @@ def test_fragment_par_trigrammes(index: IndexTexteSQLite) -> None:
 def test_nom_propre_mal_orthographie(index: IndexTexteSQLite) -> None:
     assert premiers(index, "Kerguelenn")[0] == "p4"
     assert premiers(index, "Douarnens")[0] == "p4"  # deux fautes
-    assert premiers(index, "Lefebvre")[0] == "p1"
+    assert premiers(index, "Lemoinne")[0] == "p1"
     assert premiers(index, "Kerguelenn", tolerance=0) == []
 
 
