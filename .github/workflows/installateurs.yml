@@ -43,6 +43,8 @@ jobs:
       matrice: ${{ steps.m.outputs.matrice }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - id: v
         run: echo "version=$(python3 desktop/outils/publication.py version)" >> "$GITHUB_OUTPUT"
       - id: m
@@ -80,6 +82,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
@@ -192,6 +196,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v7
         with:
           path: livrables
