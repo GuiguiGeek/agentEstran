@@ -576,10 +576,12 @@ def _etats_par_jour(
         valeurs,
     ):
         historique[id_carte].append((le, vers))
-    for id_carte, cree, etat in _requete(
-        cnx, f"SELECT id, cree_le, etat FROM carte WHERE 1 = 1{projet}", valeurs
+    for id_carte, cree, modifie, etat in _requete(
+        cnx, f"SELECT id, cree_le, modifie_le, etat FROM carte WHERE 1 = 1{projet}", valeurs
     ):
         etapes = historique.get(id_carte) or [(cree, etat)]
+        if etapes[-1][1] != etat:  # état changé hors du kanban (import, réparation)
+            etapes = [*etapes, (modifie, etat)]
         i, courant = 0, None
         for j, jour in enumerate(dates):
             fin = f"{jour}T23:59:59.999999Z"

@@ -215,6 +215,9 @@ def test_ef_vis_09_kanban_et_ef_tdb_06_recus(dossier: DossierDonnees) -> None:
     k = vues.vue_kanban(dossier, _f(minutes=7 * 1440))
     assert {e["etat"]: e["cartes"] for e in k["par_etat"]} == {"a_faire": 1, "termine": 1}
     assert k["flux_cumule"]["creees"][-1] == 2 and k["flux_cumule"]["terminees"][-1] == 1
+    # État changé hors du kanban : le dernier jour suit quand même l'état réel.
+    fin = {e["etat"]: e["valeurs"][-1] for e in k["flux_par_etat"]}
+    assert fin == {"a_faire": 1, "termine": 1}
     assert sum(k["debit"]) == 1 and k["temps_cycle_h"]["cartes"] == 1
     assert vues.vue_kanban(dossier, _f(projet="Maison"))["flux_cumule"]["terminees"] == [0]
     recus = vues.recus_carte(dossier, "principal", carte)
