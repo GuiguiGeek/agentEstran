@@ -597,6 +597,8 @@ def test_scanner_detecte(texte: str) -> None:
         "password: changeme",
         "etiquette: sauvegarde/20261208T213529Z-apres-restauration-6d1fdf684c37",
         "etiquette: sauvegarde/20261208T213549Z-apres-restauration-0dbf764e27c4",
+        # Clé d'idempotence d'une action, dans le journal et la bible (relevé en endurance).
+        '{"cle_idempotence": "01M9FHT6TQM44AB2JTN18GZA2G-1-0-1265d73af2367e09"}',
     ],
 )
 def test_scanner_ignore(texte: str) -> None:

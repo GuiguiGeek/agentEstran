@@ -18,10 +18,10 @@ const LIBELLES: Record<string, string> = { a_faire: "À faire", faite: "Faite", 
 
 export function titreConfiguration(chemin: string): string {
   const nom = chemin.split("/")[2] ?? "";
-  return nom ? `Configuration : ${TITRES[nom] ?? nom}` : "Configuration";
+  return nom ? `Configuration : ${TITRES_CONFIGURATION[nom] ?? nom}` : "Configuration";
 }
 
-const TITRES: Record<string, string> = {
+export const TITRES_CONFIGURATION: Record<string, string> = {
   agents: "Agents",
   modeles: "Registre de modèles",
   roles: "Rôles et niveaux",

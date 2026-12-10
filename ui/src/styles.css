@@ -1275,3 +1275,9 @@ code.phrase {
   background: var(--estran-couleur-fond);
   border-top: var(--estran-bordure-epaisseur) solid var(--estran-couleur-separateur);
 }
+
+/* --- Plan du site (RGAA 12.3) ---------------------------------------------------------- */
+
+.plan-site ul {
+  margin-block: var(--estran-espace-s);
+}

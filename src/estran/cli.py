@@ -365,6 +365,31 @@ def _analyseur() -> argparse.ArgumentParser:
     c_evaluer.add_argument("--modeles", type=Path, default=Path("config/modeles.yaml"))
     c_evaluer.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
     c_evaluer.add_argument("--env", type=Path, default=Path(".env"))
+    taches = sous.add_parser("taches", help="Jeu de tâches de référence (EF-QUA-06)")
+    sous_taches = taches.add_subparsers(dest="action", required=True)
+    t_evaluer = sous_taches.add_parser(
+        "evaluer", help="Rejouer le jeu : qualité, coût et latence, comparés à une référence"
+    )
+    t_evaluer.add_argument("jeu", type=Path, help="Jeu YAML (evals/taches/taches-estran.yaml)")
+    t_evaluer.add_argument(
+        "--reel", action="store_true",
+        help="Modèles configurés, avec les clés du coffre (sinon modèles simulés, gratuit)",
+    )  # fmt: skip
+    t_evaluer.add_argument(
+        "--config",
+        type=Path,
+        default=Path("config"),
+        help="Dossier de configuration (modèles, rôles, routage, politique)",
+    )
+    t_evaluer.add_argument(
+        "--tache", action="append", default=[], help="Ne rejouer que cette tâche (répétable)"
+    )
+    t_evaluer.add_argument(
+        "--reference", type=Path, help="Rapport JSON d'un passage précédent, à comparer"
+    )
+    t_evaluer.add_argument("--sortie", type=Path, help="Écrire le rapport JSON ici")
+    t_evaluer.add_argument("--json", action="store_true", help="Rapport complet en JSON")
+    t_evaluer.add_argument("--env", type=Path, default=Path(".env"))  # fmt: skip
     ajouter_analyseur_controle(sous)
     ajouter_analyseur_outils(sous)
     ajouter_analyseur_planification(sous)
@@ -1025,6 +1050,78 @@ def _evaluer_compaction(args: argparse.Namespace) -> int:
     return 0 if rapport.reussi else 1
 
 
+def _evaluer_taches(args: argparse.Namespace) -> int:
+    """``estran taches evaluer`` : jeu de tâches de référence (EF-QUA-06, ADR 0051)."""
+    import asyncio
+
+    from pydantic import ValidationError
+
+    from estran.modules.evaluation.taches import (
+        RapportTaches,
+        charger_jeu_taches,
+        comparer,
+        evaluer_taches,
+    )
+
+    try:
+        jeu = charger_jeu_taches(args.jeu)
+        reference = (
+            RapportTaches.depuis_dict(json.loads(args.reference.read_text(encoding="utf-8")))
+            if args.reference else None
+        )  # fmt: skip
+    except (OSError, ValueError, ValidationError, KeyError, TypeError) as exc:
+        print(f"Jeu ou référence illisible : {exc}", file=sys.stderr)
+        return 1
+    inconnues = set(args.tache) - {t.nom for t in jeu.taches}
+    if inconnues:
+        print(f"Tâches inconnues : {', '.join(sorted(inconnues))}", file=sys.stderr)
+        return 1
+    if args.reel and args.env.is_file():
+        load_dotenv(args.env, override=False)
+    try:
+        rapport = asyncio.run(
+            evaluer_taches(jeu, args.config, reel=args.reel, seulement=args.tache)
+        )
+    except ErreurConfiguration as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    if args.sortie:
+        args.sortie.parent.mkdir(parents=True, exist_ok=True)
+        args.sortie.write_text(
+            json.dumps(rapport.vers_dict(), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+    regressions = []
+    if args.json:
+        print(json.dumps(rapport.vers_dict(), indent=2, ensure_ascii=False))
+    else:
+        for t in rapport.taches:
+            etat = "réussie" if t.reussie else f"ÉCHEC ({t.etat or 'erreur'})"
+            print(f"{t.nom}\t{etat}\tqualité {t.qualite:.0%}\t{t.cout:.4f} $\t"
+                  f"{t.duree_s:.1f} s\t{t.niveau or '-'}")  # fmt: skip
+            for v in t.verifications:
+                if not v["ok"]:
+                    print(f"    ✗ {v['description']} : {v['detail']}")
+            if t.erreur:
+                print(f"    {t.erreur}")
+        print(
+            f"Mode {rapport.mode} : réussite {rapport.reussite:.0%}, qualité "
+            f"{rapport.qualite:.0%}, coût {rapport.cout:.4f} $, latence médiane "
+            f"{rapport.latence_mediane_s:.1f} s"
+        )
+    if reference is not None:
+        if args.tache:
+            reference.taches = [t for t in reference.taches if t.nom in args.tache]
+        changements, ecarts = comparer(reference, rapport, jeu.tolerances)
+        regressions = [e for e in ecarts if e.regression]
+        print("Changé depuis la référence : " + (", ".join(changements) or "rien"),
+              file=sys.stderr if args.json else sys.stdout)  # fmt: skip
+        for e in regressions:
+            print(f"Régression {e.tache} : {e.mesure} {e.avant:g} → {e.apres:g}",
+                  file=sys.stderr if args.json else sys.stdout)  # fmt: skip
+    return 0 if rapport.reussite == 1.0 and not regressions else 1
+
+
 def _lister_modeles(config: ConfigModeles) -> None:
     for m in config.registre.modeles:
         capacites = ", ".join(sorted(c.value for c in m.capacites)) or "aucune"
@@ -1113,6 +1210,8 @@ def main(argv: list[str] | None = None) -> int:
         return executer_memoire(args, _dossier_donnees)
     if args.commande == "compaction":
         return _evaluer_compaction(args)
+    if args.commande == "taches":
+        return _evaluer_taches(args)
     if args.commande == "competences":
         return executer_competences(args, _dossier_donnees)
     if args.commande == "controle":

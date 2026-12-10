@@ -69,15 +69,41 @@ Plus aucun écart admis : `ECARTS` est vide.
   authentificateur logiciel et l'authentificateur virtuel de Chromium. À ouvrir à
   `http://localhost:<port>/` : les navigateurs refusent les clés sur une adresse IP.
 
+## Ajouté par la cinquième pull request (ADR 0051)
+
+- Scénario EF-QUA-06 : `estran taches evaluer evals/taches/taches-estran.yaml` rejoue neuf
+  tâches de référence (corriger un fichier, répondre à une question, résumer, inventorier,
+  relever des TODO, renommer une fonction, convertir un CSV, découper en sous-tâches, plan
+  de migration) avec l'agent complet. En simulé, dans la CI : 9 sur 9 réussies, les trois
+  niveaux du routeur couverts. Avec `--reel --reference <rapport.json>` : comparaison de
+  la qualité, du coût et de la latence à un passage précédent, et de l'empreinte
+  (configuration des modèles, consignes, code).
+- EF-ACC-10 : audit RGAA 4.1.2 de l'interface, [grille](../accessibilite/grille-rgaa-4.1.2.yaml)
+  et [déclaration d'accessibilité](../accessibilite/declaration-accessibilite.md), aussi
+  affichée dans l'interface. 62 critères conformes, aucun non conforme, 33 non
+  applicables, 11 à vérifier au lecteur d'écran. Cinq défauts trouvés et corrigés : plan du
+  site (12.1, 12.3, 12.4), infobulles des graphiques (10.13), groupes de la configuration
+  (11.5, 11.6), finalité des champs (11.13), titre d'un tableau (5.4).
+- EF-QUA-02 : `evals/endurance/endurance.py` (endurance et charge d'un vrai superviseur,
+  modèles simulés ou réels, crashs provoqués). Sur un PC x86 : environ 860 Mo pour le
+  superviseur et 2 agents au travail, 40 cartes par minute, chaque agent tué relancé,
+  aucune action en double.
+- Défaut trouvé par l'endurance et corrigé : les clés d'idempotence des actions étaient
+  prises pour des secrets, et aucun point de sauvegarde automatique n'était créé dès qu'un
+  agent avait agi.
+
 ## Ce qui demande le matériel ou les comptes du propriétaire
 
 Rien de ceci n'est simulé ni déclaré réussi par la recette :
 
 - **Raspberry Pi 5** : performances (`evals/performance/mesurer.py`), RAM sous 1 Go pour
-  2 agents (EF-QUA-02), Raspberry Pi OS 64 bits, rappel@10 et latence du RAG (ET-RAG-03, 05).
-- **Endurance de 72 h** avec un vrai modèle : compaction, crash provoqué, reprise sans action
-  en double.
-- **Lecteurs d'écran** (NVDA, VoiceOver, Orca) : contrôle manuel du RGAA.
+  2 agents (EF-QUA-02, `evals/endurance/endurance.py charge`), Raspberry Pi OS 64 bits,
+  rappel@10 et latence du RAG (ET-RAG-03, 05).
+- **Endurance de 72 h** avec un vrai modèle : `evals/endurance/endurance.py endurance
+  --duree 72h --crash 6h --reel` (compaction, crash provoqué, reprise sans action en double).
+- **Lecteurs d'écran** (NVDA, JAWS, VoiceOver, Orca) : les 11 critères RGAA « à vérifier »
+  de la grille.
 - **Clés WebAuthn** réelles (clé de sécurité, empreinte, téléphone).
-- **Clé d'un fournisseur de modèles** pour le jeu de tâches de référence rejoué en vrai.
+- **Clé d'un fournisseur de modèles** pour le jeu de tâches de référence rejoué en vrai
+  (`estran taches evaluer … --reel --sortie reference.json`).
 - **Boîte e-mail** IMAP pour un essai réel du connecteur.

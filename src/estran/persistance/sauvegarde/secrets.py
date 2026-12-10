@@ -74,12 +74,20 @@ def _empreinte(valeur: str) -> str:
     return hashlib.sha256(valeur.encode("utf-8")).hexdigest()
 
 
+_ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
+_HEXA = re.compile(r"[0-9a-f]+")
+
+
 def _jeton_suspect(jeton: str) -> bool:
     nu = jeton.rstrip("=")
     morceaux = re.split(r"[-_]", nu)
     if len(morceaux) >= 3 and max(len(m) for m in morceaux) < 20:
         # Mots reliés par des tirets (« 20261208T213529Z-apres-restauration-6d1f… ») :
         # un identifiant lisible, pas une clé tirée au hasard.
+        return False
+    if len(morceaux) >= 2 and all(_ULID.fullmatch(m) or _HEXA.fullmatch(m) for m in morceaux):
+        # Identifiant composé d'un ULID et d'entiers ou d'empreintes hexadécimales : clé
+        # d'idempotence d'une action (« 01M9…ZA2G-1-0-1265d73af2367e09 »), pas un secret.
         return False
     return (
         any(c.islower() for c in nu)
