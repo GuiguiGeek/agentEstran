@@ -59,6 +59,8 @@ from estran.cli_multi_agents import ajouter_analyseurs as ajouter_analyseurs_mul
 from estran.cli_outils import ajouter_analyseur as ajouter_analyseur_outils
 from estran.cli_planification import ajouter_analyseur as ajouter_analyseur_planification
 from estran.cli_proactif import ajouter_analyseur as ajouter_analyseur_proactif
+from estran.cli_processus import ajouter_options as ajouter_options_processus
+from estran.cli_processus import executer as executer_processus
 from estran.core.chargeur import lister_modules
 from estran.core.config import charger_config, schema_json
 from estran.core.registre_modeles import (
@@ -246,17 +248,7 @@ def _analyseur() -> argparse.ArgumentParser:
     )
     sous_agent.add_argument("nom", help="Nom de l'agent parent")
     for commande in (superviseur, agent, sous_agent):
-        commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
-        commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
-        commande.add_argument("--modeles", type=Path, default=Path("config/modeles.yaml"))
-        commande.add_argument("--roles", type=Path, default=Path("config/roles.yaml"))
-        commande.add_argument("--politique", type=Path, default=Path("config/politique.yaml"))
-        commande.add_argument("--budgets", type=Path, default=Path("config/budgets.yaml"))
-        commande.add_argument("--outils", type=Path, default=Path("config/outils.yaml"))
-        commande.add_argument("--routage", type=Path, default=Path("config/routage.yaml"))
-        commande.add_argument("--agents", type=Path, default=Path("config/agents.yaml"))
-        commande.add_argument("--proactif", type=Path, default=Path("config/proactif.yaml"))
-        commande.add_argument("--env", type=Path, default=Path(".env"))
+        ajouter_options_processus(commande)
     superviseur.add_argument(
         "--planification", type=Path, default=Path("config/planification.yaml")
     )
@@ -447,10 +439,11 @@ def _demarrage(args: argparse.Namespace) -> int:
 
 
 def _commande_superviseur(args: argparse.Namespace) -> int:
+    if args.commande in ("agent", "sous-agent"):
+        return executer_processus(args)
     from estran.modules.superviseur import (
         FichiersConfig,
         Lancement,
-        executer_agent,
         executer_superviseur,
         lire_etat,
     )
@@ -467,12 +460,6 @@ def _commande_superviseur(args: argparse.Namespace) -> int:
             outils=args.outils, proactif=args.proactif,
             alertes=getattr(args, "alertes", Path("config/alertes.yaml")),
         )  # fmt: skip
-        if args.commande == "agent":
-            return executer_agent(args.nom, dossier, config, fichiers)
-        if args.commande == "sous-agent":
-            from estran.modules.superviseur.sous_agent import executer_sous_agent
-
-            return executer_sous_agent(args.nom, dossier, config, fichiers)
         if args.etat:
             en_marche, etat = lire_etat(dossier)
             print("Superviseur : " + ("en marche" if en_marche else "arrêté"))

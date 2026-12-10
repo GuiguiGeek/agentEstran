@@ -411,6 +411,8 @@ def _nom_processus(p: psutil.Process, superviseur: Superviseur) -> str:
     if superviseur.processus is not None and p.pid == superviseur.processus.pid:
         return "superviseur"
     ligne = p.cmdline()
+    if "estran.modules.modeles.passerelle" in ligne:
+        return "passerelle"
     if "agent" in ligne and ligne.index("agent") + 1 < len(ligne):
         return f"agent {ligne[ligne.index('agent') + 1]}"
     return "autres"
