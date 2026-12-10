@@ -96,7 +96,7 @@ class FauxModele:
         if isinstance(etape, BaseException):
             raise etape
         reponse = etape() if callable(etape) else etape
-        return ResultatAppel(reponse=reponse, modele=f"modele-{niveau.value}")
+        return ResultatAppel(reponse=reponse, modele=f"modele-{niveau}")
 
 
 def finale(texte: str = "Travail terminé.", cout: float = 0.01) -> ReponseModele:
@@ -264,8 +264,11 @@ def test_boucle_complete_jusqu_au_recu(banc: Banc) -> None:
     assert run(journal.lire_recu(resultat.boucle)) == recu
     assert run(journal.dernier_point(resultat.boucle)).etape == "cloture"  # type: ignore[union-attr]
     assert run(journal.boucle_ouverte(id_carte)) is None
+    # EF-CUR-01 : en fin de boucle, le delta part au curateur (résultat, verdict, actions et
+    # leurs erreurs, retours du propriétaire).
     run(boucle.attendre_curations())
     delta = curation.deltas[0]
+    assert {"resultat", "verdict", "actions", "messages_proprietaire"} <= set(delta)
     assert (delta["resultat"], delta["boucle"], delta["projet"]) == (
         "Rapport écrit.",
         resultat.boucle,
@@ -602,6 +605,24 @@ def test_echec_de_validation_escalade_puis_reussit(banc: Banc) -> None:
     assert fin2.boucle != fin.boucle
     assert second.niveaux == [Niveau.EXPERT]
     assert "Il manque les tests." in str(second.recus[0][-1].contenu)
+
+
+def test_ef_rout_06_escalades_epuisees_bloquent_et_previennent(banc: Banc) -> None:
+    id_carte = banc.carte(niveau="leger")
+    validateur = FauxValidateur([False, False, False])
+    canal = FauxCanal()
+    for attendu in ("standard", "expert"):
+        fin = run(banc.boucle(FauxModele([finale("Essai.")]), validateur=validateur,
+                              canal=canal).executer_une_carte())  # fmt: skip
+        assert fin is not None and fin.statut is StatutBoucle.ECHOUEE
+        assert banc.lire(id_carte).niveau == attendu
+    assert canal.envoyes == []
+    # Plafond par défaut : 2 escalades. Le troisième échec bloque et prévient le propriétaire.
+    run(banc.boucle(FauxModele([finale("Essai.")]), validateur=validateur,
+                    canal=canal).executer_une_carte())  # fmt: skip
+    carte = banc.lire(id_carte)
+    assert carte.etat is E.BLOQUE and (carte.motif or "").startswith("Escalades épuisées")
+    assert len(canal.envoyes) == 1 and "bloquée" in canal.envoyes[0]
 
 
 def test_validation_humaine_attend_le_proprietaire(banc: Banc) -> None:

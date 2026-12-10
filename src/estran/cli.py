@@ -341,8 +341,8 @@ def _analyseur() -> argparse.ArgumentParser:
         help="Micro-compaction et troncature seulement, sans mesure d'exactitude",
     )  # fmt: skip
     c_evaluer.add_argument(
-        "--niveau", choices=[n.value for n in Niveau], default=Niveau.STANDARD.value,
-        help="Niveau du modèle qui répond aux questions",
+        "--niveau", default=Niveau.STANDARD.value,
+        help="Niveau de roles.yaml du modèle qui répond aux questions",
     )  # fmt: skip
     c_evaluer.add_argument("--json", action="store_true", help="Rapport complet en JSON")
     c_evaluer.add_argument("--modeles", type=Path, default=Path("config/modeles.yaml"))
@@ -915,7 +915,7 @@ def _evaluer_compaction(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         print(f"Scénarios illisibles : {exc}", file=sys.stderr)
         return 1
-    niveau = Niveau(args.niveau)
+    niveau = str(args.niveau)
     appel = None
     if not args.sans_modele:
         from estran.core.appel_modeles import AppelModeles

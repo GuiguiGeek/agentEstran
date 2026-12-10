@@ -52,7 +52,6 @@ from estran.core.registre_modeles import Role
 from estran.interfaces.communication import Canal
 from estran.interfaces.erreurs import (
     ConflitConcurrent,
-    ErreurConfiguration,
     ErreurPermanente,
     ErreurTemporaire,
 )
@@ -122,7 +121,7 @@ class Generateur(Protocol):
 
     async def generer_pour_niveau(
         self,
-        niveau: Niveau,
+        niveau: str,
         messages: Sequence[MessageModele],
         outils: Sequence[dict[str, Any]] = (),
         parametres: dict[str, Any] | None = None,
@@ -880,7 +879,7 @@ class BoucleAgentique:
             # Appelé même pour une carte déjà classée : le niveau de la carte prime, mais un
             # modèle forcé par le propriétaire s'applique (EF-ROUT-08).
             decision = await self._routeur.classer(carte)
-            niveau, motif = decision.niveau.value, decision.motif
+            niveau, motif = decision.niveau, decision.motif
             etat.routage = decision.model_dump(mode="json")
         if niveau is None:
             niveau, motif = Niveau.STANDARD.value, "niveau par défaut"
@@ -896,11 +895,9 @@ class BoucleAgentique:
         signaler("boucle.routage", niveau=niveau, motif=motif)
         return carte
 
-    def _niveau(self, etat: _Etat) -> Niveau:
-        try:
-            return Niveau(etat.niveau or Niveau.STANDARD.value)
-        except ValueError:
-            raise ErreurConfiguration(f"Niveau inconnu du registre : {etat.niveau!r}") from None
+    def _niveau(self, etat: _Etat) -> str:
+        # Un niveau absent de roles.yaml est refusé par le registre (ErreurConfiguration).
+        return etat.niveau or Niveau.STANDARD.value
 
     async def _tours(
         self, carte: Carte, id_boucle: str, etat: _Etat, detecteur: DetecteurNonProgres
@@ -975,9 +972,7 @@ class BoucleAgentique:
                         f"{etat.niveau} ; dernière : {str(resultats[-1].contenu)[:300]}"
                     )
 
-    async def _appeler_modele(
-        self, carte: Carte, id_boucle: str, etat: _Etat, niveau: Niveau
-    ) -> None:
+    async def _appeler_modele(self, carte: Carte, id_boucle: str, etat: _Etat, niveau: str) -> None:
         for texte in self.messages.vider():
             etat.messages_proprietaire.append(texte)
             etat.messages.append(

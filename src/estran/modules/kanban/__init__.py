@@ -110,6 +110,10 @@ class KanbanSQLite:
     def fermer(self) -> None:
         self._moteur.dispose()
 
+    def definir_niveaux(self, niveaux: Sequence[str]) -> None:
+        """Ordre des niveaux pour les escalades (EF-ROUT-01), relu à chaud depuis roles.yaml."""
+        self._niveaux = tuple(niveaux)
+
     def definir_plafond_escalades(self, plafond: int) -> None:
         """Plafond d'escalades par carte (EF-ROUT-06), relu à chaud depuis routage.yaml."""
         self._plafond = plafond

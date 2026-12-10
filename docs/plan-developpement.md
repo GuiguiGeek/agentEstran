@@ -201,7 +201,18 @@ délégation et sous-agents. Couvre AGT, FOR, DIR, COO.
 
 Connecteur e-mail (IMAP en lecture seule) pour le RAG, jeu de tâches de référence complet,
 audit RGAA complet, endurance 72 h et tests de charge sur Raspberry Pi. Couvre RAG-02, QUA-06,
-ACC-10, QUA-02.
+ACC-10, QUA-02. Rapport : [recette du lot 7](recette/lot-7.md).
+
+- [x] Recette étendue à tous les lots, exigences DOIT sans test fermées ou rattachées à une
+      pull request du lot ; niveaux de routage paramétrables (EF-ROUT-01) ; EF-PLT-02 fermé
+      ([ADR 0046](adr/0046-niveaux-parametrables-et-recette-complete.md)).
+- [ ] RAG : connecteur e-mail IMAP, surveillance des sources, retrait d'une source,
+      réindexation au changement d'embedding, requête d'essai, citations (RAG-02, 03, 09,
+      10, 12, 13).
+- [ ] Interface : formulaires de configuration, bible consultable, confirmations, WebAuthn,
+      flux cumulé du kanban, compétences partagées (GUI-03 à 06, QUA-03).
+- [ ] Jeu de tâches de référence, audit RGAA et déclaration d'accessibilité, outils
+      d'endurance et de charge (QUA-06, ACC-10, QUA-02).
 
 ## Décisions prises avant le lot 1
 

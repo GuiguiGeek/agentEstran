@@ -49,7 +49,7 @@ from estran.core.proactif import ConfigProactif, RechercheProactive, charger_pro
 from estran.core.registre_modeles import ConfigModeles, Fournisseur, charger_config_modeles
 from estran.core.ressources import CPU, EMBEDDING, MODELE_LOCAL
 from estran.core.resume_forum import ResumeurForum
-from estran.core.routage import ConfigRoutage, RouteurRegles, charger_routage
+from estran.core.routage import ConfigRoutage, RouteurRegles, charger_routage, exiger_niveaux
 from estran.core.sous_agents import LanceurSousAgents, OutilSousAgent
 from estran.core.travailleur import TravailleurAgent
 from estran.interfaces.modeles import Compacteur, Curateur
@@ -66,7 +66,7 @@ from estran.interfaces.stockage import (
     RegistreConsommation,
     SessionsProactives,
 )
-from estran.interfaces.types import Evenement, MessageModele, Niveau
+from estran.interfaces.types import Evenement, MessageModele
 from estran.modules.bac_a_sable import creer_bac_a_sable
 from estran.modules.bus import BusSQLite
 from estran.modules.bus.coordination import RegistreCoordinationSQLite
@@ -317,8 +317,14 @@ def assembler(
     confie des missions courtes à des processus enfants à contexte neuf.
     """
     routage = config_routage or ConfigRoutage()
+    # Niveaux de roles.yaml (EF-ROUT-01) : routage.yaml ne peut citer que ceux-là.
+    exiger_niveaux(routage, config_modeles.roles.ordre_niveaux)
     base = dossier.agent_db(agent)
-    kanban_reel = KanbanSQLite(base, plafond_escalades=routage.plafond_escalades)
+    kanban_reel = KanbanSQLite(
+        base,
+        niveaux=config_modeles.roles.ordre_niveaux,
+        plafond_escalades=routage.plafond_escalades,
+    )
     journal_reel = JournalBoucleSQLite(base, dossier.objets)
     memoire_reelle = MemoireSQLite(base, embedder=_embedder(dossier))
     bible_reelle = BibleSQLite(base)
@@ -363,7 +369,9 @@ def assembler(
         config_politique or ConfigPolitique(), ControleurIndependant(generateur, agent)
     )
 
-    routeur = RouteurRegles(routage, generateur, agent)
+    routeur = RouteurRegles(
+        routage, generateur, agent, niveaux=lambda: appel.config.roles.ordre_niveaux
+    )
 
     def delai_approbation() -> timedelta:
         return timedelta(minutes=politique.config.expiration_approbation_minutes)
@@ -380,7 +388,7 @@ def assembler(
     archive = ArchiveMemoire(memoire)
 
     async def compter(messages: Sequence[MessageModele], ctx: dict[str, Any]) -> tuple[int, int]:
-        niveau = Niveau(ctx.get("niveau") or Niveau.STANDARD.value)
+        niveau = str(ctx.get("niveau") or routeur.config.niveau_par_defaut)
         return await appel.compter_pour_niveau(niveau, messages, agent)
 
     compaction = Compaction(
@@ -607,6 +615,7 @@ def executer_agent(
         agents = fichiers.charger_agents()
         outils = fichiers.charger_outils()
         proactif = fichiers.charger_proactif()
+        exiger_niveaux(routage, modeles.roles.ordre_niveaux)
         if assemble.proactif is not None:
             assemble.proactif.remplacer_config(proactif)
         if assemble.outils is not None:
@@ -622,6 +631,7 @@ def executer_agent(
             assemble.routeur.remplacer_config(routage)
         if assemble.kanban is not None:
             assemble.kanban.definir_plafond_escalades(routage.plafond_escalades)
+            assemble.kanban.definir_niveaux(modeles.roles.ordre_niveaux)
 
     async def principal() -> None:
         travailleur = TravailleurAgent(

@@ -1,51 +1,5 @@
 {
   "$defs": {
-    "AffectationNiveaux": {
-      "additionalProperties": false,
-      "description": "Liste ordonnée de modèles par niveau (EF-ROUT-04).",
-      "properties": {
-        "leger": {
-          "items": {
-            "description": "Nom local libre : minuscules, chiffres, point, tiret, souligné.",
-            "maxLength": 64,
-            "pattern": "^[a-z0-9][a-z0-9._-]*$",
-            "type": "string"
-          },
-          "minItems": 1,
-          "title": "Leger",
-          "type": "array"
-        },
-        "standard": {
-          "items": {
-            "description": "Nom local libre : minuscules, chiffres, point, tiret, souligné.",
-            "maxLength": 64,
-            "pattern": "^[a-z0-9][a-z0-9._-]*$",
-            "type": "string"
-          },
-          "minItems": 1,
-          "title": "Standard",
-          "type": "array"
-        },
-        "expert": {
-          "items": {
-            "description": "Nom local libre : minuscules, chiffres, point, tiret, souligné.",
-            "maxLength": 64,
-            "pattern": "^[a-z0-9][a-z0-9._-]*$",
-            "type": "string"
-          },
-          "minItems": 1,
-          "title": "Expert",
-          "type": "array"
-        }
-      },
-      "required": [
-        "leger",
-        "standard",
-        "expert"
-      ],
-      "title": "AffectationNiveaux",
-      "type": "object"
-    },
     "AffectationRoles": {
       "additionalProperties": false,
       "description": "Un modèle par rôle (EF-MOD-04).",
@@ -119,16 +73,6 @@
       "title": "AffectationRoles",
       "type": "object"
     },
-    "Niveau": {
-      "description": "Niveaux de modèles utilisés par le routeur.",
-      "enum": [
-        "leger",
-        "standard",
-        "expert"
-      ],
-      "title": "Niveau",
-      "type": "string"
-    },
     "Role": {
       "description": "Rôles de modèle hors exécution (EF-MOD-04) ; l'exécution passe par les niveaux.",
       "enum": [
@@ -148,18 +92,20 @@
       "description": "Surcharges propres à un agent ; ce qui est absent hérite des valeurs par défaut.",
       "properties": {
         "niveaux": {
-          "additionalProperties": {
-            "items": {
-              "description": "Nom local libre : minuscules, chiffres, point, tiret, souligné.",
-              "maxLength": 64,
-              "pattern": "^[a-z0-9][a-z0-9._-]*$",
-              "type": "string"
-            },
-            "minItems": 1,
-            "type": "array"
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "items": {
+                "description": "Nom local libre : minuscules, chiffres, point, tiret, souligné.",
+                "maxLength": 64,
+                "pattern": "^[a-z0-9][a-z0-9._-]*$",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
           },
           "propertyNames": {
-            "$ref": "#/$defs/Niveau"
+            "maxLength": 40
           },
           "title": "Niveaux",
           "type": "object"
@@ -186,7 +132,24 @@
   "description": "Contenu de ``roles.yaml``.",
   "properties": {
     "niveaux": {
-      "$ref": "#/$defs/AffectationNiveaux"
+      "minProperties": 1,
+      "patternProperties": {
+        "^[a-z][a-z0-9_]*$": {
+          "items": {
+            "description": "Nom local libre : minuscules, chiffres, point, tiret, souligné.",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9][a-z0-9._-]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "propertyNames": {
+        "maxLength": 40
+      },
+      "title": "Niveaux",
+      "type": "object"
     },
     "roles": {
       "$ref": "#/$defs/AffectationRoles"

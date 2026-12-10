@@ -80,10 +80,10 @@ def test_rout_02_premiere_regle_vraie_l_emporte() -> None:
         {"nom": "agent", "niveau": "leger", "si": {"agents": ["veilleur"]}},
     ]), agent="principal")  # fmt: skip
     d = run(r.classer(carte("Corriger le bug #code")))
-    assert d.niveau is N.STANDARD and d.decideur == "regle:code" and d.confiance == 1.0
+    assert d.niveau == N.STANDARD and d.decideur == "regle:code" and d.confiance == 1.0
     assert run(r.classer(carte("Corriger #code", projet="Autre"))).decideur == "defaut"
     assert run(r.classer(carte("x", description="mot " * 200))).decideur == "regle:gros"
-    assert run(r.classer(carte("Résume ce mail"))).niveau is N.LEGER
+    assert run(r.classer(carte("Résume ce mail"))).niveau == N.LEGER
     assert run(r.classer(carte("Sous-tâche", parent="P" * 26))).decideur == "regle:fille"
     outil = carte("Lancer via shell", criteres=["a", "b"])
     assert run(r.classer(outil)).decideur == "regle:outil"
@@ -136,15 +136,15 @@ def test_rout_03_classement_par_modele(
 def test_rout_03_pas_de_modele_quand_une_regle_tranche_ou_desactive() -> None:
     faux = FauxClassement('{"niveau": "expert", "confiance": 1}')
     r = RouteurRegles(config(regles=[{"nom": "a", "niveau": "leger"}]), faux)
-    assert run(r.classer(carte())).niveau is N.LEGER and faux.appels == 0
+    assert run(r.classer(carte())).niveau == N.LEGER and faux.appels == 0
     r = RouteurRegles(config(classement_par_modele=False, niveau_par_defaut="leger"), faux)
-    assert run(r.classer(carte())).niveau is N.LEGER and faux.appels == 0
+    assert run(r.classer(carte())).niveau == N.LEGER and faux.appels == 0
 
 
 def test_rout_05_escalader() -> None:
     r = RouteurRegles()
     d = run(r.escalader(carte(niveau="leger"), "refusé"))
-    assert d is not None and d.niveau is N.STANDARD and d.motif == "refusé"
+    assert d is not None and d.niveau == N.STANDARD and d.motif == "refusé"
     assert run(r.escalader(carte(niveau="expert"), "x")) is None
 
 
@@ -168,3 +168,62 @@ def test_rout_04_modele_dont_la_fenetre_couvre_le_contexte() -> None:
     assert [m.nom for m in filtrer_fenetre([petit, grand], court)] == ["petit", "grand"]
     assert [m.nom for m in filtrer_fenetre([petit, grand], long)] == ["grand"]
     assert [m.nom for m in filtrer_fenetre([petit], long)] == ["petit"]  # rien ne couvre
+
+
+# --- Niveaux paramétrables (EF-ROUT-01) ------------------------------------------------------
+
+QUATRE = ("eclair", "courant", "fort", "maximal")
+
+
+def test_rout_01_niveaux_par_defaut() -> None:
+    from estran.core.registre_modeles import ConfigRoles
+
+    livre = ConfigRoles.model_validate(
+        __import__("yaml").safe_load((RACINE / "config" / "roles.yaml").read_text("utf-8"))
+    )
+    assert livre.ordre_niveaux == ("leger", "standard", "expert")
+    assert RouteurRegles().niveaux == ("leger", "standard", "expert")
+
+
+def test_rout_01_nombre_et_noms_de_niveaux_parametrables() -> None:
+    from estran.core.registre_modeles import ConfigRoles
+    from estran.core.routage import consignes_classement, exiger_niveaux, verifier_niveaux
+
+    roles = ConfigRoles.model_validate({
+        "niveaux": {n: ["m"] for n in QUATRE},
+        "roles": {r: "m" for r in ("classement", "curateur", "compaction", "etiquetage",
+                                   "validation", "resume_forum")},
+    })  # fmt: skip
+    assert roles.ordre_niveaux == QUATRE
+    with pytest.raises(ValueError, match="niveaux inconnus"):
+        ConfigRoles.model_validate({**roles.model_dump(), "agents": {"a": {"niveaux": {
+            "expert": ["m"]}}}})  # fmt: skip
+
+    conf = config(
+        niveau_par_defaut="courant",
+        descriptions={"maximal": "preuves formelles"},
+        regles=[{"nom": "court", "niveau": "eclair", "si": {"mots_cles": ["lis"]}}],
+    )
+    assert verifier_niveaux(conf, QUATRE) == []
+    assert verifier_niveaux(config(), QUATRE) == [
+        "niveau_par_defaut : niveau inconnu 'standard' (niveaux : eclair, courant, fort, maximal)"
+    ]
+    with pytest.raises(ErreurConfiguration, match="inconnu"):
+        exiger_niveaux(config(regles=[{"nom": "x", "niveau": "geant"}]), ("leger", "standard"))
+
+    # Chaque carte est classée dans un de ces niveaux avant exécution.
+    faux = FauxClassement('{"niveau": "fort", "confiance": 0.9}')
+    r = RouteurRegles(conf, faux, niveaux=lambda: QUATRE)
+    assert run(r.classer(carte("Lis ce fichier"))).niveau == "eclair"
+    assert run(r.classer(carte("Concevoir l'architecture"))).niveau == "fort"
+    consignes = consignes_classement(QUATRE, conf.descriptions)
+    assert '"eclair" | "courant" | "fort" | "maximal"' in consignes
+    assert "« maximal » (preuves formelles)" in consignes
+    faux.reponse = '{"niveau": "fort", "confiance": 0.2}'  # sous le seuil : on monte
+    assert run(r.classer(carte("Douteux"))).niveau == "maximal"
+    faux.reponse = '{"niveau": "expert", "confiance": 1}'  # pas un niveau configuré
+    assert run(r.classer(carte("Autre"))).niveau == "courant"
+    assert run(r.classer(carte("#niveau:maximal"))).niveau == "maximal"
+    # Escalade dans l'ordre configuré, jusqu'au plus fort.
+    assert run(r.escalader(carte(niveau="courant"), "raté")).niveau == "fort"  # type: ignore[union-attr]
+    assert run(r.escalader(carte(niveau="maximal"), "raté")) is None

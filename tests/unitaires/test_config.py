@@ -38,3 +38,19 @@ def test_le_schema_publie_est_a_jour() -> None:
     assert publie == schema_json(), (
         "Regénérer : uv run estran config schema > config/schemas/estran.schema.json"
     )
+
+
+def test_ef_qua_05_francais_par_defaut() -> None:
+    """EF-QUA-05 : interface, notifications et bible en français par défaut."""
+    import yaml as _yaml
+
+    from estran.core.config import ConfigEstran
+
+    racine = Path(__file__).resolve().parents[2]
+    assert ConfigEstran.model_fields["langue"].default == "fr"
+    for fichier in ("estran.yaml", "interface.yaml"):
+        texte = (racine / "config" / fichier).read_text(encoding="utf-8")
+        assert _yaml.safe_load(texte)["langue"] == "fr"
+    assert '<html lang="fr">' in (racine / "ui" / "index.html").read_text(encoding="utf-8")
+    # Les notifications (test_ef_rout_06_…) et l'export de la bible (test_ef_bib_05_…) sont
+    # vérifiés en français dans leurs propres tests.

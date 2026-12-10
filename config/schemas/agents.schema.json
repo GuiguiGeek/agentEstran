@@ -167,16 +167,6 @@
       "title": "LimitesBus",
       "type": "object"
     },
-    "Niveau": {
-      "description": "Niveaux de modèles utilisés par le routeur.",
-      "enum": [
-        "leger",
-        "standard",
-        "expert"
-      ],
-      "title": "Niveau",
-      "type": "string"
-    },
     "ProfilAgent": {
       "additionalProperties": false,
       "description": "Profil d'un agent (EF-AGT-01).",
@@ -213,9 +203,6 @@
         "modeles": {
           "additionalProperties": {
             "type": "string"
-          },
-          "propertyNames": {
-            "$ref": "#/$defs/Niveau"
           },
           "title": "Modeles",
           "type": "object"

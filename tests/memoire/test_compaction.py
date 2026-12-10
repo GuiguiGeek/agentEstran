@@ -155,6 +155,7 @@ def test_ef_cmp_03_micro_compaction(memoire: MemoireSQLite) -> None:
 
 
 def test_ef_cmp_04_a_06_compaction_par_modele(memoire: MemoireSQLite) -> None:
+    """EF-CMP-04, EF-CMP-05 (à conserver), EF-CMP-06 (à retirer) : compaction par modèle."""
     reponse = json.dumps(
         {
             "resume": "Fichiers 0 et 1 lus ; il reste la conclusion.",
@@ -173,6 +174,12 @@ def test_ef_cmp_04_a_06_compaction_par_modele(memoire: MemoireSQLite) -> None:
 
     role, envoyes = generateur.recus[0]
     assert role is Role.COMPACTION
+    consignes = str(envoyes[0].contenu)
+    for a_garder in ("plan en cours", "décisions", "résultats d'outils encore utiles",
+                     "erreurs non résolues"):  # fmt: skip
+        assert a_garder in consignes  # EF-CMP-05
+    for a_retirer in ("se redéduit", "pistes abandonnées", "obsolètes", "répétitions"):
+        assert a_retirer in consignes  # EF-CMP-06
     assert "Écrire le rapport" in str(envoyes[1].contenu)  # la consigne de la carte
     assert "Consignes stables." not in str(envoyes[1].contenu)  # jamais le préfixe
     assert 'numero="4"' not in str(envoyes[1].contenu)  # 2 derniers tours protégés

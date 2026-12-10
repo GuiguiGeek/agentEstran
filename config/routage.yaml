@@ -5,7 +5,9 @@
 #   2. règles ci-dessous, la première vraie l'emporte ;
 #   3. modèle du rôle « classement » (roles.yaml) : niveau et confiance ; sous le seuil, on
 #      monte d'un niveau par prudence.
-# Niveaux : leger, standard, expert. Vérifier : uv run estran controle verifier
+# Niveaux : ceux de roles.yaml, du plus léger au plus fort (par défaut leger, standard,
+# expert ; nombre et noms libres, EF-ROUT-01). « descriptions » les présente au modèle de
+# classement. Vérifier : uv run estran controle verifier
 
 version_format: 1
 

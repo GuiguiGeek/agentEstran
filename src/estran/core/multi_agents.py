@@ -36,7 +36,6 @@ from estran.interfaces.types import (
     AUTEUR_PROPRIETAIRE,
     EspaceMessage,
     MessageBus,
-    Niveau,
 )
 
 __all__ = [
@@ -104,7 +103,7 @@ class ProfilAgent(_Strict):
     competences: list[str] = Field(default_factory=list)
     projets: list[str] = Field(default_factory=list)
     #: Modèle par niveau (nom du registre) ; vide : affectations de roles.yaml.
-    modeles: dict[Niveau, str] = Field(default_factory=dict)
+    modeles: dict[str, str] = Field(default_factory=dict)
     #: Outils permis ; vide : ceux que la politique autorise.
     outils: list[str] = Field(default_factory=list)
     #: Canaux vers le propriétaire ; vide : ceux d'estran.yaml.

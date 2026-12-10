@@ -112,6 +112,7 @@ def curation(m: Magasins, curateur: Any, **config: Any) -> Curation:
 
 
 def test_lire_elements_tolere_le_bruit() -> None:
+    """EF-CUR-02 : liste structurée (destination, confiance, justification)."""
     texte = (
         "Voici :\n```json\n["
         '{"destination": "projet", "contenu": "A", "confiance": 1.4},'
@@ -119,7 +120,8 @@ def test_lire_elements_tolere_le_bruit() -> None:
         '{"destination": "transprojet", "contenu": "", "confiance": 0.5},'
         '{"destination": "rien", "contenu": "", "confiance": 0},'
         '"pas un objet",'
-        '{"destination": "bible", "contenu": "C", "confiance": "0.7", "contredit": "X"}'
+        '{"destination": "bible", "contenu": "C", "confiance": "0.7", "contredit": "X",'
+        ' "justification": "choix acté"}'
         "]\n```"
     )
     elements = lire_elements(texte)
@@ -129,11 +131,15 @@ def test_lire_elements_tolere_le_bruit() -> None:
         (D.BIBLE, "C", 0.7),
     ]
     assert elements[2].contredit == []
+    assert elements[2].justification == "choix acté"
+    assert {d.value for d in D} >= {"bible", "projet", "transprojet", "competence", "rien"}
     with pytest.raises(ErreurPermanente):
         lire_elements("Je ne sais pas.")
 
 
 def test_curateur_modele_appelle_le_role_curateur() -> None:
+    """EF-CUR-01 : le modèle du rôle « curateur » examine le delta de la boucle."""
+
     @dataclass
     class Reponse:
         contenu: str
@@ -318,6 +324,21 @@ def test_ef_bib_03_actions_consignees_une_fois(m: Magasins) -> None:
     (action,) = run(m.bible.lister("Estran", nature=NatureEntreeBible.ACTION))
     assert action.details["outil"] == "courriel"
     assert action.details["approbation"] == "proprietaire"
+
+
+def test_ef_bib_01_une_bible_par_projet_decisions_et_actions_externes(m: Magasins) -> None:
+    externe = {"outil": "courriel", "statut": "faite", "risque": "externe",
+               "cle_idempotence": "k9"}  # fmt: skip
+    c = curation(m, FauxCurateur([el(D.BIBLE, "Base : SQLite.")]))
+    run(c.traiter(delta(projet="Alpha", boucle="B1", actions=[externe])))
+    c = curation(m, FauxCurateur([el(D.BIBLE, "Interface : web.")]))
+    run(c.traiter(delta(projet="Beta", boucle="B2")))
+    alpha = run(m.bible.lister("Alpha"))
+    assert {(e.nature, e.enonce if e.nature is NatureEntreeBible.DECISION else e.details["outil"])
+            for e in alpha} == {(NatureEntreeBible.DECISION, "Base : SQLite."),
+                                (NatureEntreeBible.ACTION, "courriel")}  # fmt: skip
+    (beta,) = run(m.bible.lister("Beta"))
+    assert beta.enonce == "Interface : web."
 
 
 def test_ef_cur_06_echec_differe_puis_repris(m: Magasins, puits: PuitsMemoire) -> None:

@@ -189,3 +189,23 @@ def test_mon01_spans_de_l_appel_et_de_chaque_essai(config: ConfigModeles) -> Non
     assert essai_fort.attributs["gen_ai.request.model"] == "claude-opus-5-5"
     assert essai_local.statut is StatutEvenement.OK
     assert essai_local.attributs["gen_ai.usage.input_tokens"] == 0
+
+
+def test_ef_cmp_01_taille_mesuree_avec_le_tokenizer_du_modele_actif(
+    config: ConfigModeles,
+) -> None:
+    class Compteur(FauxFournisseur):
+        async def compter_tokens(self, messages: Sequence[MessageModele]) -> int:
+            return 1000 + len(self.entree.nom)  # propre à chaque modèle
+
+    def fabrique(entree: EntreeModele) -> FauxFournisseur:
+        return Compteur(entree, ["ok"])
+
+    appel = AppelModeles(config, fabrique)
+    tokens, fenetre = asyncio.run(appel.compter_pour_niveau(Niveau.STANDARD, MESSAGES))
+    actif = config.modeles_pour_niveau(Niveau.STANDARD)[0]
+    assert (tokens, fenetre) == (1000 + len(actif.nom), actif.fenetre)
+    leger = config.modeles_pour_niveau(Niveau.LEGER)[0]
+    assert asyncio.run(appel.compter_pour_niveau(Niveau.LEGER, MESSAGES))[0] == 1000 + len(
+        leger.nom
+    )
