@@ -57,6 +57,7 @@ from estran.modules.plateforme import PlateformeLocale
 from estran.modules.superviseur.agent import FichiersConfig
 from estran.modules.superviseur.alertes import SondesSuperviseur, assembler_alertes
 from estran.modules.superviseur.gestion import GestionAgents
+from estran.modules.superviseur.passerelle import GardienPasserelle
 from estran.modules.superviseur.points_auto import PointsAutomatiques
 from estran.modules.superviseur.processus import LanceurLocal
 from estran.modules.superviseur.synchro import SynchronisationAutomatique
@@ -252,6 +253,18 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
     _brancher_signaux(superviseur)
     controle = assembler_controle(lancement, courants, superviseur)
     arret = asyncio.Event()
+    # Passerelle des modèles (ADR 0052) : préparée avant le lancement des agents, qui
+    # héritent de son adresse et de son jeton ; arrêtée après eux.
+    arret_passerelle = asyncio.Event()
+    tache_passerelle = None
+    if lancement.config.superviseur.passerelle_modeles:
+        passerelle = GardienPasserelle(
+            lancement.dossier.racine, lancement.config.superviseur, lancement.fichier_env
+        )
+        passerelle.preparer()
+        tache_passerelle = asyncio.create_task(
+            passerelle.executer(arret_passerelle), name="estran-passerelle"
+        )
     taches = [
         asyncio.create_task(controle.centre.executer(arret), name="estran-controle"),
         asyncio.create_task(controle.planificateur.executer(arret), name="estran-planification"),
@@ -311,6 +324,10 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
             await controle.webhooks.fermer()
         await controle.fermer()
         await asyncio.to_thread(verrous_instance.liberer_tous)
+        arret_passerelle.set()
+        if tache_passerelle is not None:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await asyncio.wait_for(tache_passerelle, timeout=15)
 
 
 def _serveur_api(

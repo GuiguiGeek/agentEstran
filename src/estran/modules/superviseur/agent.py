@@ -76,8 +76,8 @@ from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsomma
 from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.memoire import BibleSQLite, JournalCurationSQLite, MemoireSQLite
-from estran.modules.modeles import FournisseurLiteLLM
 from estran.modules.modeles.fournisseur_litellm import secret_depuis_environnement
+from estran.modules.modeles.passerelle import fabrique_modeles
 from estran.modules.outils import RessourcesOutils, SourceRag, construire_catalogue
 from estran.modules.outils.mcp import ConnexionMcp, demarrer_serveurs_mcp
 from estran.modules.plateforme import detecter_systeme
@@ -339,7 +339,8 @@ def assembler(
     competences = instrumenter(competences_reelles, Competences)
     approbations = RegistreApprobationsSQLite(dossier.commun_db)
     consommation = RegistreConsommationSQLite(dossier.commun_db)
-    appel = AppelModeles(config_modeles, fabrique or FournisseurLiteLLM)
+    # Passerelle partagée si le superviseur en a lancé une, sinon LiteLLM ici (ADR 0052).
+    appel = AppelModeles(config_modeles, fabrique or fabrique_modeles())
     canaux = assembler_canal(config.canaux)
     canal = CanalSecours(canaux) if canaux else None
     budgets = GardienBudgets(

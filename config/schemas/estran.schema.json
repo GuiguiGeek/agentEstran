@@ -505,6 +505,11 @@
           "maximum": 60,
           "title": "Surveillance Config S",
           "type": "number"
+        },
+        "passerelle_modeles": {
+          "default": true,
+          "title": "Passerelle Modeles",
+          "type": "boolean"
         }
       },
       "title": "ConfigSuperviseur",

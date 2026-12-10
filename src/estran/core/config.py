@@ -241,6 +241,10 @@ class ConfigSuperviseur(Strict):
     attente_max_s: float = Field(default=30.0, gt=0)
     #: Période de surveillance des fichiers de configuration rechargés à chaud.
     surveillance_config_s: float = Field(default=2.0, gt=0, le=60)
+    #: Passerelle des modèles (ADR 0052) : un seul LiteLLM chargé pour tous les agents de
+    #: la machine (environ 260 Mo de moins par agent). ``false`` : chaque agent charge le
+    #: sien, comme avant.
+    passerelle_modeles: bool = True
 
     @model_validator(mode="after")
     def _coherence(self) -> Self:

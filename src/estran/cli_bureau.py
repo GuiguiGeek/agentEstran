@@ -26,8 +26,6 @@ from estran.core.config import charger_config
 from estran.interfaces.erreurs import ErreurEstran
 from estran.modules.plateforme import PlateformeLocale
 from estran.persistance import DossierDonnees, resoudre_racine
-from estran.persistance.sauvegarde import PointsSauvegarde
-from estran.persistance.sauvegarde.migration_machine import exporter_archive
 
 __all__ = [
     "ajouter_analyseur",
@@ -117,6 +115,10 @@ def exporter(fichier: Path, racine: Path | None, sortie: Path) -> Path:
     sortie.mkdir(parents=True, exist_ok=True)
     if config is not None and dossier.commun_db.is_file():
         try:
+            # Import ici : dulwich et Alembic restent hors des processus d'agents (ADR 0052).
+            from estran.persistance.sauvegarde import PointsSauvegarde
+            from estran.persistance.sauvegarde.migration_machine import exporter_archive
+
             depot = dossier.depot_etat(config)
             points = PointsSauvegarde(dossier, depot, dossier_config=fichier.parent)
             return Path(exporter_archive(points, sortie))

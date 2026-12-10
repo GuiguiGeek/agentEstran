@@ -49,7 +49,7 @@ from estran.modules.bac_a_sable import creer_bac_a_sable
 from estran.modules.controle import RegistreConsommationSQLite
 from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
-from estran.modules.modeles import FournisseurLiteLLM
+from estran.modules.modeles.passerelle import fabrique_modeles
 from estran.modules.outils import RessourcesOutils, construire_catalogue
 from estran.modules.plateforme import detecter_systeme
 from estran.modules.ressources import FileRessourcesSQLite
@@ -107,7 +107,7 @@ async def executer_mission(
     config_budgets: ConfigBudgets,
     config_outils: ConfigOutils,
     *,
-    fournisseur: Callable[..., Any] = FournisseurLiteLLM,
+    fournisseur: Callable[..., Any] | None = None,
     horloge: Callable[[], float] = time.monotonic,
     config_agents: ConfigAgents | None = None,
 ) -> Episode:
@@ -125,7 +125,7 @@ async def executer_mission(
         journal_reel = JournalBoucleSQLite(base, dossier.objets)
         consommation = RegistreConsommationSQLite(dossier.commun_db)
         a_fermer += [kanban_reel.fermer, journal_reel.fermer, consommation.fermer]
-        appel = AppelModeles(config_modeles, fournisseur)
+        appel = AppelModeles(config_modeles, fournisseur or fabrique_modeles())
         # Mêmes files de ressources partagées que le parent, sous son nom (ADR 0040).
         files = FileRessourcesSQLite(dossier.commun_db, lambda: config_agents or ConfigAgents())
         a_fermer.append(files.fermer)

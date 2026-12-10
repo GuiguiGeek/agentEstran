@@ -7,6 +7,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Passerelle des modèles (ADR 0052) : le superviseur lance un seul processus qui charge
+  LiteLLM pour tous les agents et sous-agents de la machine, qui l'appellent en local avec
+  un jeton tiré à chaque démarrage ; relancée après un crash, sans état, erreurs typées
+  conservées ; `superviseur.passerelle_modeles: false` rétablit LiteLLM dans chaque agent.
+  Les processus d'agents n'importent plus la CLI complète, l'API web ni Alembic. Passage de
+  charge à 2 agents : RAM d'Estran de 938 Mo à 643 Mo (ET-PLT-03, EF-QUA-02).
 - Guide de recette matériel (`docs/recette/guide-materiel.md`) et fiche de résultats :
   essais pas à pas sur le Raspberry Pi 5 (mesures, charge, endurance de 72 h), jeu de
   tâches réel, clés d'API, Telegram, IMAP, WebAuthn, lecteurs d'écran et Luciole, clé de

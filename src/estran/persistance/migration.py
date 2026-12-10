@@ -13,14 +13,16 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from alembic import command
-from alembic.config import Config
-from alembic.runtime.migration import MigrationContext
-from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, Engine, text
 
 from estran.persistance.moteur import creer_moteur, sauvegarder_a_chaud
+
+if TYPE_CHECKING:
+    # Alembic (~35 Mo) n'est importé que pour lire ou migrer un schéma : les processus
+    # d'agents, qui ne migrent rien, ne le chargent pas (ADR 0052).
+    from alembic.config import Config
 
 DOSSIER_MIGRATIONS = Path(__file__).resolve().parent / "migrations"
 
@@ -50,6 +52,8 @@ CrochetAvant = Callable[[Path, str], object]
 
 
 def _config(base: Base, connexion: Connection | None = None) -> Config:
+    from alembic.config import Config
+
     config = Config()
     config.set_main_option("script_location", str(DOSSIER_MIGRATIONS / base.value))
     # Révisions nommées par date : l'ordre des fichiers suit l'historique.
@@ -60,10 +64,14 @@ def _config(base: Base, connexion: Connection | None = None) -> Config:
 
 
 def revision_tete(base: Base) -> str | None:
+    from alembic.script import ScriptDirectory
+
     return ScriptDirectory.from_config(_config(base)).get_current_head()
 
 
 def _revision_actuelle(moteur: Engine) -> str | None:
+    from alembic.runtime.migration import MigrationContext
+
     with moteur.connect() as connexion:
         return MigrationContext.configure(connexion).get_current_revision()
 
@@ -124,6 +132,8 @@ def migrer(
         return initial
     if initial.actuelle is not None and avant is not None:
         avant(chemin, initial.actuelle)
+    from alembic import command
+
     _executer(chemin, base, lambda config: command.upgrade(config, cible))
     return etat(chemin, base)
 
@@ -139,5 +149,7 @@ def revenir(
     initial = etat(chemin, base)
     if initial.actuelle is not None and avant is not None:
         avant(chemin, initial.actuelle)
+    from alembic import command
+
     _executer(chemin, base, lambda config: command.downgrade(config, cible))
     return etat(chemin, base)

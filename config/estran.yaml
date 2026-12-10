@@ -131,3 +131,4 @@ superviseur:
   attente_min_s: 2                # rien à faire : nouvelle recherche de carte après 2 s…
   attente_max_s: 30               # … puis de plus en plus espacée, jusqu'à 30 s
   surveillance_config_s: 2        # contrôle des modifications de modeles.yaml et roles.yaml
+  passerelle_modeles: true        # un seul LiteLLM pour tous les agents (~260 Mo de moins par agent, ADR 0052)
