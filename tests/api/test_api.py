@@ -427,6 +427,22 @@ def test_nouvelle_carte_reglages_avances_et_sources(client: TestClient) -> None:
     assert carte["description"].endswith("Sources à consulter :\n- https://exemple.org/offres")
 
 
+def test_menu_recents_et_budget_du_mois(client: TestClient) -> None:
+    """Barre latérale (ADR 0064) : dernières demandes d'abord, budget du mois s'il existe."""
+    for titre in ("Première demande", "Seconde demande"):
+        reponse = client.post(
+            "/api/agents/principal/cartes",
+            json={"projet": "site", "titre": titre},
+            headers=ECRITURE,
+        )
+        assert reponse.status_code == 201, reponse.text
+    menu = client.get("/api/menu", params={"limite": 1}).json()
+    assert [r["titre"] for r in menu["recents"]] == ["Seconde demande"]
+    assert menu["recents"][0]["agent"] == "principal"
+    budget = menu["budget_mois"]
+    assert budget is None or (budget["limite"] > 0 and budget["consomme"] >= 0)
+
+
 def test_nouvelle_carte_echeance_illisible_refusee(client: TestClient) -> None:
     reponse = client.post(
         "/api/agents/principal/cartes",

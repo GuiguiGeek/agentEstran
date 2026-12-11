@@ -38,5 +38,15 @@ LM Studio. Les maquettes « Accueil » et « Paramètres et technique » ont ét
 - Une seule navigation, toujours au même endroit (RGAA 12.3) ; la sous-navigation n'apparaît
   que dans la partie « Paramètres et technique », `aria-current` marque la page ouverte.
 - Le plan du site reste exhaustif, y compris les pages hors navigation (Propositions).
-- Non retenu pour l'instant : masquer entièrement la partie Technique par un réglage, la liste
-  « Récents » et le rappel du budget du mois dans la barre latérale.
+- Non retenu : masquer entièrement la partie Technique par un réglage (choix de Guillaume,
+  11 décembre).
+
+## Complément : récents et budget du mois
+
+Guillaume a demandé les deux autres extras des maquettes. La route `GET /api/menu` rend les
+cinq dernières demandes du propriétaire (cartes de premier niveau, hors propositions et cartes
+annulées, triées par identifiant ULID) et la dépense du mois face au plafond mensuel global de
+`budgets.yaml` (`null` sans plafond). La barre latérale les montre sous la navigation : une
+navigation « Récents » (chaque lien ouvre les travaux de l'agent) et une jauge `<meter>`
+« Ce mois », dite en texte (« 2,66 $ sur 20,00 $ »). Relue chaque minute et à chaque
+changement du kanban.

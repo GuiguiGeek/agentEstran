@@ -101,3 +101,14 @@ test("journal filtré sur les erreurs", async ({ page }) => {
   await expect(lignes).toHaveCount(4); // en-tête + 3 erreurs (dont une boucle de démonstration)
   await expect(page.getByRole("table").getByText("Réussi")).toHaveCount(0);
 });
+
+test("barre latérale : dernières demandes et budget du mois (ADR 0064)", async ({ page }) => {
+  await page.goto("/#/");
+  const recents = page.getByRole("navigation", { name: "Récents" });
+  await expect(recents.getByRole("link").first()).toBeVisible();
+  await expect(recents.getByRole("link", { name: /Ancienne idée/ })).toHaveCount(0);
+  await expect(page.getByRole("meter", { name: "Ce mois" })).toBeVisible();
+  // Les tests précédents ajoutent des cartes : on suit la plus récente, quelle qu'elle soit.
+  await recents.getByRole("link").first().click();
+  await expect(page).toHaveTitle(/^Travaux de .+ – Estran$/);
+});

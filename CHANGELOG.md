@@ -7,6 +7,8 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Barre latérale (ADR 0064, complément) : liste « Récents » des cinq dernières demandes et
+  jauge « Ce mois » de la dépense face au plafond mensuel ; route `GET /api/menu`.
 - Dialogue vocal (ADR 0074) : bouton « Dicter » dans la zone de demande (transcription par
   un serveur Whisper local réglé dans Apparence > Voix, sinon par le navigateur), bouton
   « Écouter la réponse » et mode conversation (envoi à la fin de la dictée, réponse lue par
