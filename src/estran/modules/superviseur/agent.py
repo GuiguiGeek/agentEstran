@@ -27,7 +27,7 @@ from typing import IO, Any, ClassVar
 
 from estran.core.alertes import EVENEMENTS_ALERTES
 from estran.core.appel_modeles import AppelModeles, FabriqueFournisseur
-from estran.core.boucle import BoucleAgentique, ValidateurModele
+from estran.core.boucle import BoucleAgentique, ProfilModele, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete, charger_budgets
 from estran.core.compaction import ArchiveMemoire, CompacteurModele, Compaction
 from estran.core.competences import CatalogueCompetences, OutilCompetence
@@ -52,6 +52,7 @@ from estran.core.resume_forum import ResumeurForum
 from estran.core.routage import ConfigRoutage, RouteurRegles, charger_routage, exiger_niveaux
 from estran.core.sous_agents import LanceurSousAgents, OutilSousAgent
 from estran.core.travailleur import TravailleurAgent
+from estran.interfaces.erreurs import ErreurConfiguration
 from estran.interfaces.modeles import Compacteur, Curateur
 from estran.interfaces.outils import BacASable
 from estran.interfaces.rag import Embedder
@@ -463,6 +464,7 @@ def assembler(
         delai_approbation=delai_approbation,
         routeur=routeur,
         coordination=coordinateur,
+        profil_modele=lambda niveau, force: profil_modele(appel.config, agent, niveau, force),
     )
     boucles.append(boucle)
     resumeur = ResumeurForum(
@@ -580,6 +582,23 @@ def _indexeur_forum(
         await moteur[0].indexer(nom, ConnecteurDossier(chemin, exclure=("*.tmp",)))
 
     return indexer
+
+
+def profil_modele(
+    config: ConfigModeles, agent: str, niveau: str, force: str | None = None
+) -> ProfilModele | None:
+    """Profil du premier modèle essayé pour le niveau, ou du modèle forcé (ADR 0075)."""
+    try:
+        if force:
+            entree = config.registre.obtenir(force)
+        else:
+            modeles = config.modeles_pour_niveau(niveau, agent)
+            if not modeles:
+                return None
+            entree = modeles[0]
+    except ErreurConfiguration:
+        return None
+    return ProfilModele(entree.profil_effectif.value, entree.consignes)
 
 
 async def demarrer_mcp(

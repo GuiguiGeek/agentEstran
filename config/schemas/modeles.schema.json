@@ -109,6 +109,25 @@
         },
         "limites": {
           "$ref": "#/$defs/Limites"
+        },
+        "profil": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfilConsignes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Façon de guider le modèle : guide, standard ou autonome. Absent : guide pour un modèle compatible OpenAI (local), standard sinon."
+        },
+        "consignes": {
+          "default": "",
+          "description": "Consignes ajoutées pour ce modèle seulement.",
+          "maxLength": 4000,
+          "title": "Consignes",
+          "type": "string"
         }
       },
       "required": [
@@ -292,6 +311,16 @@
       ],
       "title": "Prix",
       "type": "object"
+    },
+    "ProfilConsignes": {
+      "description": "Façon de guider le modèle (ADR 0075).\n\n- ``guide`` : consignes pas à pas, vérifications et limites larges (tours, délai) ; pour\n  un modèle local, dont le temps et les tokens ne coûtent presque rien ;\n- ``standard`` : consignes communes et une relecture avant de livrer ;\n- ``autonome`` : consignes communes seules, pour un modèle qui s'organise bien seul.",
+      "enum": [
+        "guide",
+        "standard",
+        "autonome"
+      ],
+      "title": "ProfilConsignes",
+      "type": "string"
     }
   },
   "additionalProperties": false,

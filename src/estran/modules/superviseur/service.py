@@ -51,6 +51,7 @@ from estran.modules.assistant.service import Assistant
 from estran.modules.bus import synchroniser_annuaire
 from estran.modules.canaux import assembler_canal, lire_secret
 from estran.modules.coffre import coffre_du_processus
+from estran.modules.competences import CompetencesSQLite, semer_competences_livrees
 from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.planification import (
@@ -228,6 +229,7 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         valider_config()
     except ErreurConfiguration as exc:
         journal.error("%s", exc)
+    await _semer_competences(lancement.dossier)
     # Verrous d'instance (ET-SAV-05, EF-MIG-05) : un agent ne tourne que sur une machine.
     depot_etat = lancement.dossier.depot_etat(lancement.config)
     verrous_instance = VerrousInstance(
@@ -327,6 +329,19 @@ async def _superviser(lancement: Lancement, agents: Sequence[str]) -> None:
         if tache_passerelle is not None:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await asyncio.wait_for(tache_passerelle, timeout=15)
+
+
+async def _semer_competences(dossier: DossierDonnees) -> None:
+    """Compétences livrées avec Estran, ajoutées si absentes (ADR 0075)."""
+    magasin = CompetencesSQLite(dossier.commun_db)
+    try:
+        ajoutees = await semer_competences_livrees(magasin)
+        if ajoutees:
+            journal.info("Compétences livrées ajoutées : %s", ", ".join(ajoutees))
+    except Exception as exc:  # une compétence livrée ne doit pas empêcher le démarrage
+        journal.warning("Compétences livrées non ajoutées : %s", exc)
+    finally:
+        magasin.fermer()
 
 
 def _serveur_api(

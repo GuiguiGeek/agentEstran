@@ -97,6 +97,9 @@
           "minimum": 1,
           "title": "Boucles Simultanees",
           "type": "integer"
+        },
+        "profil_guide": {
+          "$ref": "#/$defs/LimitesGuidees"
         }
       },
       "title": "ConfigBoucle",
@@ -729,6 +732,27 @@
       ],
       "title": "FrequenceSynchro",
       "type": "string"
+    },
+    "LimitesGuidees": {
+      "additionalProperties": false,
+      "description": "Limites de la boucle quand le modèle a le profil « guide » (ADR 0075) : un modèle\nlocal prend son temps ; tours et relances ne coûtent presque rien.",
+      "properties": {
+        "tours_max": {
+          "default": 80,
+          "minimum": 1,
+          "title": "Tours Max",
+          "type": "integer"
+        },
+        "relances_livrable_max": {
+          "default": 3,
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Relances Livrable Max",
+          "type": "integer"
+        }
+      },
+      "title": "LimitesGuidees",
+      "type": "object"
     },
     "NiveauJournal": {
       "enum": [
