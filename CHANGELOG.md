@@ -11,6 +11,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   un serveur Whisper local réglé dans Apparence > Voix, sinon par le navigateur), bouton
   « Écouter la réponse » et mode conversation (envoi à la fin de la dictée, réponse lue par
   les voix du système) ; route `POST /api/voix/transcrire`, section `voix` d'`interface.yaml`.
+- Nouvelle navigation (ADR 0064) : barre latérale avec « Nouvelle demande » et six entrées
+  d'usage courant (Accueil, Travaux en cours, Tâches planifiées, Connaissances, Bible des
+  projets, Agents) ; réglages et outils techniques regroupés sous « Paramètres et technique »
+  (Utilisation, Données, Technique). L'accueil réunit la demande, « En attente de vous » et les
+  agents ; l'état du superviseur passe sur la page Agents. Filtres de la bible et dépôt distant
+  en grille.
 - Tâches confiées par des issues GitHub (ADR 0071) : déclencheur `github` qui relève les
   issues ouvertes d'un dépôt portant une étiquette et écrites par un auteur autorisé, crée
   une carte par issue, accuse réception dans l'issue puis y publie le résultat de la carte.

@@ -6,8 +6,9 @@ import type { Page } from "@playwright/test";
 
 const PAGES = [
   { chemin: "/tableau-de-bord", titre: "Tableau de bord" },
-  { chemin: "/", titre: "Agents" },
-  { chemin: "/kanban", titre: "Kanban" },
+  { chemin: "/", titre: "Accueil" },
+  { chemin: "/agents", titre: "Agents" },
+  { chemin: "/kanban", titre: "Travaux en cours" },
   { chemin: "/propositions", titre: "Propositions" },
   { chemin: "/planification", titre: "Tâches planifiées" },
   { chemin: "/alertes", titre: "Alertes" },
@@ -49,7 +50,7 @@ for (const { chemin, titre } of PAGES) {
 // EF-ACC-07 : le réglage « réduire les animations » du système est respecté.
 test("EF-ACC-07 animations réduites : aucune transition ni animation en cours", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await ouvrir(page, "/kanban", "Kanban");
+  await ouvrir(page, "/kanban", "Travaux en cours");
   await page.getByRole("button", { name: "Nouvelle carte" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   const durees = await page.evaluate(() => {
@@ -69,7 +70,7 @@ test("EF-ACC-07 animations réduites : aucune transition ni animation en cours",
 
 // EF-ACC-09 : une erreur de formulaire est reliée à son champ et dit quoi corriger.
 test("EF-ACC-09 erreur reliée au champ obligatoire vide", async ({ page }) => {
-  await ouvrir(page, "/kanban", "Kanban");
+  await ouvrir(page, "/kanban", "Travaux en cours");
   await page.getByRole("button", { name: "Nouvelle carte" }).click();
   const fenetre = page.getByRole("dialog");
   await fenetre.getByRole("button", { name: "Créer la carte" }).click();

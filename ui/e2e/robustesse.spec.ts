@@ -11,8 +11,8 @@ test("une page dont le chargement échoue reste contenue, la navigation continue
   await expect(alerte).toBeVisible({ timeout: 10_000 });
   await expect(alerte).toContainText("Causes possibles");
   await expect(page.getByRole("button", { name: "Recharger la page" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Kanban" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Kanban" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Travaux en cours" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Travaux en cours" })).toBeVisible();
   await expect(page.getByRole("region", { name: /À faire/ })).toBeVisible();
 });
 
