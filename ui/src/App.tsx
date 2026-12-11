@@ -20,7 +20,7 @@ import { PageAccessibilite, PagePlan, ETAT_CONFORMITE } from "./pages/Accessibil
 import { PageConfiguration, titreConfiguration, TITRES_CONFIGURATION } from "./pages/Configuration";
 import { PageJournal } from "./pages/Journal";
 import { PageKanban } from "./pages/Kanban";
-import { PagePlanification } from "./pages/Planification";
+import { PagePlanification, titrePlanification } from "./pages/Planification";
 import { PagePropositions } from "./pages/Propositions";
 import { PageSauvegardes } from "./pages/Sauvegardes";
 import { PageTableauDeBord } from "./pages/TableauDeBord";
@@ -57,7 +57,12 @@ const PAGES: Page[] = [
       return agent ? `Travaux de ${agent}` : "Travaux en cours";
     },
   },
-  { chemin: "/planification", titre: "Tâches planifiées", contenu: () => <PagePlanification /> },
+  {
+    chemin: "/planification",
+    titre: "Tâches planifiées",
+    contenu: (chemin) => <PagePlanification chemin={chemin} />,
+    titreDe: titrePlanification,
+  },
   { chemin: "/connaissances", titre: "Connaissances", contenu: () => <PageConnaissances /> },
   { chemin: "/bible", titre: "Bible des projets", contenu: () => <PageBible /> },
   { chemin: "/agents", titre: "Agents", contenu: () => <PageAgents /> },

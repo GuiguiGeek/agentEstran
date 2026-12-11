@@ -13,6 +13,14 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   (Utilisation, Données, Technique). L'accueil réunit la demande, « En attente de vous » et les
   agents ; l'état du superviseur passe sur la page Agents. Filtres de la bible et dépôt distant
   en grille.
+- Tout faire par une demande (ADR 0073) : la zone « Nouvelle demande » répond aux questions
+  sur l'installation et propose des actions décrites en clair (tâches planifiées, agents,
+  sources, bible, réglages, sauvegardes, cartes), vérifiées à blanc et exécutées seulement
+  une fois cochées ; routes `POST /api/demandes` et `POST /api/demandes/executer`.
+- Tâches planifiées en clair (ADR 0072) : chaque tâche dit d'abord ce qu'elle fera (carte
+  créée, consignes, critères, agent, projet, quand, en français courant) ; fiche détaillée
+  `#/planification/<nom>`, création (`#/planification/nouvelle`), modification, activation,
+  lancement et suppression depuis l'interface ; routes `/api/planification/declencheurs`.
 - Outils git (ADR 0070) : `git_preparer`, `git_etat`, `git_enregistrer` et `git_publier`
   travaillent sur un dépôt déclaré dans `outils.yaml` (section `depots`) : branche
   `estran/…`, commit refusé s'il contient une clé, push sans forcer et demande de fusion
