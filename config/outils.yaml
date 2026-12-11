@@ -67,3 +67,18 @@ mcp: {}
 #    categories: [lecture, reseau]
 #    categories_outils:
 #      create_issue: [envoi_externe]
+
+# Dépôts git sur lesquels les agents peuvent travailler (outils git_*, ADR 0070). L'agent
+# clone le dépôt dans son dossier de travail, travaille sur une branche estran/…, la pousse
+# sans jamais forcer et ouvre la demande de fusion : c'est vous qui fusionnez. Le jeton
+# (secret du coffre) doit être limité à ce seul dépôt : sur GitHub, un « fine-grained
+# token » avec Contents et Pull requests en lecture et écriture. Pour lancer les tests
+# dans le bac à sable, ajoutez au réseau du projet ce que l'installation demande
+# (par exemple pypi.org et files.pythonhosted.org).
+depots: {}
+#  estran:
+#    url: https://github.com/moi/mon-depot
+#    secret: github_jeton_estran        # variable GITHUB_JETON_ESTRAN en attendant le coffre
+#    branche_base: main
+#    projets: []                        # vide = tous les projets
+#    brouillon: false                   # demandes de fusion en brouillon
