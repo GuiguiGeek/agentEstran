@@ -262,6 +262,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   connues restent bloquées partout). Un point non créé ouvre désormais une alerte
   (`regles.sauvegarde`) et apparaît dans la page « Sauvegardes », qui permet de lever un faux
   positif par son empreinte et de réessayer.
+- Application de bureau : les pages Coûts, Machine et Observation plantaient (« Cannot
+  assign to read only property 'constructor' ») parce que Tauri gelait `Object.prototype`
+  (`freezePrototype`), ce que les graphiques ECharts ne supportent pas. Réglage désactivé
+  (ADR 0056).
 - `evals/performance/mesurer.py` attendait sans fin le tableau de bord depuis l'ajout du
   mot de passe de l'interface : il désactive l'authentification de son installation de test.
 - Une panne entre la conclusion de la validation et la clôture d'une boucle laissait la
