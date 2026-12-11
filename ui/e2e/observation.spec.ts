@@ -97,11 +97,18 @@ test("EF-VIS-07 09 10 mémoire, flux du kanban et inter-agents", async ({ page }
 test("EF-TDB-06 une carte terminée affiche son reçu", async ({ page }) => {
   await page.goto("/#/kanban");
   await expect(page.getByRole("heading", { level: 1, name: "Kanban" })).toBeVisible();
+  await expect(
+    page.getByRole("article", { name: "Mesurer la recherche RAG" }).getByText("Rappel à 10 mesuré : 0,86 (cible 0,82)."),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Reçu de « Mesurer la recherche RAG »" }).click();
   const fenetre = page.getByRole("dialog", { name: "Reçu de « Mesurer la recherche RAG »" });
   await expect(fenetre.getByText("claude-standard")).toBeVisible();
   await expect(fenetre.getByText("Garder le plein texte flou pour les noms propres.")).toBeVisible();
-  await expect(fenetre.getByText("docs/recette/lot-1.md")).toBeVisible();
+  await expect(fenetre.getByText("docs/recette/lot-1.md", { exact: true })).toBeVisible();
+  // ADR 0057 : le livrable se lit sur la carte et dans le reçu, avec l'historique des tours.
+  await expect(fenetre.getByText("Rappel à 10 mesuré : 0,86 (cible 0,82).").first()).toBeVisible();
+  await fenetre.getByText("Historique des tours (2)").click();
+  await expect(fenetre.getByText("Rappel à 10 : 0,82 attendu.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(fenetre).toHaveCount(0);
 });

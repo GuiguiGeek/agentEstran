@@ -261,6 +261,16 @@ async def _memoire_kanban_messages(dossier: DossierDonnees) -> None:
     try:
         carte = await kanban.creer(Carte(projet="Estran", titre="Mesurer la recherche RAG"))
         boucle = await journal.ouvrir_boucle(carte, "standard")
+        chemin = {"chemin": "docs/recette/lot-1.md"}
+        lecture = {"id": "a1", "nom": "lire_fichier", "arguments": chemin}
+        await journal.enregistrer_tour(boucle, 1, [
+            {"role": "assistant", "contenu": "Je lis le plan de recette.",
+             "appels_outils": [lecture]},
+            {"role": "tool", "contenu": "Rappel à 10 : 0,82 attendu.", "id_appel": "a1"},
+        ], [lecture])  # fmt: skip
+        await journal.enregistrer_tour(boucle, 2, [
+            {"role": "assistant", "contenu": "Rappel à 10 mesuré : 0,86 (cible 0,82)."},
+        ], [])  # fmt: skip
         await journal.cloturer_boucle(boucle, StatutBoucle.TERMINEE, Recu(
             carte=carte, boucle=boucle, statut=StatutBoucle.TERMINEE, niveau="standard",
             modeles=["claude-standard"], debut=MAINTENANT - timedelta(minutes=30),

@@ -34,6 +34,7 @@ __all__ = [
     "Filtres",
     "carte_composants",
     "chronologie",
+    "livrables_cartes",
     "recus_carte",
     "trace",
     "vue_contexte",
@@ -611,10 +612,94 @@ def recus_carte(dossier: DossierDonnees, agent: str, id_carte: str) -> list[dict
                     donnees = json.loads(magasin.lire(recu))
                 except (OSError, ValueError, KeyError):
                     donnees = None
+            tours = _tours_boucle(cnx, magasin, id_boucle)
+            if donnees is not None and not donnees.get("resultat"):
+                # Reçu antérieur à l'ADR 0057 : le livrable se relit dans le dernier tour.
+                donnees["resultat"] = _livrable_des_tours(tours)
             resultat.append({
                 "boucle": id_boucle, "debut": _iso(debut), "statut": statut, "recu": donnees,
+                "tours": tours,
             })  # fmt: skip
     return resultat
+
+
+def livrables_cartes(
+    dossier: DossierDonnees, agent: str, ids: list[str], longueur: int = 600
+) -> dict[str, str]:
+    """Extrait du livrable de la dernière boucle close de chaque carte (vue kanban)."""
+    if not ids:
+        return {}
+    magasin = MagasinObjets(dossier.objets)
+    livrables: dict[str, str] = {}
+    with _lecture(dossier.agent_db(agent)) as cnx:
+        marques = ",".join("?" * len(ids))
+        for id_carte, id_boucle, recu in _requete(
+            cnx,
+            f"SELECT carte_id, id, recu FROM boucle WHERE carte_id IN ({marques}) "
+            "AND recu IS NOT NULL ORDER BY debut",
+            ids,
+        ):
+            try:
+                donnees = json.loads(magasin.lire(recu))
+            except (OSError, ValueError, KeyError):
+                continue
+            texte = str(donnees.get("resultat") or "") if isinstance(donnees, dict) else ""
+            if not texte:
+                texte = _livrable_des_tours(_tours_boucle(cnx, magasin, id_boucle))
+            if texte:  # la plus récente l'emporte (tri par début)
+                livrables[id_carte] = (
+                    texte if len(texte) <= longueur else texte[:longueur].rstrip() + " …"
+                )
+    return livrables
+
+
+#: Longueur (caractères) d'un message de tour servi à l'interface.
+LONGUEUR_MESSAGE_TOUR = 8000
+
+
+def _tours_boucle(
+    cnx: sqlite3.Connection | None, magasin: MagasinObjets, id_boucle: str
+) -> list[dict[str, Any]]:
+    """Historique des tours d'une boucle : réponses du modèle, appels et résultats d'outils."""
+    tours: list[dict[str, Any]] = []
+    for rang, empreinte in _requete(
+        cnx, "SELECT rang, messages FROM tour WHERE boucle_id = ? ORDER BY rang", (id_boucle,)
+    ):
+        messages: list[dict[str, Any]] = []
+        if empreinte:
+            try:
+                bruts = json.loads(magasin.lire(empreinte))
+            except (OSError, ValueError, KeyError):
+                bruts = []
+            for m in bruts if isinstance(bruts, list) else []:
+                if not isinstance(m, dict):
+                    continue
+                contenu = m.get("contenu")
+                texte = (
+                    contenu if isinstance(contenu, str) else json.dumps(contenu, ensure_ascii=False)
+                )
+                if len(texte) > LONGUEUR_MESSAGE_TOUR:
+                    reste = len(texte) - LONGUEUR_MESSAGE_TOUR
+                    texte = texte[:LONGUEUR_MESSAGE_TOUR] + f"\n[… {reste} caractères tronqués]"
+                messages.append({
+                    "role": str(m.get("role", "")),
+                    "contenu": texte,
+                    "appels_outils": [
+                        {"nom": a.get("nom"), "arguments": a.get("arguments")}
+                        for a in m.get("appels_outils") or [] if isinstance(a, dict)
+                    ],
+                })  # fmt: skip
+        tours.append({"rang": rang, "messages": messages})
+    return tours
+
+
+def _livrable_des_tours(tours: list[dict[str, Any]]) -> str:
+    """Dernière réponse du modèle sans appel d'outil : la réponse finale de la boucle."""
+    for tour in reversed(tours):
+        for m in reversed(tour["messages"]):
+            if m["role"] == "assistant" and not m["appels_outils"] and m["contenu"].strip():
+                return str(m["contenu"])
+    return ""
 
 
 # --- Inter-agents (EF-VIS-10) -----------------------------------------------------------
