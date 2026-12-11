@@ -197,6 +197,13 @@ class NouveauPoint(BaseModel):
     nom: str = Field(min_length=1, max_length=80)
 
 
+class EmpreintesAutorisees(BaseModel):
+    """Faux positifs du scanner de secrets à lever (empreintes SHA-256, jamais les valeurs)."""
+
+    empreintes: list[str] = Field(min_length=1, max_length=500)
+    motif: str = Field(default="faux positif", max_length=120)
+
+
 class LiaisonDepot(BaseModel):
     url: str = Field(min_length=1, max_length=500)
     #: Vide : garder le jeton déjà rangé dans le coffre.
@@ -1147,9 +1154,24 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     @app.get("/api/sauvegardes")
     async def sauvegardes() -> dict[str, Any]:
         if contexte.points is None:
-            return {"disponible": False, "points": []}
-        points = await asyncio.to_thread(lambda: service_points().lister())
-        return {"disponible": True, "points": [info_point(p) for p in points]}
+            return {"disponible": False, "points": [], "echec": None}
+        service = service_points()
+        points = await asyncio.to_thread(service.lister)
+        echec = await asyncio.to_thread(service.dernier_echec)
+        return {"disponible": True, "points": [info_point(p) for p in points], "echec": echec}
+
+    @app.post("/api/sauvegardes/autoriser")
+    async def autoriser_empreintes(autorisation: EmpreintesAutorisees) -> dict[str, Any]:
+        """Lève des faux positifs : les empreintes vont dans ``.secrets-autorises`` (ADR 0058)."""
+        service = service_points()
+        try:
+            ajoutees = await asyncio.to_thread(
+                service.autoriser, autorisation.empreintes, autorisation.motif
+            )
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        signaler("sauvegarde.autorisation", empreintes=ajoutees)
+        return {"ajoutees": ajoutees}
 
     @app.post("/api/sauvegardes", status_code=201)
     async def creer_point(nouveau: NouveauPoint) -> dict[str, Any]:

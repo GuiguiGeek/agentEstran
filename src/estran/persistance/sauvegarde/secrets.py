@@ -13,6 +13,15 @@ Les empreintes SHA-256 (hexadécimal en minuscules) et les ULID (majuscules) ne 
 la règle d'entropie : ils ne mêlent pas les deux casses. Les chemins sont découpés en
 segments, jugés chacun pour soi.
 
+Les identifiants tirés au hasard par les fournisseurs de modèles ressemblent à des clés mais
+n'en sont pas (ADR 0058) : la règle d'entropie ne s'applique pas à la valeur d'un champ
+d'identifiant connu (``id``, ``tool_call_id``, ``signature``…, voir ``CHAMPS_IDENTIFIANTS``),
+ni à un jeton qui porte un préfixe d'identifiant connu (``chatcmpl-``, ``call_``,
+``toolu_``…). llama.cpp, par exemple, tire les identifiants d'appel d'outil parmi
+62 caractères sur 32 positions : deux fois sur trois, l'entropie dépasse le seuil. Les
+motifs de clés connus, les mots de passe et les identifiants d'URL restent vérifiés partout,
+y compris dans ces champs.
+
 Un faux positif se lève en ajoutant l'empreinte SHA-256 de la valeur détectée au fichier
 ``.secrets-autorises`` du dépôt d'état (une empreinte par ligne, ``#`` pour un commentaire).
 La valeur elle-même n'est jamais affichée ni écrite : seules son empreinte et sa position le
@@ -74,12 +83,42 @@ def _empreinte(valeur: str) -> str:
     return hashlib.sha256(valeur.encode("utf-8")).hexdigest()
 
 
+#: Champs (JSON, YAML, ``cle=valeur``) dont la valeur est un identifiant tiré au hasard par un
+#: fournisseur de modèles ou par Estran : pas de règle d'entropie sur leur valeur.
+CHAMPS_IDENTIFIANTS = frozenset(
+    {
+        "id", "call_id", "tool_call_id", "tool_use_id", "id_appel", "response_id",
+        "previous_response_id", "request_id", "system_fingerprint", "signature",
+        "thought_signature", "thoughtsignature", "encrypted_content", "cle_idempotence",
+    }
+)  # fmt: skip
+#: Préfixes d'identifiants des fournisseurs (OpenAI, Anthropic, llama.cpp, vLLM…).
+PREFIXES_IDENTIFIANTS = (
+    "chatcmpl-", "cmpl-", "call_", "call-", "toolu_", "msg_", "resp_", "req_", "fc_", "rs_",
+    "run_", "batch_",
+)  # fmt: skip
+#: Fenêtre de texte, avant un jeton, où chercher le nom du champ qui le porte.
+_FENETRE_CHAMP = 80
+_CHAMP_AVANT = re.compile(
+    r"(?:\\*[\"'])?(?P<champ>[A-Za-z_][A-Za-z0-9_]*)(?:\\*[\"'])?\s*[:=]\s*(?:\\*[\"'])?$"
+)
+
+
+def _champ_identifiant(texte: str, debut: int) -> bool:
+    """Le jeton qui commence à ``debut`` est-il la valeur d'un champ d'identifiant ?"""
+    m = _CHAMP_AVANT.search(texte[max(0, debut - _FENETRE_CHAMP) : debut])
+    return m is not None and m.group("champ").lower() in CHAMPS_IDENTIFIANTS
+
+
 _ULID = re.compile(r"[0-9A-HJKMNP-TV-Z]{26}")
 _HEXA = re.compile(r"[0-9a-f]+")
 
 
 def _jeton_suspect(jeton: str) -> bool:
     nu = jeton.rstrip("=")
+    if nu.lower().startswith(PREFIXES_IDENTIFIANTS):
+        # Identifiant de réponse ou d'appel d'outil d'un fournisseur (« chatcmpl-… »).
+        return False
     morceaux = re.split(r"[-_]", nu)
     if len(morceaux) >= 3 and max(len(m) for m in morceaux) < 20:
         # Mots reliés par des tirets (« 20261208T213529Z-apres-restauration-6d1f… ») :
@@ -133,6 +172,8 @@ class ScannerSecrets:
         for m in _URL_AVEC_IDENTIFIANTS.finditer(texte):
             ajouter(m.start(), "identifiants dans une URL", m.group("valeur"))
         for m in _JETON.finditer(texte):
+            if _champ_identifiant(texte, m.start()):
+                continue
             # Un chemin (« agents/alpha/kanban/cartes/01J… ») n'est pas une clé : chaque
             # segment est jugé séparément.
             position = m.start()
