@@ -322,6 +322,8 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   toujours envoyés sous forme d'objet (erreur 500 du gabarit Jinja de Qwen sous llama.cpp,
   refus de Gemini en repli) ; détail lisible des erreurs du fournisseur ; un morceau de
   fichier envoyé en mode « remplacer » après des écritures sur ce fichier est refusé.
+- Approbations : champ « Consigne pour l'agent en cas de refus » dans l'interface ; le
+  commentaire est remis au modèle avec le refus (l'API l'acceptait déjà).
 - Points de sauvegarde de fin de carte bloqués avec un modèle local llama.cpp (ADR 0058) :
   ses identifiants d'appel d'outil, tirés au hasard, passaient pour des secrets. Le scanner
   ignore l'entropie des champs d'identifiant et des préfixes de fournisseur connus (les clés
