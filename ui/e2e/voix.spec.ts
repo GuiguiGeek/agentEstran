@@ -1,4 +1,4 @@
-// Dialogue vocal (ADR 0062) : dicter une demande (micro simulé, transcription simulée), la
+// Dialogue vocal (ADR 0074) : dicter une demande (micro simulé, transcription simulée), la
 // réponse s'affiche et peut être écoutée ; réglages de la voix dans Apparence, sans défaut axe.
 
 import AxeBuilder from "@axe-core/playwright";

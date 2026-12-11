@@ -1,4 +1,4 @@
-"""Tâches planifiées : créer, modifier, activer et supprimer un déclencheur (ADR 0060).
+"""Tâches planifiées : créer, modifier, activer et supprimer un déclencheur (ADR 0072).
 
 - ``GET /api/planification/declencheurs`` : définitions lues dans le fichier, superviseur
   en marche ou non ;

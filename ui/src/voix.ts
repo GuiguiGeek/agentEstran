@@ -1,4 +1,4 @@
-// Dialogue vocal (ADR 0062) : lecture à voix haute par les voix du système (speechSynthesis,
+// Dialogue vocal (ADR 0074) : lecture à voix haute par les voix du système (speechSynthesis,
 // locales et gratuites, y compris dans la fenêtre de bureau WebView2) ; dictée enregistrée au
 // micro puis transcrite par un serveur Whisper local, ou, à défaut, par la reconnaissance du
 // navigateur quand il en a une.

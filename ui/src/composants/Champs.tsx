@@ -17,6 +17,7 @@ import {
   TextField,
 } from "react-aria-components";
 import type { Key } from "react-aria-components";
+import { useId, useState } from "react";
 
 type Option = { id: string; libelle: string };
 
@@ -113,5 +114,72 @@ export function Choix(props: {
         </Radio>
       ))}
     </RadioGroup>
+  );
+}
+
+/**
+ * Liste de valeurs courtes en étiquettes : chaque valeur a son bouton « Retirer », une zone
+ * de saisie en ajoute une (Entrée ou bouton). Groupe nommé par le libellé (RGAA 11.5).
+ */
+export function Etiquettes(props: {
+  label: string;
+  valeurs: string[];
+  onChange: (valeurs: string[]) => void;
+  aide?: string;
+  erreur?: string;
+}) {
+  const [saisie, setSaisie] = useState("");
+  const idGroupe = useId();
+  const valide = saisie.trim() !== "" && !props.valeurs.includes(saisie.trim());
+  const ajouter = () => {
+    if (!valide) return;
+    props.onChange([...props.valeurs, saisie.trim()]);
+    setSaisie("");
+  };
+  return (
+    <div className="champ etiquettes" role="group" aria-labelledby={idGroupe}>
+      <span id={idGroupe} className="legende">
+        {props.label}
+      </span>
+      {props.valeurs.length ? (
+        <ul className="pastilles" aria-label={`${props.label} : valeurs`}>
+          {props.valeurs.map((v, i) => (
+            <li key={`${v}-${i}`} className="etiquette">
+              <span>{v}</span>
+              <Button
+                className="bouton etiquette-retirer"
+                aria-label={`Retirer « ${v} »`}
+                onPress={() => props.onChange(props.valeurs.filter((_, j) => j !== i))}
+              >
+                <span aria-hidden="true">×</span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="petit attenue">Aucune valeur.</p>
+      )}
+      <div className="etiquettes-ajout">
+        <TextField
+          className="champ"
+          aria-label={`Ajouter dans ${props.label.toLowerCase()}`}
+          value={saisie}
+          onChange={setSaisie}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              ajouter();
+            }
+          }}
+        >
+          <Input placeholder="Ajouter…" />
+        </TextField>
+        <Button className="bouton secondaire petit-bouton" isDisabled={!valide} onPress={ajouter}>
+          Ajouter
+        </Button>
+      </div>
+      {props.aide ? <p className="petit attenue">{props.aide}</p> : null}
+      {props.erreur ? <p className="champ-erreur">{props.erreur}</p> : null}
+    </div>
   );
 }

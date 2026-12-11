@@ -243,7 +243,7 @@
     },
     "Voix": {
       "additionalProperties": false,
-      "description": "Dialogue vocal (ADR 0062) : dictée par un serveur Whisper local, lecture par les voix\ndu système. Rien ne part sur Internet sauf si le navigateur le fait lui-même.",
+      "description": "Dialogue vocal (ADR 0074) : dictée par un serveur Whisper local, lecture par les voix\ndu système. Rien ne part sur Internet sauf si le navigateur le fait lui-même.",
       "properties": {
         "transcription_adresse": {
           "anyOf": [

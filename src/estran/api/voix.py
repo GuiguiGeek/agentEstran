@@ -1,4 +1,4 @@
-"""Dialogue vocal : transcription de la voix par un serveur Whisper local (ADR 0062).
+"""Dialogue vocal : transcription de la voix par un serveur Whisper local (ADR 0074).
 
 - ``GET /api/voix`` : réglages de la section ``voix`` d'``interface.yaml`` et disponibilité de
   la transcription locale ;

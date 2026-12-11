@@ -137,7 +137,7 @@ class Actualisation(Strict):
 
 
 class Voix(Strict):
-    """Dialogue vocal (ADR 0062) : dictée par un serveur Whisper local, lecture par les voix
+    """Dialogue vocal (ADR 0074) : dictée par un serveur Whisper local, lecture par les voix
     du système. Rien ne part sur Internet sauf si le navigateur le fait lui-même."""
 
     transcription_adresse: str | None = Field(

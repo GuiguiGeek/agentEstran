@@ -6,7 +6,7 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 - ``GET /api/agents/{agent}/kanban``, ``POST …/cartes``, ``POST …/cartes/{id}/transition`` ;
 - ``POST /api/demandes/proposer`` : agent et carte proposés pour une demande en langage
   courant (ADR 0059, voir :mod:`estran.api.demandes`) ; ``POST /api/demandes`` et
-  ``…/executer`` : réponse et actions proposées puis exécutées (ADR 0061, voir
+  ``…/executer`` : réponse et actions proposées puis exécutées (ADR 0073, voir
   :mod:`estran.api.pilotage`) ;
 - ``POST /api/agents/{agent}/commandes`` : suspendre, reprendre, message (superviseur requis) ;
 - ``POST /api/agents``, ``POST /api/agents/{agent}/cloner``, ``PUT …/suspension``,
@@ -578,11 +578,24 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     async def kanban(agent: str, projet: str | None = None) -> dict[str, Any]:
         agent_connu(agent)
         cartes = await contexte.kanban(agent).lister(projet=projet)
+        # Livrable visible sur les cartes conclues (ADR 0057).
+        conclues = [c.id for c in cartes if c.etat in (EtatCarte.TERMINE, EtatCarte.BLOQUE)]
+        livrables = await asyncio.to_thread(
+            vues.livrables_cartes, contexte.dossier, agent, conclues[-200:]
+        )
+        donnees_cartes = []
+        for c in cartes:
+            d = carte_vers_dict(c)
+            if c.id in livrables:
+                d["livrable"] = livrables[c.id]
+            donnees_cartes.append(d)
         return {
             "agent": agent,
+            # Borne visible des tentatives d'une carte : la première, plus les escalades.
+            "tentatives_max": 1 + await asyncio.to_thread(_plafond_escalades, contexte.config),
             "etats": [{"id": e.value, "libelle": LIBELLES_ETATS[e]} for e in EtatCarte],
             "projets": sorted({c.projet for c in cartes}),
-            "cartes": [carte_vers_dict(c) for c in cartes],
+            "cartes": donnees_cartes,
         }
 
     @app.post("/api/agents/{agent}/cartes", status_code=201)
@@ -1060,6 +1073,34 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         liste = await asyncio.to_thread(vues.recus_carte, contexte.dossier, nom, id_carte)
         return {"recus": liste}
 
+    @app.get("/api/agents/{agent}/cartes/{id_carte}/detail")
+    async def detail_carte(agent: str, id_carte: str) -> dict[str, Any]:
+        """Tout ce que la carte a produit (ADR 0060) : boucles avec reçu et tours, actions,
+        fichiers, notifications et demandes d'approbation."""
+        nom = agent_connu(agent)
+        try:
+            carte = await contexte.kanban(nom).lire(id_carte)
+        except CarteIntrouvable:
+            raise HTTPException(404, "Carte introuvable.") from None
+        detail = await asyncio.to_thread(vues.detail_carte, contexte.dossier, nom, id_carte)
+        return {"carte": carte_vers_dict(carte), **detail}
+
+    @app.get("/api/agents/{agent}/cartes/{id_carte}/fichier")
+    async def fichier_carte(agent: str, id_carte: str, chemin: str) -> dict[str, Any]:
+        """Contenu d'un fichier écrit par la carte (ADR 0060). Seuls les chemins que ses
+        actions ont écrits sont servis, résolus dans les dossiers autorisés de l'agent."""
+        nom = agent_connu(agent)
+        try:
+            carte = await contexte.kanban(nom).lire(id_carte)
+        except CarteIntrouvable:
+            raise HTTPException(404, "Carte introuvable.") from None
+        try:
+            return await asyncio.to_thread(
+                vues.fichier_carte, contexte.dossier, contexte.config, nom, carte, chemin
+            )
+        except vues.FichierIndisponible as exc:
+            raise HTTPException(exc.statut, str(exc)) from None
+
     # --- Journal -------------------------------------------------------------------------
 
     signalements: list[float] = []
@@ -1380,3 +1421,13 @@ pnpm build</code></pre>
 </body>
 </html>
 """
+
+
+def _plafond_escalades(dossier_config: Path) -> int:
+    """Plafond d'escalades de ``routage.yaml`` ; illisible, la valeur par défaut."""
+    from estran.core.routage import ConfigRoutage, charger_routage
+
+    try:
+        return charger_routage(dossier_config / "routage.yaml").plafond_escalades
+    except Exception:  # la configuration est signalée ailleurs ; le kanban reste lisible
+        return ConfigRoutage().plafond_escalades

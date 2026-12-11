@@ -1,4 +1,4 @@
-"""Dialogue vocal : transcription relayée au serveur Whisper local (ADR 0062)."""
+"""Dialogue vocal : transcription relayée au serveur Whisper local (ADR 0074)."""
 
 from __future__ import annotations
 

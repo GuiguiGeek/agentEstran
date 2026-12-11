@@ -1,4 +1,4 @@
-// Réglages du dialogue vocal (interface.yaml, section voix, ADR 0062) : serveur de transcription
+// Réglages du dialogue vocal (interface.yaml, section voix, ADR 0074) : serveur de transcription
 // local, langue, lecture automatique, voix et vitesse de lecture, avec un essai d'écoute.
 
 import { useEffect, useState } from "react";

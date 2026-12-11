@@ -1,4 +1,4 @@
-# ADR 0062 : dialogue vocal, dictée locale et lecture par les voix du système
+# ADR 0074 : dialogue vocal, dictée locale et lecture par les voix du système
 
 - Statut : proposée
 - Date : 2026-12-11
@@ -37,7 +37,7 @@ Constats (décembre 2026) :
    du serveur, langue, lecture automatique, voix, vitesse ; page Apparence > Voix.
 5. **Mode conversation** : la demande dictée part dès la fin de la dictée et la réponse est
    lue (réponse, agent proposé, actions faisables). Rien n'est exécuté sans validation
-   (ADR 0061) : la validation reste un clic.
+   (ADR 0073) : la validation reste un clic.
 
 ## Conséquences
 

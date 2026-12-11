@@ -1,4 +1,4 @@
-// Tâches planifiées en clair (ADR 0060) : la fiche dit d'abord ce que la tâche fera, une tâche
+// Tâches planifiées en clair (ADR 0072) : la fiche dit d'abord ce que la tâche fera, une tâche
 // se crée, se modifie, se désactive et se supprime depuis l'interface. Sans défaut axe-core.
 
 import AxeBuilder from "@axe-core/playwright";

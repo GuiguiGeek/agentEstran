@@ -39,6 +39,8 @@ export type Carte = {
   nb_escalades: number;
   verrou_agent?: string | null;
   transitions: string[];
+  /** Extrait du livrable de la dernière boucle, pour une carte conclue (ADR 0057). */
+  livrable?: string;
 };
 
 export type Kanban = {
@@ -46,6 +48,8 @@ export type Kanban = {
   etats: { id: string; libelle: string }[];
   projets: string[];
   cartes: Carte[];
+  /** Tentatives au plus par carte : la première, plus les escalades de routage.yaml. */
+  tentatives_max?: number;
 };
 
 export type Span = {
@@ -90,7 +94,7 @@ export type ConfigInterface = {
   voix?: ReglagesVoix;
 };
 
-/** Dialogue vocal (interface.yaml, ADR 0062). */
+/** Dialogue vocal (interface.yaml, ADR 0074). */
 export type ReglagesVoix = {
   transcription_adresse: string | null;
   transcription_format: "whisper.cpp" | "openai";
@@ -335,10 +339,59 @@ export type VueInterAgents = {
   forum: { auteur: string; canal: string; instant: string | null; type: string; extrait: string }[];
 };
 
+export type MessageTour = {
+  role: string;
+  contenu: string;
+  appels_outils: { nom?: string; arguments?: unknown }[];
+};
+
+/** Tout ce qu'une carte a produit (ADR 0060). */
+export type DetailCarte = {
+  carte: Carte;
+  boucles: RecuBoucle[];
+  actions: {
+    boucle: string;
+    outil: string;
+    statut: string;
+    date: string | null;
+    parametres: Record<string, unknown>;
+    resultat: string;
+  }[];
+  fichiers: { chemin: string; operation: "ecrit" | "supprime"; date: string | null }[];
+  notifications: { texte: string; statut: string; date: string | null }[];
+  approbations: {
+    id: string;
+    nature: string;
+    outil: string | null;
+    parametres: Record<string, unknown> | null;
+    categories: string[] | null;
+    raison: string;
+    consequences: string;
+    cout_estime: number | null;
+    cree_le: string | null;
+    expiration: string | null;
+    reponse: string | null;
+    auteur: string | null;
+    canal: string | null;
+    commentaire: string;
+    repondu_le: string | null;
+  }[];
+};
+
+export type FichierCarte = {
+  chemin: string;
+  taille: number;
+  tronque: boolean;
+  binaire: boolean;
+  contenu: string;
+};
+
 export type RecuBoucle = {
   boucle: string;
   debut: string | null;
   statut: string;
+  /** Historique des tours : réponses du modèle, appels et résultats d'outils. */
+  tours?: { rang: number; messages: MessageTour[] }[];
   recu: {
     statut: string;
     motif?: string;
@@ -352,6 +405,11 @@ export type RecuBoucle = {
     actions?: Record<string, unknown>[];
     decisions?: Record<string, unknown>[];
     sources?: string[];
+    /** Livrable : la réponse finale de la boucle (ADR 0057). */
+    resultat?: string;
+    verdict?: { valide: boolean; score: number; motif: string } | null;
+    delegations?: Record<string, unknown>[];
+    sous_agents?: Record<string, unknown>[];
   } | null;
 };
 
@@ -808,6 +866,14 @@ export const api = {
   vueMemoire: (f: FiltresVue) => requete<VueMemoire>(`/api/vues/memoire?${parametresVue(f)}`),
   vueKanban: (f: FiltresVue) => requete<VueKanban>(`/api/vues/kanban?${parametresVue(f)}`),
   vueInterAgents: (f: FiltresVue) => requete<VueInterAgents>(`/api/vues/inter-agents?${parametresVue(f)}`),
+  detailCarte: (agent: string, carte: string) =>
+    requete<DetailCarte>(
+      `/api/agents/${encodeURIComponent(agent)}/cartes/${encodeURIComponent(carte)}/detail`,
+    ),
+  fichierCarte: (agent: string, carte: string, chemin: string) =>
+    requete<FichierCarte>(
+      `/api/agents/${encodeURIComponent(agent)}/cartes/${encodeURIComponent(carte)}/fichier?chemin=${encodeURIComponent(chemin)}`,
+    ),
   recus: (agent: string, carte: string) =>
     requete<{ recus: RecuBoucle[] }>(
       `/api/agents/${encodeURIComponent(agent)}/cartes/${encodeURIComponent(carte)}/recus`,
@@ -1135,7 +1201,7 @@ export const apiDemandes = {
     }),
 };
 
-// --- Tâches planifiées : définitions et écriture (ADR 0060) -------------------------------
+// --- Tâches planifiées : définitions et écriture (ADR 0072) -------------------------------
 
 export type ModeleCarteTache = {
   projet: string;
@@ -1176,7 +1242,7 @@ export const apiTaches = {
   supprimer: (nom: string) => requete<{ supprime: boolean }>(cheminTache(nom), { method: "DELETE" }),
 };
 
-// --- Dialogue vocal (ADR 0062) --------------------------------------------------------------
+// --- Dialogue vocal (ADR 0074) --------------------------------------------------------------
 
 export const apiVoix = {
   reglages: () => requete<ReglagesVoix & { transcription: boolean; aide: string }>("/api/voix"),
