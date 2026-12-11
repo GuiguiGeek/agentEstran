@@ -29,6 +29,7 @@ from estran.modules.outils.fichiers import (
     ListerDossier,
     SupprimerFichier,
 )
+from estran.modules.outils.git import GitEnregistrer, GitEtat, GitPreparer, GitPublier
 from estran.modules.outils.internes import (
     ChercherDocuments,
     CreerCarte,
@@ -48,6 +49,10 @@ __all__ = [
     "EnvoyerMessageAgent",
     "ExecuterCode",
     "ExecuterCommande",
+    "GitEnregistrer",
+    "GitEtat",
+    "GitPreparer",
+    "GitPublier",
     "LireFichier",
     "LirePage",
     "ListerCartes",

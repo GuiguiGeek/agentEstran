@@ -48,6 +48,8 @@ class RessourcesOutils:
     bus: EnvoiDirect | None = None
     #: Tour dans la file « cpu » des ressources partagées (EF-AGT-04, ADR 0040).
     file_cpu: Callable[[], AbstractAsyncContextManager[Any]] | None = None
+    #: Lecture d'un secret du coffre (jetons des dépôts git, ADR 0070) ; ``None`` = aucun.
+    lire_secret: Callable[[str], str | None] | None = None
 
     def dossier_travail(self, projet: str | None) -> Path:
         return self.dossier_agent / "travail" / nom_sur(projet or "general")

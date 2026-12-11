@@ -29,6 +29,7 @@ __all__ = [
     "ConfigBac",
     "ConfigOutils",
     "ConfigWeb",
+    "DepotGit",
     "DossierAutorise",
     "EspaceFichiers",
     "FicheOutil",
@@ -178,6 +179,64 @@ class ServeurMcp(_Strict):
             raise ErreurConfiguration(f"Serveur MCP « {nom} » : « url » est requise.")
 
 
+_URL_DEPOT = re.compile(r"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~/-]+$")
+_URL_GITHUB = re.compile(
+    r"^https://github\.com/([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100}?)(\.git)?$"
+)
+
+
+class DepotGit(_Strict):
+    """Dépôt git sur lequel les agents peuvent travailler (outils ``git_*``, ADR 0070).
+
+    Les agents clonent, committent et poussent sur des branches ``estran/…`` seulement ;
+    jamais sur la branche de base, jamais en forçant. Sur github.com, ``git_publier`` ouvre
+    aussi la demande de fusion (pull request).
+    """
+
+    actif: bool = True
+    #: Adresse HTTPS du dépôt, par exemple ``https://github.com/moi/projet``.
+    url: str
+    #: Secret du coffre : jeton d'accès limité à ce dépôt (GitHub : « fine-grained token »
+    #: avec Contents et Pull requests en lecture-écriture). Absent : lecture seule (clone
+    #: d'un dépôt public).
+    secret: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")
+    #: Branche de départ des travaux et cible des demandes de fusion.
+    branche_base: str = Field(default="main", pattern=r"^[A-Za-z0-9._/-]{1,100}$")
+    #: Projets du kanban autorisés ; vide = tous.
+    projets: list[str] = Field(default_factory=list)
+    #: Auteur des commits.
+    auteur_nom: str = Field(default="Estran", min_length=1, max_length=100)
+    auteur_email: str = Field(default="estran@localhost", pattern=r"^[^\s<>@]+@[^\s<>@]+$")
+    #: Demandes de fusion ouvertes en brouillon (« draft »).
+    brouillon: bool = False
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, valeur: str) -> str:
+        valeur = valeur.strip().rstrip("/")
+        if not _URL_DEPOT.match(valeur) or ".." in valeur:
+            raise ValueError(
+                "Adresse HTTPS attendue, sans identifiants ni paramètres, par exemple "
+                "https://github.com/moi/projet (le jeton va dans « secret »)."
+            )
+        return valeur
+
+    @field_validator("branche_base")
+    @classmethod
+    def _base(cls, valeur: str) -> str:
+        if valeur.startswith("estran/") or ".." in valeur or valeur.endswith((".lock", "/")):
+            raise ValueError(f"Branche de base invalide : « {valeur} ».")
+        return valeur
+
+    def github(self) -> tuple[str, str] | None:
+        """``(propriétaire, dépôt)`` si le dépôt est sur github.com."""
+        trouve = _URL_GITHUB.match(self.url)
+        return (trouve.group(1), trouve.group(2)) if trouve else None
+
+    def permis(self, projet: str | None) -> bool:
+        return self.actif and (not self.projets or (projet or "") in self.projets)
+
+
 class ConfigOutils(_Strict):
     """Contenu de ``config/outils.yaml``."""
 
@@ -190,6 +249,8 @@ class ConfigOutils(_Strict):
     bac_a_sable: ConfigBac = Field(default_factory=ConfigBac)
     web: ConfigWeb = Field(default_factory=ConfigWeb)
     mcp: dict[str, ServeurMcp] = Field(default_factory=dict)
+    #: Dépôts git des outils ``git_*`` (ADR 0070), par nom court.
+    depots: dict[str, DepotGit] = Field(default_factory=dict)
 
     _verifier_reseau = field_validator("reseau")(_domaines)
 
@@ -200,6 +261,11 @@ class ConfigOutils(_Strict):
                     f"Nom de serveur MCP invalide : « {nom} » (lettres, chiffres, - et _)."
                 )
             serveur.verifier(nom)
+        for nom in self.depots:
+            if not re.match(r"^[A-Za-z0-9_-]{1,40}$", nom):
+                raise ErreurConfiguration(
+                    f"Nom de dépôt invalide : « {nom} » (lettres, chiffres, - et _)."
+                )
         for projet in [None, *self.projets]:
             noms = [d.nom_montage() for d in self.dossiers_projet(projet)]
             doublons = sorted({n for n in noms if noms.count(n) > 1 or n == "travail"})

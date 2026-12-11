@@ -37,6 +37,8 @@ AUTORISES: dict[str, str] = {
     "modules/canaux/email.py": "serveur de courriel configuré (canal de secours)",
     "modules/canaux/telegram.py": "API Telegram, si le canal est configuré",
     "modules/modeles/fournisseur_litellm.py": "fournisseurs de modèles du registre",
+    "modules/outils/git.py": "API GitHub d'un dépôt déclaré dans outils.yaml (demande de "
+    "fusion), soumise à la politique",
     "modules/outils/mcp.py": "serveurs MCP déclarés dans outils.yaml",
     "modules/outils/web.py": "outils web, soumis à la politique et au bac à sable",
     "modules/rag/connecteurs_email.py": "serveur IMAP d'une source e-mail déclarée",

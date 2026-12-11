@@ -98,6 +98,70 @@
       "title": "ConfigWeb",
       "type": "object"
     },
+    "DepotGit": {
+      "additionalProperties": false,
+      "description": "Dépôt git sur lequel les agents peuvent travailler (outils ``git_*``, ADR 0070).\n\nLes agents clonent, committent et poussent sur des branches ``estran/…`` seulement ;\njamais sur la branche de base, jamais en forçant. Sur github.com, ``git_publier`` ouvre\naussi la demande de fusion (pull request).",
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "secret": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Secret"
+        },
+        "branche_base": {
+          "default": "main",
+          "pattern": "^[A-Za-z0-9._/-]{1,100}$",
+          "title": "Branche Base",
+          "type": "string"
+        },
+        "projets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Projets",
+          "type": "array"
+        },
+        "auteur_nom": {
+          "default": "Estran",
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Auteur Nom",
+          "type": "string"
+        },
+        "auteur_email": {
+          "default": "estran@localhost",
+          "pattern": "^[^\\s<>@]+@[^\\s<>@]+$",
+          "title": "Auteur Email",
+          "type": "string"
+        },
+        "brouillon": {
+          "default": false,
+          "title": "Brouillon",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "DepotGit",
+      "type": "object"
+    },
     "DossierAutorise": {
       "additionalProperties": false,
       "description": "Dossier que les outils de fichiers et le bac à sable peuvent voir (ET-SBX-03).",
@@ -341,6 +405,13 @@
         "$ref": "#/$defs/ServeurMcp"
       },
       "title": "Mcp",
+      "type": "object"
+    },
+    "depots": {
+      "additionalProperties": {
+        "$ref": "#/$defs/DepotGit"
+      },
+      "title": "Depots",
       "type": "object"
     }
   },
