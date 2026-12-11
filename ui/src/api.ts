@@ -760,7 +760,18 @@ export const api = {
   kanban: (agent: string) => requete<Kanban>(`/api/agents/${encodeURIComponent(agent)}/kanban`),
   creerCarte: (
     agent: string,
-    carte: { projet: string; titre: string; description: string; priorite: number; criteres: string[] },
+    carte: {
+      projet: string;
+      titre: string;
+      description: string;
+      priorite: number;
+      criteres: string[];
+      echeance?: string | null;
+      niveau?: string | null;
+      budget?: number | null;
+      mode_validation?: string | null;
+      sources?: string[];
+    },
   ) =>
     requete<Carte>(`/api/agents/${encodeURIComponent(agent)}/cartes`, {
       method: "POST",

@@ -9,7 +9,7 @@ import type { DemandeApprobation, EtatAgent } from "../api";
 import { ChampTexte } from "../composants/Champs";
 import { BoutonSuppression } from "../composants/Confirmation";
 import { useDirect } from "../direct";
-import { NouvelleCarte } from "./Kanban";
+import { NouvelleCarte } from "../composants/NouvelleCarte";
 import { MessageErreur } from "../composants/Erreur";
 import { useFrequence } from "../frequences";
 

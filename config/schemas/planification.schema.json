@@ -289,6 +289,13 @@
             }
           ],
           "default": null
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
         }
       },
       "required": [

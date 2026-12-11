@@ -5,24 +5,19 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Button,
   Dialog,
-  DialogTrigger,
-  Form,
-  Group,
   Heading,
-  Input,
-  Label,
   Menu,
   MenuItem,
   MenuTrigger,
   Modal,
   ModalOverlay,
-  NumberField,
   Popover,
 } from "react-aria-components";
 import { api, LIBELLES_ETATS_CARTE } from "../api";
 import type { Carte, Kanban } from "../api";
-import { ChampTexte, Liste } from "../composants/Champs";
+import { Liste } from "../composants/Champs";
 import { BoutonDetail } from "../composants/DetailCarte";
+import { NouvelleCarte } from "../composants/NouvelleCarte";
 import { useDirect } from "../direct";
 import { MessageErreur } from "../composants/Erreur";
 
@@ -93,9 +88,11 @@ export function PageKanban() {
         />
         <NouvelleCarte
           agent={courant}
+          agents={agents}
           projets={kanban?.projets ?? []}
           apres={(carte) => {
-            annoncer(`Carte « ${carte.titre} » créée dans « À faire ».`);
+            const ailleurs = carte.agent && carte.agent !== courant ? ` de ${carte.agent}` : "";
+            annoncer(`Carte « ${carte.titre} » créée dans « À faire »${ailleurs}.`);
             charger();
           }}
         />
@@ -245,110 +242,5 @@ function FicheCarte({
         </MenuTrigger>
       ) : null}
     </article>
-  );
-}
-
-export function NouvelleCarte(props: {
-  agent: string;
-  projets: string[];
-  apres: (carte: Carte) => void;
-  /** Texte du bouton ; « Nouvelle carte » par défaut. */
-  libelle?: string;
-}) {
-  const [projet, setProjet] = useState("");
-  const [titre, setTitre] = useState("");
-  const [description, setDescription] = useState("");
-  const [criteres, setCriteres] = useState("");
-  const [priorite, setPriorite] = useState(3);
-  const [erreur, setErreur] = useState<string | null>(null);
-
-  return (
-    <DialogTrigger
-      onOpenChange={(ouvert) => {
-        if (ouvert) {
-          setProjet(props.projets[0] ?? "");
-          setTitre("");
-          setDescription("");
-          setCriteres("");
-          setPriorite(3);
-          setErreur(null);
-        }
-      }}
-    >
-      <Button className="bouton">{props.libelle ?? "Nouvelle carte"}</Button>
-      <ModalOverlay className="voile" isDismissable>
-        <Modal className="fenetre">
-          <Dialog>
-            {({ close }) => (
-              <Form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  api
-                    .creerCarte(props.agent, {
-                      projet,
-                      titre,
-                      description,
-                      priorite,
-                      criteres: criteres.split("\n"),
-                    })
-                    .then((carte) => {
-                      close();
-                      props.apres(carte);
-                    })
-                    .catch((err: Error) => setErreur(err.message));
-                }}
-              >
-                <Heading slot="title">Nouvelle carte pour {props.agent}</Heading>
-                <p className="petit attenue">Les champs marqués d'un astérisque sont obligatoires.</p>
-                <ChampTexte label="Projet" valeur={projet} onChange={setProjet} requis autoFocus />
-                <ChampTexte label="Titre" valeur={titre} onChange={setTitre} requis />
-                <ChampTexte
-                  label="Description"
-                  valeur={description}
-                  onChange={setDescription}
-                  multiligne
-                />
-                <ChampTexte
-                  label="Critères d'acceptation"
-                  aide="Un critère par ligne."
-                  valeur={criteres}
-                  onChange={setCriteres}
-                  multiligne
-                />
-                <NumberField
-                  className="champ"
-                  minValue={1}
-                  maxValue={5}
-                  value={priorite}
-                  onChange={(v) => setPriorite(Number.isNaN(v) ? 3 : v)}
-                >
-                  <Label>Priorité (1 = la plus haute, 5 = la plus basse)</Label>
-                  <Group className="groupe-nombre">
-                    <Button slot="decrement" className="bouton secondaire" aria-label="Diminuer">
-                      −
-                    </Button>
-                    <Input />
-                    <Button slot="increment" className="bouton secondaire" aria-label="Augmenter">
-                      +
-                    </Button>
-                  </Group>
-                </NumberField>
-                {erreur ? (
-                  <MessageErreur message={erreur} />
-                ) : null}
-                <div className="actions">
-                  <Button className="bouton secondaire" onPress={close}>
-                    Fermer sans créer
-                  </Button>
-                  <Button type="submit" className="bouton">
-                    Créer la carte
-                  </Button>
-                </div>
-              </Form>
-            )}
-          </Dialog>
-        </Modal>
-      </ModalOverlay>
-    </DialogTrigger>
   );
 }

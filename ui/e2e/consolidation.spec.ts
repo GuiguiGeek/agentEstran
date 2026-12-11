@@ -60,8 +60,9 @@ test("EF-GUI-04 approuver et créer une tâche en deux clics depuis l'accueil", 
   // Deux clics : ouvrir le formulaire, puis créer (la saisie n'est pas un clic).
   await page.getByRole("button", { name: "Nouvelle tâche pour principal" }).click();
   const fenetre = page.getByRole("dialog", { name: "Nouvelle carte pour principal" });
-  await fenetre.getByLabel("Projet").fill("Estran");
-  await fenetre.getByLabel("Titre").fill("Tâche créée depuis l'accueil");
+  await fenetre.getByRole("textbox", { name: "Titre" }).fill("Tâche créée depuis l'accueil");
+  await fenetre.getByRole("combobox", { name: "Projet" }).fill("Estran");
+  await page.keyboard.press("Tab"); // referme les propositions de projets
   await fenetre.getByRole("button", { name: "Créer la carte" }).click();
   await expect(page.getByText("Tâche « Tâche créée depuis l'accueil » créée.")).toBeVisible();
   // Mettre en pause : un clic sur la fiche de l'agent.

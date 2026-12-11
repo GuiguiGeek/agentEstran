@@ -1458,9 +1458,7 @@ code.phrase {
 
 .volet-avance > summary {
   min-height: var(--estran-cible-taille-min);
-  display: flex;
-  align-items: center;
-  gap: var(--estran-espace-xs);
+  padding-block: var(--estran-espace-s);
   font-weight: var(--estran-typographie-graisse-titre);
   cursor: pointer;
 }
@@ -1692,4 +1690,33 @@ code.phrase {
 
 .apercu-fichier {
   margin-top: var(--estran-espace-m);
+}
+
+/* Fenêtre « Nouvelle carte » (ADR 0063). */
+
+.fenetre.fenetre-carte {
+  width: min(100%, 50rem);
+}
+
+.fenetre-carte form {
+  display: grid;
+  gap: var(--estran-espace-m);
+}
+
+.fenetre-carte .grille-12 > * > .champ {
+  margin-bottom: 0;
+}
+
+.groupe-combo {
+  display: flex;
+  gap: var(--estran-espace-xs);
+}
+
+.groupe-combo input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bouton.combo-bouton {
+  padding: 0;
 }

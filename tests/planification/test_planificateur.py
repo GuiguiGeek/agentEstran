@@ -152,6 +152,22 @@ def test_ef_pla_02_cron_cree_une_carte_depuis_son_modele(monde: Monde) -> None:
     assert etat.prochaine == datetime(2026, 12, 8, 7, 0, tzinfo=UTC)
 
 
+def test_sources_a_consulter_ajoutees_aux_consignes(monde: Monde) -> None:
+    modele = cron()
+    modele["carte"] |= {
+        "description": "Résumer.",
+        "sources": ["https://a.example", "Notes/veille.md"],
+    }
+    p = monde.planificateur({"revue": modele})
+    run(p.tic())
+    monde.horloge.avancer(hours=1, seconds=5)
+    run(p.tic())
+    (carte,) = monde.cartes()
+    assert carte.description.startswith(
+        "Résumer.\n\nSources à consulter :\n- https://a.example\n- Notes/veille.md\n\n---\n"
+    )
+
+
 def test_ef_pla_01_chevauchement_ignore_puis_reprend(monde: Monde) -> None:
     p = monde.planificateur({"court": cron(cron="*/10 * * * *", type="cron")})
     run(p.tic())

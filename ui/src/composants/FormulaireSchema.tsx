@@ -7,6 +7,10 @@
 import {
   Button,
   Checkbox,
+  ComboBox,
+  ListBox,
+  ListBoxItem,
+  Popover,
   FieldError,
   Input,
   Label,
@@ -22,7 +26,9 @@ import type { ReactNode } from "react";
 import { Etiquettes, Liste } from "./Champs";
 import { SaisieHoraire } from "./Horaire";
 import { chercher, dans, presentationDe } from "../presentation/configuration";
-import type { Largeur, PresentationFichier } from "../presentation/configuration";
+import type { Largeur, ListeInstallation, PresentationFichier } from "../presentation/configuration";
+
+export type Listes = Partial<Record<ListeInstallation, string[]>>;
 import { libelleDe, nettoyerAide, texteValeur } from "../presentation/libelles";
 
 export type Schema = {
@@ -54,6 +60,7 @@ type Contexte = {
   aides: Record<string, string>;
   erreurs: Map<string, string[]>;
   pres: PresentationFichier;
+  listes: Listes;
   /** Valeur lue au chargement : un réglage présent dans le fichier reste à sa place. */
   initial: Valeur;
   courante: Valeur;
@@ -151,6 +158,8 @@ export function FormulaireSchema(props: {
   nom?: string;
   /** Valeur au chargement ; la valeur courante par défaut. */
   initial?: Record<string, Valeur>;
+  /** Agents, projets, modèles et niveaux de l'installation, proposés dans les champs. */
+  listes?: Listes;
 }) {
   const erreurs = new Map<string, string[]>();
   for (const e of props.erreurs) {
@@ -162,6 +171,7 @@ export function FormulaireSchema(props: {
     aides: props.aides,
     erreurs,
     pres: presentationDe(props.nom ?? ""),
+    listes: props.listes ?? {},
     initial: props.initial ?? props.valeur,
     courante: props.valeur,
     modifier: (chemin, valeur) => props.onChange(remplacer(props.valeur, chemin, valeur) as Record<string, Valeur>),
@@ -517,6 +527,23 @@ function Champ(props: {
     );
   }
 
+  const liste = chercher(ctx.pres.listes, lieu.motif);
+  const proposes = liste ? ctx.listes[liste] : undefined;
+  if (schema.type === "string" && proposes?.length) {
+    return (
+      <Cellule largeur={largeur}>
+        <ChampPropose
+          titre={titre}
+          aide={aide}
+          messages={messages}
+          valeur={typeof valeur === "string" ? valeur : ""}
+          proposes={proposes}
+          onChange={(t) => ctx.modifier(chemin, t === "" ? (nullable ? null : undefined) : t)}
+        />
+      </Cellule>
+    );
+  }
+
   if (schema.type === "string") {
     const long = controle === "texte-long" || (typeof valeur === "string" && (valeur.includes("\n") || valeur.length > 80));
     return (
@@ -797,6 +824,46 @@ function ChampLibre(props: {
       {props.aide ? <Text slot="description">{props.aide}</Text> : null}
       <FieldError className="champ-erreur">{props.messages?.join(" ; ")}</FieldError>
     </TextField>
+  );
+}
+
+/** Texte avec propositions tirées de l'installation ; une autre valeur reste permise. */
+function ChampPropose(props: {
+  titre: string;
+  aide: string;
+  messages: string[] | undefined;
+  valeur: string;
+  proposes: string[];
+  onChange: (t: string) => void;
+}) {
+  return (
+    <ComboBox
+      className="champ"
+      inputValue={props.valeur}
+      onInputChange={props.onChange}
+      allowsCustomValue
+      isInvalid={props.messages !== undefined}
+      validationBehavior="aria"
+    >
+      <Label>{props.titre}</Label>
+      <div className="groupe-combo">
+        <Input spellCheck={false} />
+        <Button className="bouton secondaire combo-bouton" aria-label="Liste des valeurs connues">
+          <span aria-hidden="true">▾</span>
+        </Button>
+      </div>
+      {props.aide ? <Text slot="description">{props.aide}</Text> : null}
+      <FieldError className="champ-erreur">{props.messages?.join(" ; ")}</FieldError>
+      <Popover className="surcouche">
+        <ListBox className="liste-options" items={props.proposes.map((p) => ({ id: p }))}>
+          {(p) => (
+            <ListBoxItem className="option" id={p.id} textValue={p.id}>
+              {p.id}
+            </ListBoxItem>
+          )}
+        </ListBox>
+      </Popover>
+    </ComboBox>
   );
 }
 
