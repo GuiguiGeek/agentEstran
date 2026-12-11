@@ -251,6 +251,9 @@ class ConfigBoucle(Strict):
     #: Relances quand la réponse finale ne contient pas le livrable (vide, ou simple annonce
     #: de fin après une notification) ; 0 désactive (ADR 0057).
     relances_livrable_max: int = Field(default=1, ge=0, le=3)
+    #: Suites demandées au modèle quand sa réponse est coupée par la limite de sortie, au
+    #: lieu de tout recommencer ; 0 désactive (ADR 0076).
+    continuations_max: int = Field(default=6, ge=0, le=20)
     #: Boucles menées en même temps par un agent, chacune sur sa carte (EF-PLA-05).
     boucles_simultanees: int = Field(default=1, ge=1, le=8)
     #: Limites quand le modèle de la carte a le profil « guide » (ADR 0075).

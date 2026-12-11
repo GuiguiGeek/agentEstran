@@ -73,6 +73,7 @@ from estran.interfaces.types import (
     PointReprise,
     Recu,
     ReponseApprobation,
+    ReponseModele,
     StatutAction,
     StatutBoucle,
     StatutEvenement,
@@ -142,7 +143,10 @@ CONSIGNES_GUIDEES = (
     "s'il y en a. Si une vérification échoue, lis l'erreur, corrige, puis vérifie encore.\n"
     "5. Ne devine pas un nom de fichier, de fonction ou d'option : cherche-le "
     "(lister_dossier, chercher_fichiers, lire_fichier).\n"
-    "6. À la fin, relis chaque critère d'acceptation et dis comment il est rempli, puis "
+    "6. Un gros fichier (plusieurs centaines de lignes) s'écrit en plusieurs appels : "
+    "ecrire_fichier pour le début, puis ecrire_fichier avec mode « ajouter » pour chaque "
+    "suite ; relis-le ensuite pour vérifier qu'il est complet.\n"
+    "7. À la fin, relis chaque critère d'acceptation et dis comment il est rempli, puis "
     "donne la réponse finale complète."
 )
 
@@ -169,6 +173,28 @@ RELANCE_LIVRABLE = (
     "le résultat complet demandé par la carte (le texte lui-même, pas un résumé ni une "
     "annonce de fin) : seule cette réponse est validée et remise au propriétaire."
 )
+
+#: Réponse coupée par la limite de sortie au milieu du texte (ADR 0076) : on demande la
+#: suite au lieu de tout refaire ; les morceaux sont recollés dans le livrable.
+RELANCE_TEXTE_TRONQUE = (
+    "Ta réponse a été coupée par la limite de longueur de sortie. Continue exactement là "
+    "où elle s'arrête, sans rien répéter ni ajouter d'introduction : ta prochaine réponse "
+    "sera collée telle quelle à la suite. Si le livrable est un gros fichier, écris-le "
+    "plutôt avec ecrire_fichier en plusieurs appels (mode « ajouter » pour les suites)."
+)
+
+#: Appel d'outil coupé par la limite de sortie (ADR 0076) : il n'est pas exécuté.
+RELANCE_APPEL_TRONQUE = (
+    "Ton appel à {outils} a été coupé par la limite de longueur de sortie : il n'a pas été "
+    "exécuté et rien n'a été écrit. Découpe le travail : écris le début du fichier avec "
+    "ecrire_fichier (quelques centaines de lignes au plus), puis la suite en plusieurs "
+    "appels ecrire_fichier avec mode « ajouter ». Relis ensuite le fichier pour vérifier "
+    "qu'il est complet."
+)
+
+#: Contenu mis dans l'historique à la place d'une réponse vide dont l'appel a été coupé :
+#: certains fournisseurs refusent un message assistant vide (Gemini).
+CONTENU_APPEL_COUPE = "(appel d'outil coupé par la limite de sortie)"
 
 #: Longueur (caractères) du livrable gardé dans le reçu.
 LONGUEUR_RESULTAT_RECU = 20_000
@@ -405,6 +431,22 @@ def _cout_annexe(etat: _Etat, ctx: Mapping[str, Any]) -> None:
         etat.sous_agents.append(dict(episode))
 
 
+def appels_complets(
+    reponse: ReponseModele,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Sépare les appels d'outils exécutables de ceux coupés par la limite de sortie.
+
+    Sur une réponse tronquée, le dernier appel est toujours tenu pour coupé (certains
+    serveurs referment le JSON d'un appel incomplet) ; des arguments qui ne sont pas un objet
+    JSON signalent aussi un appel coupé (ADR 0076)."""
+    if not reponse.tronquee:
+        return list(reponse.appels_outils), []
+    avant, dernier = reponse.appels_outils[:-1], reponse.appels_outils[-1:]
+    gardes = [a for a in avant if isinstance(a.get("arguments"), dict)]
+    coupes = [a for a in avant if not isinstance(a.get("arguments"), dict)]
+    return gardes, coupes + dernier
+
+
 def _tronquer(texte: str, maximum: int, action: str | None = None) -> str:
     """Coupe un résultat pour le contexte ; le journal garde le texte entier (EF-OUT-06)."""
     if len(texte) <= maximum:
@@ -509,6 +551,10 @@ class _Etat:
     sous_agents: list[dict[str, Any]] = field(default_factory=list)
     #: Profil du modèle de la carte (ADR 0075).
     profil: str | None = None
+    #: Suites demandées après une réponse coupée par la limite de sortie (ADR 0076).
+    continuations: int = 0
+    #: Texte des réponses coupées, à recoller devant la réponse finale (ADR 0076).
+    texte_tronque: str = ""
 
     def vers_dict(self) -> dict[str, Any]:
         return {
@@ -536,6 +582,8 @@ class _Etat:
             "outils_utilises": list(self.outils_utilises),
             "sous_agents": list(self.sous_agents),
             "profil": self.profil,
+            "continuations": self.continuations,
+            "texte_tronque": self.texte_tronque,
         }
 
     @classmethod
@@ -565,6 +613,8 @@ class _Etat:
             outils_utilises=list(d.get("outils_utilises", [])),
             sous_agents=list(d.get("sous_agents", [])),
             profil=d.get("profil"),
+            continuations=int(d.get("continuations", 0)),
+            texte_tronque=str(d.get("texte_tronque", "")),
         )
 
 
@@ -1041,6 +1091,21 @@ class BoucleAgentique:
                     )
                     etat.rang, etat.reponse_en_attente = rang, None
                     final = str(reponse["contenu"] or "")
+                    relance = self._relance_troncature(etat, reponse, final)
+                    if relance is not None:
+                        etat.continuations += 1
+                        etat.messages.append(MessageModele(role="user", contenu=relance))
+                        signaler(
+                            "boucle.suite_demandee", rang=rang, continuations=etat.continuations,
+                            appels_coupes=list(reponse.get("appels_coupes") or []),
+                        )  # fmt: skip
+                        etat.detecteur = detecteur.etat()
+                        await self._point(id_boucle, EtapeBoucle.TOURS, etat)
+                        continue
+                    if reponse.get("appels_coupes"):
+                        final = ""  # le texte ne contient que le préambule d'un appel coupé
+                    final = etat.texte_tronque + final
+                    etat.texte_tronque = ""
                     if self._relancer_livrable(etat, final):
                         etat.relances_livrable += 1
                         etat.messages.append(MessageModele(role="user", contenu=RELANCE_LIVRABLE))
@@ -1080,6 +1145,12 @@ class BoucleAgentique:
                 )
                 etat.outils_utilises.extend(str(a.get("nom", "")) for a in appels)
                 etat.messages.extend(resultats)
+                # Le modèle a changé de méthode : le texte coupé d'avant n'est plus la suite.
+                etat.texte_tronque = ""
+                relance = self._relance_troncature(etat, reponse, "")
+                if relance is not None:
+                    etat.continuations += 1
+                    etat.messages.append(MessageModele(role="user", contenu=relance))
                 etat.rang, etat.reponse_en_attente = rang, None
                 motif = detecteur.observer_tour(
                     [str(reponse.get("contenu", "")), *(str(m.contenu) for m in resultats)]
@@ -1094,6 +1165,25 @@ class BoucleAgentique:
                         f"{etat.erreurs_outils} erreurs d'outil d'affilée au niveau "
                         f"{etat.niveau} ; dernière : {str(resultats[-1].contenu)[:300]}"
                     )
+
+    def _relance_troncature(
+        self, etat: _Etat, reponse: Mapping[str, Any], texte: str
+    ) -> str | None:
+        """Message qui demande la suite d'une réponse coupée par la limite de sortie, ou
+        ``None`` (réponse complète, ou suites épuisées : on garde ce qu'on a, ADR 0076).
+
+        ``texte`` coupé est mis de côté pour être recollé devant la réponse finale."""
+        if not reponse.get("tronquee"):
+            return None
+        if etat.continuations >= self.config.continuations_max:
+            return None
+        if etat.rang >= self._tours_max(etat):
+            return None
+        coupes = [str(n) for n in reponse.get("appels_coupes") or []]
+        if coupes:
+            return RELANCE_APPEL_TRONQUE.format(outils=", ".join(f"« {n} »" for n in coupes))
+        etat.texte_tronque += texte
+        return RELANCE_TEXTE_TRONQUE
 
     def _relancer_livrable(self, etat: _Etat, final: str) -> bool:
         """Réponse finale sans livrable : vide, ou simple annonce après une notification.
@@ -1143,10 +1233,23 @@ class BoucleAgentique:
         etat.tokens_sortie += r.tokens_sortie
         if not etat.modeles or etat.modeles[-1] != appel.modele:
             etat.modeles.append(appel.modele)
-        etat.reponse_en_attente = {"contenu": r.contenu, "appels_outils": r.appels_outils}
-        etat.messages.append(
-            MessageModele(role="assistant", contenu=r.contenu, appels_outils=r.appels_outils)
-        )
+        appels, coupes = appels_complets(r)
+        contenu = r.contenu
+        if coupes and not contenu.strip() and not appels:
+            contenu = CONTENU_APPEL_COUPE
+        etat.reponse_en_attente = {"contenu": r.contenu, "appels_outils": appels}
+        if r.tronquee:
+            etat.reponse_en_attente |= {
+                "tronquee": True,
+                "appels_coupes": [str(a.get("nom", "")) for a in coupes],
+            }
+            signaler(
+                "modeles.sortie_tronquee", modele=appel.modele, tokens_sortie=r.tokens_sortie,
+                appels_coupes=len(coupes),
+            )  # fmt: skip
+        # Un appel coupé n'est ni exécuté ni renvoyé : ses arguments incomplets feraient
+        # refuser tout l'historique (gabarit Jinja de llama.cpp, Gemini).
+        etat.messages.append(MessageModele(role="assistant", contenu=contenu, appels_outils=appels))
         # Réponse sauvegardée avant toute exécution : la clé de chaque appel est stable.
         await self._point(id_boucle, EtapeBoucle.TOURS, etat)
         if self._budgets is None:

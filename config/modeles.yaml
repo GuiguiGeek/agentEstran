@@ -13,8 +13,10 @@ modeles:
     fournisseur: compatible-openai
     identifiant: qwen3:8b
     point_acces: http://serveur-gpu.local:11434/v1   # Ollama ou vLLM sur la machine dédiée
-    fenetre: 32768
-    sortie_max: 8192
+    fenetre: 32768                  # mettre la valeur de -c (llama.cpp) ou num_ctx (Ollama)
+    sortie_max: 8192                # tokens au plus par réponse (max_tokens), envoyé tel quel à un
+    #                                 serveur local : avec un grand contexte, montez-le (32768 pour
+    #                                 c=262144) ; une réponse coupée est poursuivie (ADR 0076)
     prix: { entree: 0, sortie: 0, cache_lu: 0, cache_ecrit: 0 }
     capacites: [outils, sortie_structuree]
     tokenizer: estimation
