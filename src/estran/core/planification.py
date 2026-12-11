@@ -83,6 +83,7 @@ __all__ = [
     "Planificateur",
     "SourceIssues",
     "TypeDeclencheur",
+    "avec_sources",
     "charger_planification",
     "duree",
     "remplir",
@@ -110,6 +111,16 @@ def duree(texte: str | float) -> timedelta:
     if m is None:
         raise ValueError(f"durée « {texte} » invalide (exemples : 90s, 15m, 2h, 1j, 1sem)")
     return timedelta(seconds=float(m.group(1)) * _UNITES[(m.group(2) or "s").lower()])
+
+
+def avec_sources(description: str, sources: list[str]) -> str:
+    """Consignes suivies de la liste des sources à consulter (une par ligne)."""
+    propres = [s.strip() for s in sources if s.strip()]
+    if not propres:
+        return description
+    liste = "\n".join(f"- {s}" for s in propres)
+    bloc = f"Sources à consulter :\n{liste}"
+    return f"{description}\n\n{bloc}" if description else bloc
 
 
 def _fr(valeur: float, decimales: int) -> str:
@@ -150,6 +161,8 @@ class ModeleCarte(_Strict):
     echeance: str | None = None
     criteres: list[str] = Field(default_factory=list)
     mode_validation: ModeValidation | None = None
+    #: Adresses ou documents que l'agent doit consulter, ajoutés aux consignes de la carte.
+    sources: list[str] = Field(default_factory=list)
 
     @field_validator("echeance")
     @classmethod
@@ -350,7 +363,7 @@ def construire_carte(
         "donnees": donnees,
     }  # fmt: skip
     titre = " ".join(remplir(modele.titre, contexte, 120).split())[:200]
-    description = remplir(modele.description, contexte).rstrip()
+    description = avec_sources(remplir(modele.description, contexte).rstrip(), modele.sources)
     trace = f"Carte créée par le déclencheur « {nom} » ({source}) le {contexte['instant']}."
     description = f"{description}\n\n---\n{trace}" if description else trace
     if donnees:

@@ -402,3 +402,35 @@ def test_modules_javascript_servis_comme_tels() -> None:
     import estran.api.application  # noqa: F401  (règle les types au chargement)
 
     assert mimetypes.guess_type("Graphique-abc.js")[0] == "text/javascript"
+
+
+def test_nouvelle_carte_reglages_avances_et_sources(client: TestClient) -> None:
+    """Fenêtre « Nouvelle carte » repensée (ADR 0063) : réglages avancés et sources."""
+    reponse = client.post(
+        "/api/agents/principal/cartes",
+        json={
+            "projet": "site",
+            "titre": "Comparer les hébergeurs",
+            "description": "Trois offres gratuites.",
+            "echeance": "4h",
+            "niveau": "standard",
+            "budget": 0.5,
+            "mode_validation": "humain",
+            "sources": ["https://exemple.org/offres", " "],
+        },
+        headers=ECRITURE,
+    )
+    assert reponse.status_code == 201, reponse.text
+    carte = reponse.json()
+    assert carte["niveau"] == "standard" and carte["budget"] == 0.5
+    assert carte["mode_validation"] == "humain" and carte["echeance"]
+    assert carte["description"].endswith("Sources à consulter :\n- https://exemple.org/offres")
+
+
+def test_nouvelle_carte_echeance_illisible_refusee(client: TestClient) -> None:
+    reponse = client.post(
+        "/api/agents/principal/cartes",
+        json={"projet": "p", "titre": "t", "echeance": "bientôt"},
+        headers=ECRITURE,
+    )
+    assert reponse.status_code == 422

@@ -41,9 +41,10 @@ Lancer *Actions > Installateurs > Run workflow* et choisir une cible, ou toutes.
 1. `cd desktop && pnpm tauri signer generate -w ~/.tauri/estran.key` (choisir un mot de passe,
    garder la clé privée en lieu sûr : sans elle, les installations existantes ne pourront plus
    être mises à jour) ;
-2. dans *Settings > Secrets and variables > Actions* : secrets `TAURI_SIGNING_PRIVATE_KEY`
-   (contenu de `estran.key`) et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, variable
-   `TAURI_UPDATER_PUBKEY` (contenu de `estran.key.pub`).
+2. dans *Settings > Environments*, environnement `publication` (branche `main` seulement,
+   relecteur requis) : secrets `TAURI_SIGNING_PRIVATE_KEY` (contenu de `estran.key`) et
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` ; dans *Settings > Secrets and variables > Actions*,
+   variable `TAURI_UPDATER_PUBKEY` (contenu de `estran.key.pub`).
 
 Sans certificat payant : macOS ouvre l'application après un clic droit puis « Ouvrir »
 (signature ad hoc, pas de notarisation) ; Windows SmartScreen avertit au premier lancement.

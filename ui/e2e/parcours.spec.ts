@@ -26,11 +26,10 @@ test("créer une carte puis la bloquer, au clavier", async ({ page }) => {
   await page.keyboard.press("Enter");
   const fenetre = page.getByRole("dialog");
   await expect(fenetre).toBeVisible();
-  await expect(fenetre.getByLabel("Projet")).toBeFocused();
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type("Essais");
-  await page.keyboard.press("Tab");
+  // Le titre d'abord (ADR 0063) ; le projet est prérempli avec le premier projet de l'agent.
+  await expect(fenetre.getByRole("textbox", { name: "Titre" })).toBeFocused();
   await page.keyboard.type("Carte créée au clavier");
+  await expect(fenetre.getByRole("combobox", { name: "Projet" })).not.toHaveValue("");
   await fenetre.getByRole("button", { name: "Créer la carte" }).focus();
   await page.keyboard.press("Enter");
   await expect(fenetre).toBeHidden();

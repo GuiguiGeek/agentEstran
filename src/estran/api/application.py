@@ -55,13 +55,14 @@ import sqlite3
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.staticfiles import StaticFiles
 
 from estran import __version__
@@ -86,6 +87,7 @@ from estran.api.donnees import (
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
 from estran.core.evenements import signaler
 from estran.core.liaison import TypeMessage
+from estran.core.planification import avec_sources, duree
 from estran.interfaces.erreurs import (
     CarteIntrouvable,
     ConflitConcurrent,
@@ -93,7 +95,7 @@ from estran.interfaces.erreurs import (
     ErreurPermanente,
     TransitionInterdite,
 )
-from estran.interfaces.types import Carte, EtatCarte, StatutEvenement
+from estran.interfaces.types import Carte, EtatCarte, ModeValidation, StatutEvenement
 from estran.themes.catalogue import ErreurTheme
 from estran.themes.compilateur import compiler_css
 from estran.themes.modele import ConfigInterface
@@ -142,6 +144,20 @@ class NouvelleCarte(BaseModel):
     description: str = Field(default="", max_length=20_000)
     priorite: int = Field(default=3, ge=1, le=5)
     criteres: list[str] = Field(default_factory=list)
+    #: Réglages avancés de la fenêtre « Nouvelle carte » (ADR 0063).
+    niveau: str | None = Field(default=None, max_length=100)
+    budget: float | None = Field(default=None, ge=0)
+    #: Délai relatif à la création : ``4h``, ``1j``, ``1sem``.
+    echeance: str | None = Field(default=None, max_length=20)
+    mode_validation: ModeValidation | None = None
+    sources: list[str] = Field(default_factory=list, max_length=50)
+
+    @field_validator("echeance")
+    @classmethod
+    def _echeance(cls, valeur: str | None) -> str | None:
+        if valeur:
+            duree(valeur)
+        return valeur or None
 
 
 class DemandeTransition(BaseModel):
@@ -607,9 +623,15 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             Carte(
                 projet=nouvelle.projet.strip(),
                 titre=nouvelle.titre.strip(),
-                description=nouvelle.description,
+                description=avec_sources(nouvelle.description, nouvelle.sources),
                 priorite=nouvelle.priorite,
                 criteres=criteres,
+                niveau=nouvelle.niveau or None,
+                budget=nouvelle.budget,
+                echeance=datetime.now(UTC) + duree(nouvelle.echeance)
+                if nouvelle.echeance
+                else None,
+                mode_validation=nouvelle.mode_validation,
             )
         )
         return carte_vers_dict(await tableau.lire(id_carte))

@@ -42,6 +42,19 @@ Le schéma reste la source des types et de la validation ; une **présentation**
 Tout reste en React Aria : étiquettes visibles, groupes nommés, erreurs reliées, cibles de
 44 px. Les pages ajoutées aux tests axe-core passent sur les huit thèmes.
 
+## Complément (fenêtre « Nouvelle carte » et sources)
+
+- La fenêtre de création de carte suit les mêmes principes : titre et consignes d'abord,
+  agent, projet (proposé, saisie libre gardée), échéance (« Sous 4 heures »), critères,
+  priorité ; niveau, budget, validation et sources dans « Réglages avancés ».
+  `POST /api/agents/{agent}/cartes` accepte donc `niveau`, `budget`, `echeance` (durée
+  relative, « 4h »), `mode_validation` et `sources`.
+- `sources` (carte et modèle de carte des tâches planifiées) : adresses ou documents ajoutés
+  en fin de consignes sous « Sources à consulter : ». Rien de plus côté agent : il les lit
+  comme le reste des consignes.
+- Les champs qui désignent un agent, un projet, un modèle du registre ou un niveau proposent
+  les valeurs de l'installation (liste filtrée, saisie libre gardée).
+
 ## Conséquences
 
 - Un fichier sans présentation propre profite déjà des points 1, 2, 4 et 6.

@@ -123,20 +123,23 @@ Choisir un mot de passe et le noter dans un gestionnaire de mots de passe. La co
 **Sauvegarder la clé privée hors de la machine** (gestionnaire de mots de passe, clé USB
 chiffrée). Perdue, plus aucune installation existante ne pourra être mise à jour.
 
-Puis sur GitHub, *Settings > Secrets and variables > Actions* du dépôt (faisable depuis un
-téléphone), ou en ligne de commande :
+Puis sur GitHub, créer d'abord l'environnement **publication** (*Settings > Environments >
+New environment* : branche limitée à `main`, toi comme relecteur requis ; gratuit une fois le
+dépôt public). Y ranger les deux secrets (section *Environment secrets*), et la clé publique
+dans *Settings > Secrets and variables > Actions*, onglet *Variables*. En ligne de commande :
 
 ```sh
-gh secret set TAURI_SIGNING_PRIVATE_KEY \
+gh secret set TAURI_SIGNING_PRIVATE_KEY --env publication \
   -R GuiguiGeek/agentEstran < ~/.tauri/estran.key
-gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env publication \
   -R GuiguiGeek/agentEstran          # saisir le mot de passe
 gh variable set TAURI_UPDATER_PUBKEY \
   -R GuiguiGeek/agentEstran < ~/.tauri/estran.key.pub
 ```
 
 Attention : `TAURI_UPDATER_PUBKEY` est une **variable** (onglet *Variables*), les deux autres
-des **secrets**.
+des **secrets de l'environnement publication** : rangés au niveau du dépôt, ils seraient
+lisibles par tous les workflows.
 
 Vérification : *Actions > Installateurs > Run workflow*, cible `linux-x64`, sans publier
 (gratuit en minutes Linux). Ou :
