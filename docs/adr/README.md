@@ -60,4 +60,5 @@ celle qui la remplace.
 | [0053](0053-robustesse-de-l-interface-sous-windows.md) | Robustesse de l'interface et des appels sortants sous Windows | proposée |
 | [0054](0054-journaux-de-debogage.md) | Journaux de débogage, niveaux réglables et page « Débogage » | proposée |
 | [0055](0055-modeles-locaux-proposes-selon-la-machine.md) | Modèles locaux proposés selon la machine | proposée |
+| [0056](0056-prototype-non-gele-dans-la-fenetre-de-bureau.md) | Prototype d'objet non gelé dans la fenêtre de bureau | proposée |
 | [0059](0059-demandes-en-langage-courant-et-repartiteur.md) | Demandes en langage courant et répartiteur | proposée |
