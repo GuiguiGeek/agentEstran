@@ -22,7 +22,7 @@ import {
 import { api, LIBELLES_ETATS_CARTE } from "../api";
 import type { Carte, Kanban } from "../api";
 import { ChampTexte, Liste } from "../composants/Champs";
-import { BoutonRecu } from "../composants/Recus";
+import { BoutonDetail } from "../composants/DetailCarte";
 import { useDirect } from "../direct";
 import { MessageErreur } from "../composants/Erreur";
 
@@ -176,8 +176,15 @@ export function PageKanban() {
   );
 }
 
-/** Cartes passées par au moins une boucle : leur reçu montre le livrable et le motif. */
-const ETATS_AVEC_RECU = new Set(["en_cours", "en_attente_approbation", "en_validation", "termine", "bloque"]);
+/** Cartes passées par au moins une boucle : leur détail montre résultat, tentatives, fichiers… */
+const ETATS_AVEC_DETAIL = new Set([
+  "en_cours",
+  "en_attente_approbation",
+  "en_validation",
+  "termine",
+  "bloque",
+  "annule",
+]);
 
 function FicheCarte({
   carte,
@@ -214,7 +221,9 @@ function FicheCarte({
         </div>
       ) : null}
       {carte.motif ? <p className="petit">Motif : {carte.motif}</p> : null}
-      {ETATS_AVEC_RECU.has(carte.etat) ? <BoutonRecu agent={agent} carte={carte.id} titre={carte.titre} /> : null}
+      {ETATS_AVEC_DETAIL.has(carte.etat) || carte.nb_escalades > 0 ? (
+        <BoutonDetail agent={agent} carte={carte.id} titre={carte.titre} />
+      ) : null}
       {carte.transitions.length > 0 ? (
         <MenuTrigger>
           <Button className="bouton secondaire petit-bouton">

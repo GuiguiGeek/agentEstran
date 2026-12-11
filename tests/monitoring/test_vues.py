@@ -348,3 +348,74 @@ def test_livrable_visible_dans_le_recu_et_sur_la_carte(dossier: DossierDonnees) 
     livrables = vues.livrables_cartes(dossier, "principal", [ancienne, neuve, "inconnue"])
     assert livrables == {ancienne: haiku, neuve: "Livrable gardé dans le reçu."}
     assert vues.livrables_cartes(dossier, "principal", [neuve], longueur=8) == {neuve: "Livrable …"}
+
+
+def test_detail_d_une_carte_tout_ce_qu_elle_a_produit(dossier: DossierDonnees) -> None:
+    """ADR 0060 : fichiers écrits, notifications, approbations et tentatives d'une carte,
+    consultables depuis l'interface ; seul un fichier écrit par la carte est servi."""
+    from estran.interfaces.types import DemandeApprobation, StatutAction
+    from estran.modules.controle import RegistreApprobationsSQLite
+
+    travail = dossier.dossier_agent("principal") / "travail" / "Estran"
+    travail.mkdir(parents=True)
+    (travail / "haiku.md").write_text("Mer qui se retire", encoding="utf-8")
+    (travail / "secret.txt").write_text("pas pour l'interface", encoding="utf-8")
+
+    async def preparer() -> str:
+        kanban = KanbanSQLite(dossier.agent_db("principal"))
+        journal = JournalBoucleSQLite(dossier.agent_db("principal"), dossier.objets)
+        registre = RegistreApprobationsSQLite(dossier.commun_db)
+        try:
+            carte = await kanban.creer(Carte(projet="Estran", titre="test 04"))
+            boucle = await journal.ouvrir_boucle(carte, "standard")
+            for rang, (outil, parametres, statut) in enumerate((
+                ("ecrire_fichier", {"chemin": "haiku.md", "contenu": "x"}, StatutAction.FAITE),
+                ("ecrire_fichier", {"chemin": "brouillon.md"}, StatutAction.FAITE),
+                ("supprimer_fichier", {"chemin": "brouillon.md"}, StatutAction.FAITE),
+                ("ecrire_fichier", {"chemin": "rate.md"}, StatutAction.ECHOUEE),
+                ("notifier_proprietaire", {"texte": "Bloqué sur le comptage."},
+                 StatutAction.FAITE),
+            )):  # fmt: skip
+                action = await journal.prevoir_action(boucle, outil, parametres, f"c-{rang}")
+                await journal.marquer_action(action.id, StatutAction.EN_COURS)
+                await journal.marquer_action(action.id, statut, "ok")
+            await registre.creer(DemandeApprobation(
+                agent="principal", projet="Estran", carte=carte, boucle=boucle, cle="c-0",
+                outil="ecrire_fichier", parametres={"chemin": "haiku.md"}, raison="Écriture.",
+            ))  # fmt: skip
+            await registre.creer(DemandeApprobation(
+                agent="principal", projet="Estran", carte="AUTRE", boucle=boucle, cle="c-9",
+            ))  # fmt: skip
+            return carte
+        finally:
+            kanban.fermer()
+            journal.fermer()
+            registre.fermer()
+
+    id_carte = asyncio.run(preparer())
+    detail = vues.detail_carte(dossier, "principal", id_carte)
+    assert [(f["chemin"], f["operation"]) for f in detail["fichiers"]] == [
+        ("haiku.md", "ecrit"), ("brouillon.md", "supprime"),
+    ]  # fmt: skip
+    assert [n["texte"] for n in detail["notifications"]] == ["Bloqué sur le comptage."]
+    assert [(d["outil"], d["raison"], d["reponse"]) for d in detail["approbations"]] == [
+        ("ecrire_fichier", "Écriture.", None)
+    ]
+    assert detail["approbations"][0]["parametres"] == {"chemin": "haiku.md"}
+    assert len(detail["actions"]) == 5 and detail["actions"][0]["resultat"] == "ok"
+    assert len(detail["boucles"]) == 1
+
+    client = TestClient(
+        creer_application(ContexteApi(dossier, dossier.racine / "interface.yaml")), base_url=BASE
+    )
+    url = f"/api/agents/principal/cartes/{id_carte}"
+    assert client.get(f"{url}/detail").json()["carte"]["titre"] == "test 04"
+    assert client.get("/api/agents/principal/cartes/INCONNUE/detail").status_code == 404
+    lu = client.get(f"{url}/fichier", params={"chemin": "haiku.md"})
+    assert lu.status_code == 200, lu.text
+    assert lu.json() == {"chemin": "haiku.md", "taille": 17, "tronque": False,
+                         "binaire": False, "contenu": "Mer qui se retire"}  # fmt: skip
+    # Seuls les fichiers écrits par la carte : ni un autre fichier, ni un chemin détourné.
+    for chemin, statut in (("secret.txt", 404), ("../../agent.db", 404), ("rate.md", 404),
+                           ("brouillon.md", 410)):  # fmt: skip
+        assert client.get(f"{url}/fichier", params={"chemin": chemin}).status_code == statut

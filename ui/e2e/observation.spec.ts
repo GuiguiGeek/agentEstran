@@ -94,21 +94,30 @@ test("EF-VIS-07 09 10 mémoire, flux du kanban et inter-agents", async ({ page }
   await expect(page.getByText(/Nouvelle version de SQLite publiée/)).toBeVisible();
 });
 
-test("EF-TDB-06 une carte terminée affiche son reçu", async ({ page }) => {
+test("EF-TDB-06 une carte terminée affiche son détail complet", async ({ page }) => {
   await page.goto("/#/kanban");
   await expect(page.getByRole("heading", { level: 1, name: "Kanban" })).toBeVisible();
   await expect(
     page.getByRole("article", { name: "Mesurer la recherche RAG" }).getByText("Rappel à 10 mesuré : 0,86 (cible 0,82)."),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Reçu de « Mesurer la recherche RAG »" }).click();
-  const fenetre = page.getByRole("dialog", { name: "Reçu de « Mesurer la recherche RAG »" });
+  await page.getByRole("button", { name: "Détail de « Mesurer la recherche RAG »" }).click();
+  const fenetre = page.getByRole("dialog", { name: "Détail de « Mesurer la recherche RAG »" });
+  // ADR 0057 et 0060 : résultat, tentatives et validations, tours, fichiers, notifications, approbations.
+  await expect(fenetre.getByText("Rappel à 10 mesuré : 0,86 (cible 0,82).")).toBeVisible();
+  await fenetre.getByRole("tab", { name: /Tentatives et validations/ }).click();
   await expect(fenetre.getByText("claude-standard")).toBeVisible();
   await expect(fenetre.getByText("Garder le plein texte flou pour les noms propres.")).toBeVisible();
   await expect(fenetre.getByText("docs/recette/lot-1.md", { exact: true })).toBeVisible();
-  // ADR 0057 : le livrable se lit sur la carte et dans le reçu, avec l'historique des tours.
-  await expect(fenetre.getByText("Rappel à 10 mesuré : 0,86 (cible 0,82).").first()).toBeVisible();
   await fenetre.getByText("Historique des tours (2)").click();
   await expect(fenetre.getByText("Rappel à 10 : 0,82 attendu.")).toBeVisible();
+  await fenetre.getByRole("tab", { name: "Fichiers (1)" }).click();
+  await fenetre.getByRole("button", { name: "Afficher mesure-rag.md" }).click();
+  await expect(fenetre.getByText("Rappel à 10 : 0,86.")).toBeVisible();
+  await fenetre.getByRole("tab", { name: "Notifications (1)" }).click();
+  await expect(fenetre.getByText("Mesure du RAG en cours : index chargé.")).toBeVisible();
+  await fenetre.getByRole("tab", { name: "Approbations (1)" }).click();
+  await expect(fenetre.getByText("Écriture dans le dépôt.")).toBeVisible();
+  await expect(fenetre.getByText(/Approuvée/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(fenetre).toHaveCount(0);
 });
