@@ -7,7 +7,8 @@ name: Installateurs
 #
 # Signature sans certificat payant (décision du 8 déc. 2026, aucun surcoût) :
 # - clé minisign gratuite (`pnpm tauri signer generate`) : secret TAURI_SIGNING_PRIVATE_KEY
-#   (et TAURI_SIGNING_PRIVATE_KEY_PASSWORD), clé publique dans la variable du dépôt
+#   (et TAURI_SIGNING_PRIVATE_KEY_PASSWORD) de l'environnement « publication », clé publique
+#   dans la variable du dépôt
 #   TAURI_UPDATER_PUBKEY. Sans elles, les installateurs sont construits sans mises à jour
 #   automatiques ni signatures ;
 # - macOS : signature ad hoc, sans notarisation (Gatekeeper demande une ouverture manuelle) ;
@@ -42,7 +43,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       matrice: ${{ steps.m.outputs.matrice }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: v
@@ -72,6 +73,9 @@ jobs:
     name: ${{ matrix.cible }}
     needs: preparer
     runs-on: ${{ matrix.os }}
+    # Les secrets TAURI_SIGNING_* vivent dans l'environnement « publication » (limité à main,
+    # validation manuelle requise) : un job hors de cet environnement ne peut pas les lire.
+    environment: publication
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.preparer.outputs.matrice) }}
@@ -81,13 +85,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           enable-cache: true
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - run: npm install --global pnpm@10.28.0
@@ -178,7 +182,7 @@ jobs:
             done
           fi
           ls -la "$sortie"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: estran-${{ matrix.cible }}
           path: livrables/${{ matrix.cible }}
@@ -195,10 +199,10 @@ jobs:
       VERSION: ${{ needs.preparer.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: livrables
       - name: latest.json et SHA256SUMS
