@@ -7,6 +7,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Outils git (ADR 0070) : `git_preparer`, `git_etat`, `git_enregistrer` et `git_publier`
+  travaillent sur un dépôt déclaré dans `outils.yaml` (section `depots`) : branche
+  `estran/…`, commit refusé s'il contient une clé, push sans forcer et demande de fusion
+  ouverte sur GitHub ; jeton limité lu dans le coffre ; dossier `.git` gardé hors du bac à
+  sable.
 - Détail d'une carte (ADR 0060) : bouton « Détail » sur les cartes du kanban et de la bible,
   fenêtre à onglets avec le résultat, les tentatives et leurs validations (historique des
   tours compris), les fichiers écrits (contenu affichable), les notifications envoyées, les
