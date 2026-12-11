@@ -24,6 +24,7 @@ const LIBELLES_TYPE: Record<string, string> = {
   fichier: "Changement de fichier",
   webhook: "Appel web (webhook)",
   message: "Message reçu",
+  github: "Issue GitHub",
 };
 
 /** Quand la tâche se lance, en français courant. */
@@ -34,6 +35,7 @@ export function quandEnClair(d: DefinitionTache): string {
   if (d.type === "fichier") return `Quand un fichier change dans ${String((d.chemins as string[] | undefined)?.join(", ") ?? "")}`;
   if (d.type === "webhook") return "Quand un service externe appelle son adresse web";
   if (d.type === "message") return `Quand un message contient « ${String(d.motif ?? "")} »`;
+  if (d.type === "github") return `Quand une issue étiquetée « ${String(d.etiquette ?? "estran")} » arrive sur ${String(d.depot ?? "GitHub")}`;
   return LIBELLES_TYPE[d.type] ?? d.type;
 }
 
