@@ -130,6 +130,7 @@ def affectations(
         "validation": validation,
         "resume_forum": leger,
         "controle": controle,
+        "repartition": leger,
     }
     return niveaux, roles
 
