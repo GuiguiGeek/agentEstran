@@ -10,6 +10,7 @@ import { Button } from "react-aria-components";
 import { useDirect } from "./direct";
 import { useAcces } from "./Portail";
 import { BoutonDemande } from "./composants/Demande";
+import { BudgetMois, Recents, useMenu } from "./composants/Barre";
 import { LimiteErreur } from "./composants/LimiteErreur";
 import { PageAccueil, PageAgents } from "./pages/Agents";
 import { PageAlertes } from "./pages/Alertes";
@@ -196,6 +197,7 @@ export function App() {
   const premier = useRef(true);
   const { connecte, etat, alertesOuvertes } = useDirect();
   const acces = useAcces();
+  const menu = useMenu();
 
   useEffect(() => {
     const suivre = () => setChemin(cheminCourant());
@@ -291,7 +293,9 @@ export function App() {
               </li>
             </ul>
           </nav>
+          <Recents menu={menu} />
           <div className="entete-pied">
+            <BudgetMois menu={menu} />
             <p className="petit connexion">
               <span className={`pastille ${etat?.superviseur.en_marche ? "succes" : "attenue"}`}>
                 {etat?.superviseur.en_marche ? "Superviseur en marche" : "Superviseur arrêté"}

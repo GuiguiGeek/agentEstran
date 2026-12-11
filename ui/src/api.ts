@@ -233,6 +233,12 @@ export type Declencheur = {
   resume_cout: string;
 };
 
+/** Barre latérale (ADR 0064) : dernières demandes et budget mensuel de l'installation. */
+export type Menu = {
+  recents: { agent: string; id: string; titre: string; etat: string }[];
+  budget_mois: { consomme: number; limite: number } | null;
+};
+
 export type Proposition = Carte & { agent: string; rapport: string | null; cree_le?: string };
 
 export type Theme = { id: string; nom: string; description: string; mode: string };
@@ -851,6 +857,7 @@ export const api = {
       body: JSON.stringify({}),
     }),
   propositions: () => requete<{ propositions: Proposition[] }>("/api/propositions"),
+  menu: () => requete<Menu>("/api/menu"),
   vueCarte: (f: FiltresVue) => requete<CarteComposants>(`/api/vues/carte?${parametresVue(f)}`),
   chronologie: (f: FiltresVue) => requete<Chronologie>(`/api/vues/chronologie?${parametresVue(f)}`),
   trace: (id: string) => requete<Trace>(`/api/traces/${encodeURIComponent(id)}`),

@@ -826,6 +826,41 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         resultat.sort(key=lambda c: c.get("cree_le") or "", reverse=True)
         return {"propositions": resultat}
 
+    @app.get("/api/menu")
+    async def menu(limite: int = Query(5, ge=1, le=20)) -> dict[str, Any]:
+        """Barre latérale (ADR 0064) : dernières demandes du propriétaire et budget du mois.
+
+        Récents : cartes de premier niveau, hors propositions et cartes annulées, les plus
+        récentes d'abord.
+        Budget : plafond de coût mensuel de toute l'installation, ``None`` s'il n'y en a pas."""
+        recents: list[dict[str, Any]] = []
+        for agent in contexte.dossier.agents_existants():
+            for carte in await contexte.kanban(agent).lister():
+                if (
+                    carte.parent
+                    or carte.auteur != "proprietaire"
+                    or carte.etat is EtatCarte.ANNULE
+                    or est_proposition(carte)
+                ):
+                    continue
+                recents.append(
+                    {
+                        "agent": agent,
+                        "id": carte.id,
+                        "titre": carte.titre,
+                        "etat": carte.etat.value,
+                    }
+                )
+        # Identifiants ULID : l'ordre lexical suit l'heure de création.
+        recents.sort(key=lambda c: c["id"], reverse=True)
+        budget = None
+        if contexte.budgets is not None:
+            for e in await contexte.budgets.etats(tous=True):
+                if e.portee == "global" and e.periode.value == "mois" and e.mesure == "cout":
+                    budget = {"consomme": round(e.consomme, 2), "limite": e.limite}
+                    break
+        return {"recents": recents[:limite], "budget_mois": budget}
+
     # --- Approbations depuis l'interface (EF-GUI-04, ADR 0048) ---------------------------
 
     @app.get("/api/approbations")

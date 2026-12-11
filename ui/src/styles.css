@@ -1918,3 +1918,38 @@ code.phrase {
     align-items: flex-start;
   }
 }
+
+/* ---- Récents et budget du mois dans la barre latérale (ADR 0064) ---- */
+.recents ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.recents a {
+  display: flex;
+  align-items: center;
+  min-height: var(--estran-cible-taille-min);
+  padding: 0 var(--estran-espace-m);
+  border-radius: var(--estran-arrondi-petit);
+  color: var(--estran-couleur-texte);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.recents a:hover {
+  text-decoration: underline;
+}
+
+.recents .groupe-navigation {
+  padding-inline: var(--estran-espace-m);
+}
+
+.budget-mois {
+  inline-size: 100%;
+  min-inline-size: 12rem;
+}
+
+.budget-mois .jauge {
+  margin: 0;
+}
