@@ -10,6 +10,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 - Tâches confiées par des issues GitHub (ADR 0071) : déclencheur `github` qui relève les
   issues ouvertes d'un dépôt portant une étiquette et écrites par un auteur autorisé, crée
   une carte par issue, accuse réception dans l'issue puis y publie le résultat de la carte.
+- Tout faire par une demande (ADR 0073) : la zone « Nouvelle demande » répond aux questions
+  sur l'installation et propose des actions décrites en clair (tâches planifiées, agents,
+  sources, bible, réglages, sauvegardes, cartes), vérifiées à blanc et exécutées seulement
+  une fois cochées ; routes `POST /api/demandes` et `POST /api/demandes/executer`.
 - Tâches planifiées en clair (ADR 0072) : chaque tâche dit d'abord ce qu'elle fera (carte
   créée, consignes, critères, agent, projet, quand, en français courant) ; fiche détaillée
   `#/planification/<nom>`, création (`#/planification/nouvelle`), modification, activation,

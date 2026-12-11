@@ -26,7 +26,7 @@ from estran.core.repartition import Candidat, Repartiteur
 from estran.interfaces.erreurs import ErreurConfiguration
 from estran.interfaces.types import Consommation
 
-__all__ = ["ajouter_routes_demandes", "generateur_depuis_config"]
+__all__ = ["ServiceDemandes", "ajouter_routes_demandes", "generateur_depuis_config"]
 
 journal = logging.getLogger("estran.api.demandes")
 AGENT_FILE = "repartiteur"
@@ -63,12 +63,17 @@ def generateur_depuis_config(
     return appel
 
 
-def ajouter_routes_demandes(app: FastAPI, contexte: Any) -> None:
-    fichier_agents = contexte.config / "agents.yaml"
+class ServiceDemandes:
+    """Ce qu'il faut pour comprendre une demande : agents candidats, projets, modèle, coûts."""
 
-    def generateur() -> Any | None:
+    def __init__(self, contexte: Any) -> None:
+        self.contexte = contexte
+        self.fichier_agents = contexte.config / "agents.yaml"
+
+    def generateur(self) -> Any | None:
         """Le générateur fourni par le superviseur, sinon la configuration à côté
         d'``interface.yaml`` ; ``None`` sans configuration des modèles valide."""
+        contexte = self.contexte
         try:
             if contexte.repartition is not None:
                 return contexte.repartition()
@@ -80,22 +85,25 @@ def ajouter_routes_demandes(app: FastAPI, contexte: Any) -> None:
             return generateur_depuis_config(
                 lambda: charger_config_modeles(modeles, roles),
                 contexte.dossier.commun_db,
-                fichier_agents,
+                self.fichier_agents,
             )
         except (ErreurConfiguration, OSError, ValueError) as exc:
             journal.warning("Répartition sans modèle : %s", exc)
             return None
 
-    def candidats() -> list[Candidat]:
+    def config_agents(self) -> Any:
         from estran.core.multi_agents import ConfigAgents, charger_agents
 
         try:
-            config = charger_agents(fichier_agents)
+            return charger_agents(self.fichier_agents)
         except (ErreurConfiguration, OSError, ValueError) as exc:
             journal.warning("Profils des agents illisibles : %s", exc)
-            config = ConfigAgents()
+            return ConfigAgents()
+
+    def candidats(self) -> list[Candidat]:
+        config = self.config_agents()
         liste = []
-        for suivi in contexte.etat()["agents"]:
+        for suivi in self.contexte.etat()["agents"]:
             nom, etat = str(suivi["nom"]), str(suivi.get("etat") or "inconnu")
             profil = config.profil(nom)
             if profil.suspendu or etat == "suspendu":
@@ -113,47 +121,57 @@ def ajouter_routes_demandes(app: FastAPI, contexte: Any) -> None:
             )
         return liste
 
-    async def projets(noms: list[str]) -> list[str]:
-        vus: set[str] = set()
+    async def cartes(self, noms: list[str]) -> list[Any]:
+        toutes: list[Any] = []
         for nom in noms:
             try:
-                vus.update(c.projet for c in await contexte.kanban(nom).lister())
+                toutes.extend(await self.contexte.kanban(nom).lister())
             except Exception:  # un kanban illisible ne bloque pas la demande
                 journal.debug("Kanban de %s illisible pour la répartition", nom, exc_info=True)
-        return sorted(vus)[:50]
+        return toutes
 
-    async def imputer(agent: str, projet: str, proposition: Any) -> None:
-        if not proposition.modele:
+    async def projets(self, noms: list[str]) -> list[str]:
+        return sorted({c.projet for c in await self.cartes(noms)})[:50]
+
+    async def imputer(
+        self, agent: str, projet: str | None, modele: str | None, cout: float,
+        tokens_entree: int = 0, tokens_sortie: int = 0,
+    ) -> None:  # fmt: skip
+        if not modele:
             return
         from estran.modules.controle import RegistreConsommationSQLite
 
         try:
-            await RegistreConsommationSQLite(contexte.dossier.commun_db).enregistrer(
+            await RegistreConsommationSQLite(self.contexte.dossier.commun_db).enregistrer(
                 Consommation(
-                    agent=agent,
-                    projet=projet,
-                    modele=proposition.modele,
-                    tokens_entree=proposition.tokens_entree,
-                    tokens_sortie=proposition.tokens_sortie,
-                    cout=proposition.cout,
+                    agent=agent, projet=projet, modele=modele, cout=cout,
+                    tokens_entree=tokens_entree, tokens_sortie=tokens_sortie,
                 )
-            )
+            )  # fmt: skip
         except Exception:
             journal.warning("Coût de la répartition non enregistré", exc_info=True)
 
+
+def ajouter_routes_demandes(app: FastAPI, contexte: Any) -> ServiceDemandes:
+    service = ServiceDemandes(contexte)
+
     @app.post("/api/demandes/proposer")
     async def proposer(demande: DemandeLibre) -> dict[str, Any]:
-        disponibles = candidats()
+        disponibles = service.candidats()
         if not disponibles:
             raise HTTPException(409, "Aucun agent disponible : créez ou reprenez un agent.")
         try:
-            proposition = await Repartiteur(generateur()).proposer(
+            p = await Repartiteur(service.generateur()).proposer(
                 demande.texte,
                 disponibles,
-                await projets([c.nom for c in disponibles]),
+                await service.projets([c.nom for c in disponibles]),
                 agent=demande.agent or None,
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
-        await imputer(proposition.agent, proposition.carte.projet, proposition)
-        return proposition.model_dump(mode="json")
+        await service.imputer(
+            p.agent, p.carte.projet, p.modele, p.cout, p.tokens_entree, p.tokens_sortie
+        )
+        return p.model_dump(mode="json")
+
+    return service

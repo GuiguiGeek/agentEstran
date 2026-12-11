@@ -69,3 +69,4 @@ celle qui la remplace.
 | [0070](0070-outils-git-et-demandes-de-fusion.md) | Outils git et demandes de fusion sur un dépôt déclaré | proposée |
 | [0071](0071-taches-confiees-par-issues-github.md) | Tâches confiées par des issues GitHub | proposée |
 | [0072](0072-taches-planifiees-en-clair.md) | Tâches planifiées en clair, créées et modifiées depuis l'interface | proposée |
+| [0073](0073-tout-faire-par-une-demande.md) | Tout faire par une demande en langage courant | proposée |

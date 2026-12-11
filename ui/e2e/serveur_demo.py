@@ -578,17 +578,37 @@ def _servir_assistant(racine: Path, port: int) -> int:
 
 
 class RepartiteurDemo:
-    """Modèle de répartition simulé (ADR 0059) : réponse fixe, sans appel réseau."""
+    """Modèle de répartition et de pilotage simulé (ADR 0059, 0061), sans appel réseau."""
 
     async def generer_pour_role(self, role: Any, messages: Any, *args: Any, **kw: Any) -> Any:
         from estran.core.appel_modeles import ResultatAppel
         from estran.interfaces.types import ReponseModele
 
-        contenu = json.dumps(
-            {"agent": "principal", "confiance": 0.9, "motif": "Demande générale.",
-             "projet": "veille", "titre": "Résumer les nouveautés de Tauri", "priorite": 2,
-             "criteres": ["Dix lignes au plus", "Sources citées"]}, ensure_ascii=False,
-        )  # fmt: skip
+        confier = {"agent": "principal", "confiance": 0.9, "motif": "Demande générale.",
+                   "projet": "veille", "titre": "Résumer les nouveautés de Tauri", "priorite": 2,
+                   "criteres": ["Dix lignes au plus", "Sources citées"]}  # fmt: skip
+        if "pilote d'Estran" not in messages[0].contenu:
+            contenu = json.dumps(confier, ensure_ascii=False)
+            return ResultatAppel(reponse=ReponseModele(contenu=contenu), modele="demo")
+        demande = messages[-1].contenu.lower()
+        if "chaque" in demande:
+            reponse: dict[str, Any] = {
+                "reponse": "Je propose une tâche planifiée chaque lundi à 9 h.",
+                "actions": [{"action": "creer_tache_planifiee", "parametres": {
+                    "nom": "point-du-lundi", "declencheur": {
+                        "type": "cron", "cron": "0 9 * * mon", "fuseau": "Europe/Paris",
+                        "agent": "principal",
+                        "carte": {"projet": "suivi", "titre": "Point du {date}",
+                                  "description": "Faire le point de la semaine."}}}},
+                    {"action": "activer_tache_planifiee",
+                     "parametres": {"nom": "inexistante", "actif": True}}],
+            }  # fmt: skip
+        elif "?" in demande:
+            reponse = {"reponse": "La revue quotidienne relit le kanban chaque jour à 8 h.",
+                       "actions": []}  # fmt: skip
+        else:
+            reponse = {"reponse": "", "actions": [{"action": "confier", "parametres": confier}]}
+        contenu = json.dumps(reponse, ensure_ascii=False)
         return ResultatAppel(reponse=ReponseModele(contenu=contenu), modele="demo")
 
 
