@@ -68,6 +68,7 @@ from estran.modules.telemetrie.journal import Journalisation, configurer_journal
 from estran.modules.telemetrie.otlp import en_tetes
 from estran.persistance import DossierDonnees, initialiser
 from estran.persistance.sauvegarde import IdentiteMachine, PointsSauvegarde
+from estran.persistance.sauvegarde.points import FICHIER_ECHEC
 
 journal = logging.getLogger("estran.superviseur")
 
@@ -502,8 +503,9 @@ def assembler_monitoring(
         journal.error("%s", exc)
         config = ConfigAlertes()
     sondes = SondesSuperviseur(
-        superviseur.etats_agents, dossier.telemetrie_db, approbations, releveur
-    )
+        superviseur.etats_agents, dossier.telemetrie_db, approbations, releveur,
+        dossier.racine / FICHIER_ECHEC,
+    )  # fmt: skip
     moteur, registre = assembler_alertes(
         lancement.fichiers.alertes, dossier.commun_db, sondes, centre.alerter, config=config
     )

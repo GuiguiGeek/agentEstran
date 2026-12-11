@@ -6,7 +6,8 @@ EF-ALR-03 (Telegram, e-mail en secours, tableau de bord). Décisions : ADR 0035.
 Deux sortes de règles :
 
 - **à état**, réévaluées toutes les ``periode_s`` : taux d'erreur anormal, agent muet,
-  disque presque plein, fournisseur de modèle indisponible, approbation en attente. Une
+  disque presque plein, fournisseur de modèle indisponible, approbation en attente, point de
+  sauvegarde non créé (résolue par le point réussi suivant, ADR 0058). Une
   alerte reste ouverte tant que sa condition dure, puis se résout seule ;
 - **ponctuelles**, nées d'un événement du bus : budget à 80 % ou 100 % (``budget.alerte``),
   boucle sans progrès (``boucle.coupe_circuit``). Elles restent ouvertes jusqu'à
@@ -163,6 +164,10 @@ class RegleApprobation(Regle):
     gravite: GraviteAlerte = GraviteAlerte.INFO
 
 
+class RegleSauvegarde(Regle):
+    """Point de sauvegarde non créé (secret probable, disque plein, dépôt verrouillé…)."""
+
+
 class Regles(_Strict):
     budget: RegleBudget = Field(default_factory=RegleBudget)
     erreurs: RegleErreurs = Field(default_factory=RegleErreurs)
@@ -171,6 +176,7 @@ class Regles(_Strict):
     disque: RegleDisque = Field(default_factory=RegleDisque)
     fournisseur: RegleFournisseur = Field(default_factory=RegleFournisseur)
     approbation: RegleApprobation = Field(default_factory=RegleApprobation)
+    sauvegarde: RegleSauvegarde = Field(default_factory=RegleSauvegarde)
 
     def regle(self, nom: str) -> Regle:
         valeur = getattr(self, nom, None)
@@ -227,6 +233,10 @@ class SondesAlertes(Protocol):
     def machine(self) -> MesureMachine | None: ...
 
     async def approbations_en_attente(self) -> list[DemandeApprobation]: ...
+
+    # Facultatif : ``echec_sauvegarde() -> Mapping[str, Any] | None``, le dernier point de
+    # sauvegarde non créé tant qu'aucun n'a réussi depuis. Sans elle, la règle ``sauvegarde``
+    # ne constate rien.
 
 
 #: Envoie un texte par les canaux nommés (``None`` : tous) ; vrai si un canal l'a pris.
@@ -411,7 +421,10 @@ class MoteurAlertes:
             ]
         if regles.approbation.actif:
             constats["approbation"] = await self._approbations(instant)
-        for nom in ("erreurs", "module_muet", "disque", "fournisseur", "approbation"):
+        if regles.sauvegarde.actif:
+            constats["sauvegarde"] = self._sauvegarde()
+        noms = ("erreurs", "module_muet", "disque", "fournisseur", "approbation", "sauvegarde")
+        for nom in noms:
             # Règle coupée : ses alertes ouvertes se résolvent (liste vide).
             constats.setdefault(nom, [])
         return constats
@@ -479,6 +492,21 @@ class MoteurAlertes:
             gravite=GraviteAlerte.CRITIQUE if critique else r.gravite,
             titre=f"Disque presque plein : {round(mesure.disque_pourcent)} %",
             detail=f"Il reste {mesure.disque_libre_go} Go sur le disque du dossier de données.",
+        )]  # fmt: skip
+
+    def _sauvegarde(self) -> list[Alerte]:
+        lire = getattr(self._sondes, "echec_sauvegarde", None)
+        echec = lire() if lire is not None else None
+        if not echec:
+            return []
+        erreur = str(echec.get("erreur") or "cause inconnue").split("\n", 1)[0]
+        origine = str(echec.get("declencheur") or "?").replace("_", " ")
+        return [Alerte(
+            regle="sauvegarde", cle="point", gravite=self.config.regles.sauvegarde.gravite,
+            agent=echec.get("agent"),
+            titre=f"Point de sauvegarde non créé ({origine})",
+            detail=f"{erreur} Aucun point n'a réussi depuis : la page « Sauvegardes » donne "
+                   "le détail et permet de lever un faux positif.",
         )]  # fmt: skip
 
     async def _approbations(self, instant: datetime) -> list[Alerte]:
