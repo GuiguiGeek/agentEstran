@@ -32,6 +32,7 @@ from typing import Any
 
 from estran.api import NOM_ADRESSE, ContexteApi, ServeurApi, creer_application, ouvrir_socket
 from estran.api.authentification import gardien_pour
+from estran.api.demandes import generateur_depuis_config
 from estran.core.alertes import ConfigAlertes, MoteurAlertes, charger_alertes
 from estran.core.budgets import ConfigBudgets, GardienBudgets
 from estran.core.config import ConfigEstran
@@ -374,6 +375,11 @@ def _serveur_api(
         depot_etat=lancement.config.depot_etat,
         assistant=assistant,
         dossier_config=lancement.fichiers.estran.parent,
+        repartition=lambda: generateur_depuis_config(
+            lancement.fichiers.charger_modeles,
+            lancement.dossier.commun_db,
+            lancement.fichiers.agents,
+        ),
     )
     serveur = ServeurApi(
         creer_application(contexte),

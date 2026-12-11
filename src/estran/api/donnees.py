@@ -130,6 +130,9 @@ class ContexteApi:
     #: Moteur RAG d'un agent pour la requête d'essai (EF-RAG-12) ; par défaut, celui du
     #: dossier de données si le modèle d'embedding local est téléchargé.
     moteur_rag: Callable[[str], Any] | None = None
+    #: Appel des modèles du répartiteur des demandes (ADR 0059), fourni par le superviseur ;
+    #: ``None`` : lu dans la configuration à côté d'``interface.yaml``, si elle existe.
+    repartition: Callable[[], Any] | None = None
     #: Dossier de la configuration (``sources.yaml``…) ; par défaut celui d'``interface.yaml``.
     dossier_config: Path | None = None
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)

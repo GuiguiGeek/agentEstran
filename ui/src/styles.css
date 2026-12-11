@@ -593,6 +593,23 @@ main {
   font-size: calc(1rem * var(--estran-typographie-echelle-titres) * var(--estran-typographie-echelle-titres));
 }
 
+/* Demande en langage courant (ADR 0058). */
+.zone-demande form {
+  display: grid;
+  gap: var(--estran-espace-s);
+}
+
+.zone-demande textarea {
+  min-height: 6rem;
+}
+
+.demande-citee {
+  margin: 0;
+  padding: var(--estran-espace-s) var(--estran-espace-m);
+  border-inline-start: 0.25rem solid var(--estran-couleur-bordure-controle);
+  white-space: pre-wrap;
+}
+
 .fenetre section,
 .fenetre [role="dialog"],
 .fenetre [role="alertdialog"] {

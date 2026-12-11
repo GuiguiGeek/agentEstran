@@ -23,10 +23,13 @@ import { MessageErreur } from "../composants/Erreur";
 
 const TOUS = "__tous__";
 
-export function PageKanban() {
+export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
   const { etat, ecouter, annoncer } = useDirect();
   const agents = etat?.agents.map((a) => a.nom) ?? [];
-  const [agent, setAgent] = useState<string | null>(null);
+  const [agent, setAgent] = useState<string | null>(agentInitial ?? null);
+  useEffect(() => {
+    if (agentInitial) setAgent(agentInitial);
+  }, [agentInitial]);
   const [projet, setProjet] = useState(TOUS);
   const [kanban, setKanban] = useState<Kanban | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);

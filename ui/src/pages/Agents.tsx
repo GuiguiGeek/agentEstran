@@ -10,6 +10,7 @@ import { ChampTexte } from "../composants/Champs";
 import { BoutonSuppression } from "../composants/Confirmation";
 import { useDirect } from "../direct";
 import { NouvelleCarte } from "../composants/NouvelleCarte";
+import { ZoneDemande } from "../composants/Demande";
 import { MessageErreur } from "../composants/Erreur";
 import { useFrequence } from "../frequences";
 
@@ -33,6 +34,10 @@ export function PageAgents() {
   const sup = etat.superviseur;
   return (
     <>
+      <section aria-labelledby="titre-demande" className="carte-surface">
+        <h2 id="titre-demande">Nouvelle demande</h2>
+        <ZoneDemande titre="Nouvelle demande" />
+      </section>
       <Approbations />
       <section aria-labelledby="titre-superviseur" className="carte-surface">
         <h2 id="titre-superviseur">Superviseur</h2>
