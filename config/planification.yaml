@@ -67,3 +67,21 @@ declencheurs:
   #   motif: "^facture\\b"
   #   agent: principal
   #   carte: {projet: compta, titre: "Traiter : {donnees.texte}"}
+  #
+  # taches-github:                   # tâches confiées par une issue GitHub (ADR 0071)
+  #   type: github
+  #   depot: moi/mon-depot           # propriétaire/nom
+  #   etiquette: estran              # seules les issues ouvertes avec cette étiquette
+  #   auteurs: [mon-identifiant]     # obligatoire : le texte de l'issue devient la consigne
+  #   secret: github_jeton_issues    # jeton limité au dépôt : Issues en lecture et écriture
+  #   intervalle: 5m                 # relève (5 min par défaut)
+  #   agent: principal
+  #   carte:
+  #     projet: mon-depot
+  #     titre: "#{donnees.numero} {donnees.titre}"
+  #     description: |
+  #       {donnees.texte}
+  #
+  #       Demande reçue par l'issue {donnees.url}. Pour modifier du code : git_preparer,
+  #       puis git_enregistrer et git_publier, avec « Closes #{donnees.numero} » dans la
+  #       description de la demande de fusion.

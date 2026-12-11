@@ -9,7 +9,10 @@ le kanban d'un agent à partir d'un **modèle de carte** paramétrable (EF-PLA-0
 - ``fichier`` : création, modification ou suppression de fichiers surveillés ;
 - ``message`` : message reçu (Telegram, e-mail ; forum et canal direct au lot 6) dont le
   texte correspond à un motif ;
-- ``manuel`` : seulement ``estran planification declencher`` ou l'interface.
+- ``manuel`` : seulement ``estran planification declencher`` ou l'interface ;
+- ``github`` : issues ouvertes d'un dépôt GitHub portant une étiquette et écrites par un
+  auteur autorisé, relevées à intervalle ; l'issue reçoit un accusé de réception puis le
+  résultat de la carte (ADR 0071).
 
 Tout événement extérieur passe par la **file d'entrée** de ``commun.db`` avant de devenir une
 carte : il survit à un redémarrage, et n'importe quel processus peut l'y déposer. Le
@@ -45,7 +48,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Literal, Protocol, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -78,6 +81,7 @@ __all__ = [
     "EstimationCout",
     "ModeleCarte",
     "Planificateur",
+    "SourceIssues",
     "TypeDeclencheur",
     "avec_sources",
     "charger_planification",
@@ -135,6 +139,7 @@ class TypeDeclencheur(StrEnum):
     FICHIER = "fichier"
     MESSAGE = "message"
     MANUEL = "manuel"
+    GITHUB = "github"
 
 
 #: Types qui reviennent seuls : chevauchement « ignorer » par défaut, budget vérifié avant.
@@ -193,6 +198,14 @@ class Declencheur(_Strict):
     #: texte, sans tenir compte de la casse.
     canaux: list[str] = Field(default_factory=list)
     motif: str | None = None
+    #: ``github`` : dépôt ``propriétaire/nom``, étiquette cherchée, auteurs autorisés
+    #: (identifiants GitHub, obligatoires), jeton dans ``secret`` (« fine-grained » limité au
+    #: dépôt : Issues en lecture et écriture) et période dans ``intervalle`` (5 min par défaut).
+    depot: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
+    etiquette: str = Field(default="estran", min_length=1, max_length=50)
+    auteurs: list[str] = Field(default_factory=list)
+    #: ``github`` : publier le résultat de la carte en commentaire de l'issue.
+    commenter_resultat: bool = True
     #: Carte précédente pas finie : ``ignorer`` (défaut des types périodiques) ou
     #: ``autoriser`` (défaut des événements, qui ne doivent pas se perdre).
     chevauchement: Literal["ignorer", "autoriser"] | None = None
@@ -211,11 +224,20 @@ class Declencheur(_Strict):
             TypeDeclencheur.WEBHOOK: ("secret", self.secret),
             TypeDeclencheur.FICHIER: ("chemins", self.chemins),
             TypeDeclencheur.MESSAGE: ("motif", self.motif),
+            TypeDeclencheur.GITHUB: ("depot", self.depot),
         }
         if self.type in requis:
             champ, valeur = requis[self.type]
             if not valeur:
                 raise ValueError(f"un déclencheur « {self.type} » exige « {champ} ».")
+        if self.type is TypeDeclencheur.GITHUB:
+            if not self.auteurs:
+                raise ValueError(
+                    "un déclencheur « github » exige « auteurs » : seules leurs issues sont "
+                    "relevées (le texte d'une issue devient la consigne de la carte)."
+                )
+            if not self.secret:
+                raise ValueError("un déclencheur « github » exige « secret » (jeton GitHub).")
         if self.cron is not None:
             try:
                 ExpressionCron.analyser(self.cron)
@@ -241,6 +263,8 @@ class Declencheur(_Strict):
         return ExpressionCron.analyser(self.cron or "")
 
     def periode(self) -> timedelta:
+        if self.type is TypeDeclencheur.GITHUB and not self.intervalle:
+            return timedelta(minutes=5)
         return duree(self.intervalle or "0")
 
     def empreinte(self) -> str:
@@ -493,6 +517,23 @@ class Resultat:
     motif: str | None = None
 
 
+class SourceIssues(Protocol):
+    """Accès aux issues GitHub du déclencheur ``github`` (``modules/planification/github``)."""
+
+    async def issues(self, depot: str, etiquette: str, jeton: str) -> list[dict[str, Any]]:
+        """Issues ouvertes portant l'étiquette, sans les demandes de fusion : ``numero``,
+        ``titre``, ``texte``, ``auteur``, ``url``."""
+        ...
+
+    async def commenter(self, depot: str, numero: int, texte: str, jeton: str) -> None: ...
+
+
+#: Lecture du résultat d'une carte (dernier reçu) : ``(agent, carte) -> texte``.
+LireResultat = Callable[[str, str], Awaitable[str | None]]
+#: Longueur maximale du résultat recopié en commentaire d'issue.
+RESULTAT_ISSUE_MAX = 6000
+
+
 class Planificateur:
     """Tient les échéances, surveille les fichiers et vide la file d'entrée."""
 
@@ -510,6 +551,8 @@ class Planificateur:
         base: Path | None = None,
         horloge: Callable[[], datetime] = _maintenant,
         recharger: Callable[[], ConfigPlanification | None] | None = None,
+        issues: SourceIssues | None = None,
+        lire_resultat: LireResultat | None = None,
     ) -> None:
         self.config = config
         self._registre = registre
@@ -523,6 +566,8 @@ class Planificateur:
         self._base = base or Path.cwd()
         self._horloge = horloge
         self._recharger = recharger
+        self._issues = issues
+        self._lire_resultat = lire_resultat
         self._signal = asyncio.Event()
         self._dernier_reveil: datetime | None = None
         self._alerte_cout: str | None = None
@@ -580,6 +625,8 @@ class Planificateur:
                     await self._echeance(nom, declencheur)
                 elif declencheur.type is TypeDeclencheur.FICHIER:
                     await self._fichiers(nom, declencheur)
+                elif declencheur.type is TypeDeclencheur.GITHUB:
+                    await self._github(nom, declencheur)
             except ErreurEstran as exc:
                 signaler("planification.declencheur", declencheur=nom,
                          statut=StatutEvenement.ERREUR, erreur=str(exc))  # fmt: skip
@@ -616,6 +663,8 @@ class Planificateur:
         if etat is not None:  # compteurs conservés, calendrier recalculé
             neuf.nb_declenchements, neuf.nb_ignores = etat.nb_declenchements, etat.nb_ignores
             neuf.derniere = etat.derniere
+            if declencheur.type is TypeDeclencheur.GITHUB:  # issues déjà prises : gardées
+                neuf.instantane = {"issues": dict(etat.instantane.get("issues") or {})}
         return neuf, True
 
     async def _echeance(self, nom: str, declencheur: Declencheur) -> None:
@@ -666,6 +715,91 @@ class Planificateur:
             await self._declencher(nom, declencheur, cle, "fichier", changements, etat)
         etat.instantane = instantane
         await self._registre.ecrire_etat(etat)
+
+    # --- Issues GitHub (ADR 0071) ---------------------------------------------------------
+
+    async def _github(self, nom: str, d: Declencheur) -> None:
+        """Relève les issues à intervalle, crée une carte par issue nouvelle et publie le
+        résultat des cartes finies. Le jeton manque : rien n'est fait (signalé)."""
+        if self._issues is None or not d.depot:
+            return
+        maintenant = self._horloge()
+        etat, _neuf = await self._etat(nom, d)
+        if etat.prochaine is not None and etat.prochaine > maintenant:
+            return
+        etat.prochaine = maintenant + d.periode()
+        await self._registre.ecrire_etat(etat)
+        jeton = self._lire_secret(d.secret or "")
+        if not jeton:
+            raise ErreurConfiguration(f"Déclencheur {nom} : secret {d.secret} introuvable.")
+        suivies: dict[str, Any] = dict(etat.instantane.get("issues") or {})
+        if d.actif:
+            auteurs = {a.lower() for a in d.auteurs}
+            for issue in await self._issues.issues(d.depot, d.etiquette, jeton):
+                numero = str(issue.get("numero"))
+                if numero in suivies or str(issue.get("auteur") or "").lower() not in auteurs:
+                    continue
+                donnees = {
+                    "numero": issue.get("numero"), "titre": issue.get("titre") or "",
+                    "texte": issue.get("texte") or "", "auteur": issue.get("auteur"),
+                    "url": issue.get("url"), "depot": d.depot,
+                }  # fmt: skip
+                resultat = await self._declencher(
+                    nom, d, f"issue:{d.depot}#{numero}", "github", donnees, etat
+                )
+                if resultat.carte is None:
+                    continue  # budget atteint, chevauchement : réessayé au prochain tour
+                suivies[numero] = {"carte": resultat.carte, "agent": d.agent, "publie": False}
+                etat.instantane = {**etat.instantane, "issues": suivies}
+                await self._registre.ecrire_etat(etat)
+                with contextlib.suppress(ErreurEstran):
+                    await self._issues.commenter(
+                        d.depot, int(numero),
+                        f"Pris en charge par Estran : carte `{resultat.carte}` de l'agent "
+                        f"{d.agent}. Le résultat sera publié ici.",
+                        jeton,
+                    )  # fmt: skip
+        if d.commenter_resultat:
+            await self._publier_resultats(d, suivies, jeton)
+        etat.instantane = {**etat.instantane, "issues": suivies}
+        await self._registre.ecrire_etat(etat)
+
+    async def _publier_resultats(self, d: Declencheur, suivies: dict[str, Any], jeton: str) -> None:
+        assert self._issues is not None and d.depot
+        for numero, suivi in suivies.items():
+            if suivi.get("publie"):
+                continue
+            try:
+                carte = await self._kanban(str(suivi["agent"])).lire(str(suivi["carte"]))
+            except CarteIntrouvable:
+                suivi["publie"] = True
+                continue
+            if carte.etat not in (*_TERMINES, EtatCarte.BLOQUE):
+                continue
+            texte = await self._texte_resultat(carte)
+            try:
+                await self._issues.commenter(d.depot, int(numero), texte, jeton)
+            except ErreurTemporaire:
+                continue
+            suivi["publie"] = True
+
+    async def _texte_resultat(self, carte: Carte) -> str:
+        etats = {
+            EtatCarte.TERMINE: "terminée", EtatCarte.ANNULE: "annulée",
+            EtatCarte.BLOQUE: "bloquée",
+        }  # fmt: skip
+        lignes = [f"Carte `{carte.id}` {etats.get(carte.etat, str(carte.etat))}."]
+        if carte.motif:
+            lignes.append(f"Motif : {carte.motif}")
+        resultat = None
+        if self._lire_resultat is not None and carte.agent:
+            with contextlib.suppress(Exception):
+                resultat = await self._lire_resultat(carte.agent, carte.id)
+        if resultat:
+            if len(resultat) > RESULTAT_ISSUE_MAX:
+                resultat = resultat[:RESULTAT_ISSUE_MAX] + "\n\n… (suite dans l'interface)"
+            lignes += ["", resultat]
+        return "\n".join(lignes)
 
     # --- File d'entrée --------------------------------------------------------------------
 
@@ -773,7 +907,8 @@ class Planificateur:
                     continue
                 if carte.etat not in _TERMINES:
                     return f"Carte précédente {carte.id} pas encore terminée."
-        if self._budgets is not None and d.type in _PERIODIQUES and not manuel:
+        relevee = d.type in _PERIODIQUES or d.type is TypeDeclencheur.GITHUB
+        if self._budgets is not None and relevee and not manuel:
             motif = await self._budgets.motif_blocage(d.agent, d.carte.projet)
             if motif is not None:
                 return motif
