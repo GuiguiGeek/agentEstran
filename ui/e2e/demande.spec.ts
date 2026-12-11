@@ -25,7 +25,7 @@ test("demande depuis l'accueil : agent proposé, carte relue, envoi", async ({ p
   const confirmation = page.getByText(/Carte « Résumer les nouveautés de Tauri » envoyée à principal/);
   await expect(confirmation).toBeFocused();
   await page.getByRole("link", { name: "Voir le kanban de principal" }).click();
-  await expect(page).toHaveTitle("Kanban de principal – Estran");
+  await expect(page).toHaveTitle("Travaux de principal – Estran");
   await expect(page.getByRole("article", { name: "Résumer les nouveautés de Tauri" })).toBeVisible();
 });
 

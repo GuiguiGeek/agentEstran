@@ -69,7 +69,7 @@ test("EF-TDB-05 propositions : accepter et refuser depuis l'interface", async ({
   await expect(page.getByRole("heading", { name: "Proposer Luciole par défaut" })).toHaveCount(0);
   await page.getByRole("button", { name: "Refuser : Tester Atkinson sur mobile" }).click();
   await expect(page.getByText("Aucune proposition en attente.")).toBeVisible();
-  await ouvrir(page, "/kanban", "Kanban");
+  await ouvrir(page, "/kanban", "Travaux en cours");
   const afaire = page.getByRole("region", { name: /À faire/ });
   await expect(afaire.getByRole("article", { name: "Proposer Luciole par défaut" })).toBeVisible();
 });

@@ -21,7 +21,7 @@ test("EF-TDB-07 premier mot de passe, déconnexion puis reconnexion", async ({ p
   await page.getByLabel("Mot de passe").fill(MOT);
   await page.getByLabel("Confirmation").fill(MOT);
   await page.getByRole("button", { name: "Créer et se connecter" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Kanban" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Travaux en cours" })).toBeVisible();
 
   await page.getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Connexion" })).toBeVisible();
@@ -30,7 +30,7 @@ test("EF-TDB-07 premier mot de passe, déconnexion puis reconnexion", async ({ p
   await expect(page.getByRole("alert")).toContainText("incorrect");
   await page.getByLabel("Mot de passe").fill(MOT);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Kanban" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Travaux en cours" })).toBeVisible();
   // Le cookie de session n'est pas lisible par les scripts de la page.
   expect(await page.evaluate(() => document.cookie)).toBe("");
 });
@@ -57,7 +57,7 @@ test("ET-SEC-07 clé d'accès : inscription puis connexion sans mot de passe", a
   await page.goto(`${local}/`);
   await page.getByLabel("Mot de passe").fill(MOT);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Accueil" })).toBeVisible();
   await page.goto(`${local}/#/configuration`);
   const section = page.getByRole("region", { name: "Clés d'accès" });
   await expect(section.getByText("Aucune clé inscrite.")).toBeVisible();

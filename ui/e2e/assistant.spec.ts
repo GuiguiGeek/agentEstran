@@ -99,7 +99,7 @@ test("EF-INS-03 premier lancement de bout en bout, au clavier et accessible", as
   await expect(page.getByRole("button", { name: /Faire maintenant : Première source de documents/ })).toBeVisible();
   await accessible(page);
   await page.getByRole("button", { name: "Terminer et ouvrir Estran" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Accueil" })).toBeVisible();
 
   await page.goto(`${base}/#/configuration`);
   await expect(page.getByRole("row", { name: /Première source de documents Passée/ })).toBeVisible();

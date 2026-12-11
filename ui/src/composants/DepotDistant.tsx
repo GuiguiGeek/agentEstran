@@ -103,38 +103,46 @@ export function DepotDistant() {
 
       {formulaire ? (
         <Form
-          className="formulaire-message"
+          className="grille-12 formulaire-depot"
           onSubmit={(e) => {
             e.preventDefault();
             void relier();
           }}
         >
-          <ChampTexte
-            label="Adresse du dépôt"
-            valeur={url}
-            onChange={setUrl}
-            requis
-            aide="Dépôt GitHub privé (https://github.com/compte/etat-estran) ou dossier d'un disque externe ou d'un NAS. Un dépôt public est refusé."
-          />
-          <ChampTexte
-            label="Jeton d'accès GitHub"
-            valeur={jeton}
-            onChange={setJeton}
-            secret
-            aide={
-              etat.jeton_present
-                ? "Un jeton est déjà rangé dans le coffre : laissez vide pour le garder."
-                : "Jeton à grain fin limité à ce seul dépôt, droit « Contents : Read and write ». Inutile pour un dossier."
-            }
-          />
-          <Choix label="Fréquence d'envoi" options={FREQUENCES} valeur={frequence} onChange={setFrequence} />
-          <Switch className="interrupteur" isSelected={chiffrement} onChange={setChiffrement}>
-            <span className="interrupteur-piste" aria-hidden="true">
-              <span className="interrupteur-curseur" />
-            </span>
-            <Label elementType="span">Chiffrer la mémoire, la bible et les archives avant l'envoi</Label>
-          </Switch>
-          <div className="barre-outils">
+          <div className="col-12">
+            <ChampTexte
+              label="Adresse du dépôt"
+              valeur={url}
+              onChange={setUrl}
+              requis
+              aide="Dépôt GitHub privé (https://github.com/compte/etat-estran) ou dossier d'un disque externe ou d'un NAS. Un dépôt public est refusé."
+            />
+          </div>
+          <div className="col-8">
+            <ChampTexte
+              label="Jeton d'accès GitHub"
+              valeur={jeton}
+              onChange={setJeton}
+              secret
+              aide={
+                etat.jeton_present
+                  ? "Un jeton est déjà rangé dans le coffre : laissez vide pour le garder."
+                  : "Jeton à grain fin limité à ce seul dépôt, droit « Contents : Read and write ». Inutile pour un dossier."
+              }
+            />
+          </div>
+          <div className="col-12">
+            <Choix label="Fréquence d'envoi" options={FREQUENCES} valeur={frequence} onChange={setFrequence} />
+          </div>
+          <div className="col-12">
+            <Switch className="interrupteur" isSelected={chiffrement} onChange={setChiffrement}>
+              <span className="interrupteur-piste" aria-hidden="true">
+                <span className="interrupteur-curseur" />
+              </span>
+              <Label elementType="span">Chiffrer la mémoire, la bible et les archives avant l'envoi</Label>
+            </Switch>
+          </div>
+          <div className="col-12 barre-outils">
             <Button type="submit" className="bouton" isDisabled={enCours}>
               {enCours ? "Vérification…" : "Vérifier et relier"}
             </Button>
