@@ -140,3 +140,12 @@ def test_ef_gui_06_etats_visuels_communs() -> None:
     assert re.search(r"^:focus-visible,\s*\[data-focus-visible\]\s*\{", feuille, re.M)
     for etat in ("[data-hovered]", "[data-disabled]", "[data-pressed]"):
         assert re.search(r"\.bouton" + re.escape(etat), feuille), etat
+
+
+def test_ef_gui_06_feuille_bien_formee() -> None:
+    """Accolades équilibrées : une règle non fermée avalerait toutes les suivantes."""
+    profondeur = 0
+    for numero, ligne in enumerate(_feuille().splitlines(), 1):
+        profondeur += ligne.count("{") - ligne.count("}")
+        assert profondeur >= 0, f"styles.css : accolade fermante en trop, ligne {numero}"
+    assert profondeur == 0, "styles.css : règle non fermée"

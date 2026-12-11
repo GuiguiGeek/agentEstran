@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from estran.api import ContexteApi, creer_application
 from estran.persistance import DossierDonnees, initialiser
 from estran.persistance.sauvegarde import IdentiteMachine, PointsSauvegarde
+from estran.persistance.sauvegarde.secrets import FICHIER_AUTORISATIONS
 
 BASE = "http://127.0.0.1:8765"
 ECRITURE = {"X-Estran": "1"}
@@ -39,7 +40,9 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
 def test_ef_sav_03_creer_un_point_nomme_puis_ef_sav_04_lister_et_comparer(
     client: TestClient,
 ) -> None:
-    assert client.get("/api/sauvegardes").json() == {"disponible": True, "points": []}
+    assert client.get("/api/sauvegardes").json() == {
+        "disponible": True, "points": [], "echec": None,
+    }  # fmt: skip
     premier = client.post("/api/sauvegardes", json={"nom": "Avant essai"}, headers=ECRITURE)
     assert premier.status_code == 201, premier.text
     carte = {"projet": "Estran", "titre": "Nouvelle carte"}
@@ -74,6 +77,37 @@ def test_indisponible_sans_depot(tmp_path: Path) -> None:
     initialiser(dossier, ["principal"])
     contexte = ContexteApi(dossier, tmp_path / "interface.yaml")
     client = TestClient(creer_application(contexte), base_url=BASE)
-    assert client.get("/api/sauvegardes").json() == {"disponible": False, "points": []}
+    assert client.get("/api/sauvegardes").json() == {
+        "disponible": False, "points": [], "echec": None,
+    }  # fmt: skip
     assert client.post("/api/sauvegardes", json={"nom": "x"}, headers=ECRITURE).status_code == 503
     contexte.fermer()
+
+
+def test_echec_visible_puis_faux_positif_leve_depuis_l_interface(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """ADR 0058 : un point bloqué par un secret probable apparaît dans la page, et le
+    propriétaire lève le faux positif par son empreinte sans jamais voir la valeur."""
+    jeton = "8Kx2mQ9vR4tL7wZ1pN6bY3cF5hJ0sD8gA2eU"
+    carte = {"projet": "Estran", "titre": "Carte", "description": f"jeton {jeton}"}
+    assert client.post("/api/agents/principal/cartes", json=carte, headers=ECRITURE).is_success
+    refus = client.post("/api/sauvegardes", json={"nom": "bloqué"}, headers=ECRITURE)
+    assert refus.status_code == 409
+    echec = client.get("/api/sauvegardes").json()["echec"]
+    assert echec["nom"] == "bloqué" and echec["erreur"].startswith("Export bloqué")
+    assert jeton not in str(echec)
+    [detection] = echec["detections"]
+    assert detection["regle"] == "entropie élevée"
+
+    invalide = {"empreintes": ["pas-une-empreinte"]}
+    assert client.post("/api/sauvegardes/autoriser", json=invalide,
+                       headers=ECRITURE).status_code == 422  # fmt: skip
+    autorisation = {"empreintes": [detection["empreinte"]], "motif": "essai"}
+    reponse = client.post("/api/sauvegardes/autoriser", json=autorisation, headers=ECRITURE)
+    assert reponse.json() == {"ajoutees": 1}
+    autorisees = (tmp_path / "etat" / FICHIER_AUTORISATIONS).read_text(encoding="utf-8")
+    assert detection["empreinte"] in autorisees
+
+    assert client.post("/api/sauvegardes", json={"nom": "bloqué"}, headers=ECRITURE).is_success
+    assert client.get("/api/sauvegardes").json()["echec"] is None
