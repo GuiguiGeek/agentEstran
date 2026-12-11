@@ -66,3 +66,4 @@ celle qui la remplace.
 | [0059](0059-demandes-en-langage-courant-et-repartiteur.md) | Demandes en langage courant et répartiteur | proposée |
 | [0060](0060-detail-d-une-carte.md) | Détail d'une carte : tout ce qu'elle a produit | proposée |
 | [0063](0063-formulaires-essentiel-d-abord.md) | Formulaires de configuration : l'essentiel d'abord | proposée |
+| [0072](0072-taches-planifiees-en-clair.md) | Tâches planifiées en clair, créées et modifiées depuis l'interface | proposée |

@@ -84,6 +84,7 @@ from estran.api.donnees import (
     projets_de_la_bible,
 )
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
+from estran.api.taches import ajouter_routes_taches
 from estran.core.evenements import signaler
 from estran.core.liaison import TypeMessage
 from estran.interfaces.erreurs import (
@@ -382,6 +383,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     ajouter_routes_assistant(app, contexte)
     ajouter_routes_debogage(app, contexte)
     ajouter_routes_demandes(app, contexte)
+    ajouter_routes_taches(app, contexte)
 
     def agent_connu(agent: str) -> str:
         try:

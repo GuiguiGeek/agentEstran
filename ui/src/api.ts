@@ -1191,3 +1191,44 @@ export const apiDemandes = {
       body: JSON.stringify({ texte, agent: agent ?? null }),
     }),
 };
+
+// --- Tâches planifiées : définitions et écriture (ADR 0072) -------------------------------
+
+export type ModeleCarteTache = {
+  projet: string;
+  titre: string;
+  description?: string;
+  priorite?: number;
+  echeance?: string | null;
+  criteres?: string[];
+  [autre: string]: unknown;
+};
+
+export type DefinitionTache = {
+  type: string;
+  agent: string;
+  carte: ModeleCarteTache;
+  actif?: boolean;
+  description?: string;
+  cron?: string | null;
+  fuseau?: string | null;
+  intervalle?: string | null;
+  [autre: string]: unknown;
+};
+
+const cheminTache = (nom: string) => `/api/planification/declencheurs/${encodeURIComponent(nom)}`;
+
+export const apiTaches = {
+  definitions: () =>
+    requete<{ fichier: string; declencheurs: Record<string, DefinitionTache> }>("/api/planification/declencheurs"),
+  creer: (nom: string, declencheur: DefinitionTache) =>
+    requete<{ nom: string }>("/api/planification/declencheurs", {
+      method: "POST",
+      body: JSON.stringify({ nom, declencheur }),
+    }),
+  modifier: (nom: string, declencheur: DefinitionTache) =>
+    requete<{ nom: string }>(cheminTache(nom), { method: "PUT", body: JSON.stringify(declencheur) }),
+  activer: (nom: string, actif: boolean) =>
+    requete<{ nom: string }>(`${cheminTache(nom)}/actif`, { method: "PUT", body: JSON.stringify({ actif }) }),
+  supprimer: (nom: string) => requete<{ supprime: boolean }>(cheminTache(nom), { method: "DELETE" }),
+};

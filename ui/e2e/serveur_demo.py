@@ -431,6 +431,27 @@ async def _monitoring(dossier: DossierDonnees) -> None:
     registre.fermer()
 
 
+def _planification_demo(fichier: Path) -> None:
+    """Ajoute aux déclencheurs livrés les deux du planificateur simulé (ADR 0072)."""
+    import yaml
+
+    donnees = yaml.safe_load(fichier.read_text("utf-8"))
+    donnees.setdefault("declencheurs", {}).update({
+        "revue-quotidienne": {
+            "type": "cron", "cron": "0 8 * * *", "fuseau": "Europe/Paris", "agent": "principal",
+            "description": "Revue du kanban à 8 h.",
+            "carte": {"projet": "Estran", "titre": "Revue du {date}", "echeance": "4h",
+                      "description": "Relire le kanban et signaler les cartes bloquées.",
+                      "criteres": ["Liste des cartes bloquées"]},
+        },
+        "sauvegarde-depot": {
+            "type": "intervalle", "intervalle": "6h", "agent": "veilleur", "actif": False,
+            "carte": {"projet": "Maison", "titre": "Sauvegarder le dépôt"},
+        },
+    })  # fmt: skip
+    fichier.write_text(yaml.safe_dump(donnees, allow_unicode=True, sort_keys=False), "utf-8")
+
+
 class PlanificationDemo:
     """Planificateur simulé : deux déclencheurs, déclenchement manuel accepté."""
 
@@ -646,6 +667,7 @@ def main() -> int:
                     dirs_exist_ok=True)  # fmt: skip
     asyncio.run(_lot7(dossier, dossier_config))
     (dossier_config / "estran.yaml").write_text("version_format: 1\n", encoding="utf-8")
+    _planification_demo(dossier_config / "planification.yaml")
     points = PointsSauvegarde(dossier, racine / "etat-estran", dossier_config=dossier_config)
     points.creer("Installation", type="manuel", declencheur="manuel")
     points.creer("fin de carte", type="auto", declencheur="fin_de_carte", agent="principal")
