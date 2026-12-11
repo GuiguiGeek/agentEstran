@@ -273,6 +273,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Corrigé
 
+- Points de sauvegarde de fin de carte bloqués avec un modèle local llama.cpp (ADR 0058) :
+  ses identifiants d'appel d'outil, tirés au hasard, passaient pour des secrets. Le scanner
+  ignore l'entropie des champs d'identifiant et des préfixes de fournisseur connus (les clés
+  connues restent bloquées partout). Un point non créé ouvre désormais une alerte
+  (`regles.sauvegarde`) et apparaît dans la page « Sauvegardes », qui permet de lever un faux
+  positif par son empreinte et de réessayer.
 - Application de bureau : les pages Coûts, Machine et Observation plantaient (« Cannot
   assign to read only property 'constructor' ») parce que Tauri gelait `Object.prototype`
   (`freezePrototype`), ce que les graphiques ECharts ne supportent pas. Réglage désactivé

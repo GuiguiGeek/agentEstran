@@ -402,6 +402,51 @@
       "title": "RegleSansProgres",
       "type": "object"
     },
+    "RegleSauvegarde": {
+      "additionalProperties": false,
+      "description": "Point de sauvegarde non créé (secret probable, disque plein, dépôt verrouillé…).",
+      "properties": {
+        "actif": {
+          "default": true,
+          "title": "Actif",
+          "type": "boolean"
+        },
+        "gravite": {
+          "$ref": "#/$defs/GraviteAlerte",
+          "default": "avertissement"
+        },
+        "canaux": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canaux"
+        },
+        "rappel_minutes": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rappel Minutes"
+        }
+      },
+      "title": "RegleSauvegarde",
+      "type": "object"
+    },
     "Regles": {
       "additionalProperties": false,
       "properties": {
@@ -425,6 +470,9 @@
         },
         "approbation": {
           "$ref": "#/$defs/RegleApprobation"
+        },
+        "sauvegarde": {
+          "$ref": "#/$defs/RegleSauvegarde"
         }
       },
       "title": "Regles",

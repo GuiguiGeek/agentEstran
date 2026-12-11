@@ -62,5 +62,6 @@ celle qui la remplace.
 | [0055](0055-modeles-locaux-proposes-selon-la-machine.md) | Modèles locaux proposés selon la machine | proposée |
 | [0056](0056-prototype-non-gele-dans-la-fenetre-de-bureau.md) | Prototype d'objet non gelé dans la fenêtre de bureau | proposée |
 | [0057](0057-livrable-visible-et-boucle-qui-aboutit.md) | Livrable visible et boucle qui aboutit avec un petit modèle | proposée |
+| [0058](0058-faux-positifs-du-scanner-et-echecs-de-sauvegarde-visibles.md) | Faux positifs du scanner de secrets et échecs de sauvegarde visibles | proposée |
 | [0060](0060-detail-d-une-carte.md) | Détail d'une carte : tout ce qu'elle a produit | proposée |
 | [0063](0063-formulaires-essentiel-d-abord.md) | Formulaires de configuration : l'essentiel d'abord | proposée |
