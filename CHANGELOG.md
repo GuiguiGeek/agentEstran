@@ -7,6 +7,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Outils git (ADR 0070) : `git_preparer`, `git_etat`, `git_enregistrer` et `git_publier`
+  travaillent sur un dépôt déclaré dans `outils.yaml` (section `depots`) : branche
+  `estran/…`, commit refusé s'il contient une clé, push sans forcer et demande de fusion
+  ouverte sur GitHub ; jeton limité lu dans le coffre ; dossier `.git` gardé hors du bac à
+  sable.
 - Demandes en langage courant (ADR 0059) : bouton « Nouvelle demande » sur chaque page et
   zone de saisie sur l'accueil ; un modèle de répartition (rôle `repartition`, à défaut
   `classement`) propose l'agent le plus adapté d'après l'annuaire et prépare la carte

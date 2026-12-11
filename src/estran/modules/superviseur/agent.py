@@ -420,6 +420,7 @@ def assembler(
         canal=canal,
         rag=_source_rag(dossier, agent, tour(EMBEDDING)),
         file_cpu=tour(CPU),
+        lire_secret=secret_depuis_environnement,
     )
     boucles: list[BoucleAgentique] = []
     supplementaires = [
