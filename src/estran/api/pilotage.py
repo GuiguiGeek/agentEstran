@@ -1,4 +1,4 @@
-"""Tout faire par une demande : catalogue d'actions, compréhension et exécution (ADR 0061).
+"""Tout faire par une demande : catalogue d'actions, compréhension et exécution (ADR 0073).
 
 - ``POST /api/demandes`` : ``{texte}`` → ``reponse`` (texte pour le propriétaire),
   ``proposition`` (carte à confier à un agent, comme ``/api/demandes/proposer``) et

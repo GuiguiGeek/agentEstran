@@ -105,6 +105,18 @@
           ],
           "default": null,
           "title": "Categories"
+        },
+        "controle": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Controle"
         }
       },
       "title": "ReglageOutil",

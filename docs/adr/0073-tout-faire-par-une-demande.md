@@ -1,4 +1,4 @@
-# ADR 0061 : tout faire par une demande en langage courant
+# ADR 0073 : tout faire par une demande en langage courant
 
 - Statut : proposée
 - Date : 2026-12-10
@@ -32,7 +32,7 @@ nouvelle dépendance, et l'interface classique reste la référence (mêmes vali
    pas être cochée. Les actions qui suppriment ou touchent aux réglages sont signalées.
    `POST /api/demandes/executer` n'exécute que les actions cochées, dans l'ordre.
 3. **Réponses aux questions** : le champ `reponse` s'affiche tel quel (et sera lu à voix
-   haute avec le dialogue vocal, ADR 0062).
+   haute avec le dialogue vocal, ADR 0074).
 4. **Replis** : sans modèle ou avec une réponse illisible, la demande est confiée à un agent
    comme dans l'ADR 0059. Le coût de l'appel est compté à l'agent proposé, sinon au
    « proprietaire ». Événements `pilotage.demande` et `pilotage.action`.

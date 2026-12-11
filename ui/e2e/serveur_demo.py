@@ -261,6 +261,43 @@ async def _memoire_kanban_messages(dossier: DossierDonnees) -> None:
     try:
         carte = await kanban.creer(Carte(projet="Estran", titre="Mesurer la recherche RAG"))
         boucle = await journal.ouvrir_boucle(carte, "standard")
+        chemin = {"chemin": "docs/recette/lot-1.md"}
+        lecture = {"id": "a1", "nom": "lire_fichier", "arguments": chemin}
+        await journal.enregistrer_tour(boucle, 1, [
+            {"role": "assistant", "contenu": "Je lis le plan de recette.",
+             "appels_outils": [lecture]},
+            {"role": "tool", "contenu": "Rappel à 10 : 0,82 attendu.", "id_appel": "a1"},
+        ], [lecture])  # fmt: skip
+        await journal.enregistrer_tour(boucle, 2, [
+            {"role": "assistant", "contenu": "Rappel à 10 mesuré : 0,86 (cible 0,82)."},
+        ], [])  # fmt: skip
+        # Détail de la carte (ADR 0060) : un fichier écrit, une notification, une approbation.
+        from estran.interfaces.types import DemandeApprobation, ReponseApprobation, StatutAction
+        from estran.modules.controle import RegistreApprobationsSQLite
+
+        travail = dossier.dossier_agent("principal") / "travail" / "Estran"
+        travail.mkdir(parents=True, exist_ok=True)
+        (travail / "mesure-rag.md").write_text("# Mesure du RAG\n\nRappel à 10 : 0,86.\n", "utf-8")
+        for rang, (outil, parametres) in enumerate(
+            (
+                ("ecrire_fichier", {"chemin": "mesure-rag.md", "contenu": "# Mesure du RAG"}),
+                ("notifier_proprietaire", {"texte": "Mesure du RAG en cours : index chargé."}),
+            )
+        ):
+            action = await journal.prevoir_action(boucle, outil, parametres, f"demo-{rang}")
+            await journal.marquer_action(action.id, StatutAction.EN_COURS)
+            await journal.marquer_action(action.id, StatutAction.FAITE, "ok")
+        registre = RegistreApprobationsSQLite(dossier.commun_db)
+        try:
+            demande = await registre.creer(DemandeApprobation(
+                agent="principal", projet="Estran", carte=carte, boucle=boucle,
+                titre_carte="Mesurer la recherche RAG", cle="demo-2", outil="ecrire_fichier",
+                parametres={"chemin": "mesure-rag.md"}, raison="Écriture dans le dépôt.",
+            ))  # fmt: skip
+            await registre.repondre(demande.id, ReponseApprobation.APPROUVEE,
+                                    auteur="proprietaire", canal="interface")  # fmt: skip
+        finally:
+            registre.fermer()
         await journal.cloturer_boucle(boucle, StatutBoucle.TERMINEE, Recu(
             carte=carte, boucle=boucle, statut=StatutBoucle.TERMINEE, niveau="standard",
             modeles=["claude-standard"], debut=MAINTENANT - timedelta(minutes=30),
@@ -395,7 +432,7 @@ async def _monitoring(dossier: DossierDonnees) -> None:
 
 
 def _planification_demo(fichier: Path) -> None:
-    """Définitions des deux déclencheurs du planificateur simulé (ADR 0060)."""
+    """Définitions des deux déclencheurs du planificateur simulé (ADR 0072)."""
     import yaml
 
     donnees = yaml.safe_load(fichier.read_text("utf-8"))

@@ -1,4 +1,4 @@
-# ADR 0060 : tâches planifiées en clair, créées et modifiées depuis l'interface
+# ADR 0072 : tâches planifiées en clair, créées et modifiées depuis l'interface
 
 - Statut : proposée
 - Date : 2026-12-10

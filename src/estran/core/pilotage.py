@@ -1,4 +1,4 @@
-"""Pilotage d'Estran par des demandes en langage courant (ADR 0061).
+"""Pilotage d'Estran par des demandes en langage courant (ADR 0073).
 
 Le propriétaire écrit une seule phrase ; le modèle de pilotage (rôle « repartition ») répond
 par un objet JSON :

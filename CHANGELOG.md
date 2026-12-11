@@ -7,11 +7,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
-- Tout faire par une demande (ADR 0061) : la zone « Nouvelle demande » répond aux questions
+- Tout faire par une demande (ADR 0073) : la zone « Nouvelle demande » répond aux questions
   sur l'installation et propose des actions décrites en clair (tâches planifiées, agents,
   sources, bible, réglages, sauvegardes, cartes), vérifiées à blanc et exécutées seulement
   une fois cochées ; routes `POST /api/demandes` et `POST /api/demandes/executer`.
-- Tâches planifiées en clair (ADR 0060) : chaque tâche dit d'abord ce qu'elle fera (carte
+- Tâches planifiées en clair (ADR 0072) : chaque tâche dit d'abord ce qu'elle fera (carte
   créée, consignes, critères, agent, projet, quand, en français courant) ; fiche détaillée
   `#/planification/<nom>`, création (`#/planification/nouvelle`), modification, activation,
   lancement et suppression depuis l'interface ; routes `/api/planification/declencheurs`.
@@ -20,6 +20,23 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `classement`) propose l'agent le plus adapté d'après l'annuaire et prépare la carte
   (titre, projet, priorité, critères) ; on change d'agent ou retouche la carte avant
   l'envoi. `@nom` vise un agent. Route `POST /api/demandes/proposer`, page `#/kanban/<agent>`.
+- Formulaires de configuration repensés (ADR 0063) : l'essentiel d'abord dans une grille,
+  un seul volet « Réglages avancés » replié, tâches planifiées, modèles et agents en liste +
+  fiche, horaire saisi en jours et heure plutôt qu'en cron, priorité en boutons, listes en
+  étiquettes, libellés et aides en français courant.
+- Détail d'une carte (ADR 0060) : bouton « Détail » sur les cartes du kanban et de la bible,
+  fenêtre à onglets avec le résultat, les tentatives et leurs validations (historique des
+  tours compris), les fichiers écrits (contenu affichable), les notifications envoyées, les
+  demandes d'approbation, les délégations et les sous-agents ; routes
+  `GET /api/agents/{agent}/cartes/{id}/detail` et `…/fichier`.
+- Livrable visible et boucle qui aboutit avec un petit modèle (ADR 0057) : résultat de la
+  carte gardé dans le reçu, affiché sur la carte conclue et dans le reçu avec l'historique
+  des tours (y compris pour les cartes déjà terminées) ; « tentative N sur M » sur une carte
+  relancée ; consignes plus nettes (le livrable va dans la réponse finale, une notification
+  n'en est jamais un) ; relance unique d'une réponse finale sans livrable
+  (`boucle.relances_livrable_max`) ; `notifier_proprietaire` ne passe plus par le contrôleur
+  indépendant, dont la consigne juge une étape et non la tâche entière ; appels d'outils
+  écrits en texte (`<tool_call>`) et raisonnement `<think>` des modèles locaux reconnus.
 - Robustesse sous Windows (ADR 0053) : appels HTTPS vérifiés avec les certificats du
   système (`truststore`), pour les proxys et antivirus d'entreprise qui inspectent le HTTPS ;
   erreurs expliquées partout (causes possibles, résolution de chacune, détail technique),
@@ -269,6 +286,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Corrigé
 
+- Application de bureau : les pages Coûts, Machine et Observation plantaient (« Cannot
+  assign to read only property 'constructor' ») parce que Tauri gelait `Object.prototype`
+  (`freezePrototype`), ce que les graphiques ECharts ne supportent pas. Réglage désactivé
+  (ADR 0056).
 - `evals/performance/mesurer.py` attendait sans fin le tableau de bord depuis l'ajout du
   mot de passe de l'interface : il désactive l'authentification de son installation de test.
 - Une panne entre la conclusion de la validation et la clôture d'une boucle laissait la

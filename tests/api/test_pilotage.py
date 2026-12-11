@@ -1,4 +1,4 @@
-"""Tout faire par une demande : actions proposées, vérifiées, puis exécutées (ADR 0061)."""
+"""Tout faire par une demande : actions proposées, vérifiées, puis exécutées (ADR 0073)."""
 
 from __future__ import annotations
 

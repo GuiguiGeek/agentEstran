@@ -84,6 +84,13 @@
           "title": "Erreurs Outils Avant Escalade",
           "type": "integer"
         },
+        "relances_livrable_max": {
+          "default": 1,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Relances Livrable Max",
+          "type": "integer"
+        },
         "boucles_simultanees": {
           "default": 1,
           "maximum": 8,

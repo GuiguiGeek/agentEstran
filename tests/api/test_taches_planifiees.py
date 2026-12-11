@@ -1,4 +1,4 @@
-"""Tâches planifiées créées et modifiées depuis l'interface (ADR 0060)."""
+"""Tâches planifiées créées et modifiées depuis l'interface (ADR 0072)."""
 
 from __future__ import annotations
 
