@@ -42,6 +42,8 @@ AUTORISES: dict[str, str] = {
     "fusion), soumise à la politique",
     "modules/outils/mcp.py": "serveurs MCP déclarés dans outils.yaml",
     "modules/outils/web.py": "outils web, soumis à la politique et au bac à sable",
+    "modules/planification/github.py": "API GitHub d'un déclencheur « github » déclaré "
+    "dans planification.yaml (issues d'auteurs autorisés)",
     "modules/rag/connecteurs_email.py": "serveur IMAP d'une source e-mail déclarée",
     "modules/rag/embedding.py": "téléchargement vérifié du modèle d'embedding, ou serveur "
     "d'embedding du réseau configuré",
