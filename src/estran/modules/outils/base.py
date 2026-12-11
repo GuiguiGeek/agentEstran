@@ -68,6 +68,9 @@ class OutilBase:
     CATEGORIES: ClassVar[tuple[CategorieAction, ...]]
     PLATEFORMES: ClassVar[tuple[str, ...]] = ("*",)
     CONSEQUENCES: ClassVar[str] = ""
+    #: ``False`` : l'outil ne passe pas par le contrôleur indépendant (ADR 0057), par exemple
+    #: une notification au seul propriétaire. Les règles de politique.yaml s'appliquent.
+    CONTROLE_INDEPENDANT: ClassVar[bool] = True
 
     def __init__(self, ressources: RessourcesOutils) -> None:
         self.r = ressources
@@ -82,6 +85,8 @@ class OutilBase:
         }
         if self.CONSEQUENCES:
             fiche["consequences"] = self.CONSEQUENCES
+        if not self.CONTROLE_INDEPENDANT:
+            fiche["controle"] = False
         return fiche
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> Any:

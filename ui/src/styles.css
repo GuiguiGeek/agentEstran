@@ -1624,4 +1624,71 @@ code.phrase {
 
 .resume-clair .bouton.lien-bouton {
   color: inherit;
+
+/* --- Livrable sur la carte et dans le reçu (ADR 0057) ---------------------------------- */
+
+.livrable .texte-preserve,
+.message-tour .texte-preserve {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 0;
+}
+
+.fiche-carte .livrable {
+  border-left: var(--estran-bordure-epaisseur) solid var(--estran-couleur-accent);
+  padding-left: var(--estran-espace-xs);
+}
+
+/* --- Détail d'une carte (ADR 0060) ------------------------------------------------------ */
+
+.fenetre.fenetre-large {
+  width: min(100%, 60rem);
+}
+
+.liste-onglets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--estran-espace-xs);
+  border-bottom: var(--estran-bordure-epaisseur) solid var(--estran-couleur-separateur);
+  margin-bottom: var(--estran-espace-m);
+}
+
+.onglet {
+  padding: var(--estran-espace-xs) var(--estran-espace-s);
+  cursor: pointer;
+  color: var(--estran-couleur-texte);
+  border-bottom: var(--estran-bordure-epaisseur) solid transparent;
+}
+
+.onglet[data-selected] {
+  border-bottom-color: var(--estran-couleur-accent);
+  font-weight: 700;
+}
+
+.onglet[data-focus-visible] {
+  outline: var(--estran-bordure-epaisseur) solid var(--estran-couleur-focus);
+  outline-offset: 2px;
+}
+
+.panneau-onglet {
+  outline: none;
+}
+
+.panneau-onglet[data-focus-visible] {
+  outline: var(--estran-bordure-epaisseur) solid var(--estran-couleur-focus);
+}
+
+.titre-tentative {
+  font-size: 1rem;
+  margin-bottom: var(--estran-espace-xs);
+}
+
+.resultat-complet,
+.panneau-onglet .texte-preserve {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.apercu-fichier {
+  margin-top: var(--estran-espace-m);
 }

@@ -111,6 +111,7 @@ boucle:
   bail_s: 300                       # verrou d'une carte, renouvelé à chaque tour
   longueur_resultat_max: 20000      # caractères d'un résultat d'outil remis au modèle
   erreurs_outils_avant_escalade: 3  # erreurs d'outil d'affilée : carte relancée au niveau supérieur
+  relances_livrable_max: 1          # réponse finale sans livrable : relancée au plus N fois
   boucles_simultanees: 1            # cartes traitées en même temps par agent (EF-PLA-05)
 
 # Mémoire, bible et curateur de fin de boucle (lot 2).
