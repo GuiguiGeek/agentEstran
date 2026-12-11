@@ -61,3 +61,4 @@ celle qui la remplace.
 | [0054](0054-journaux-de-debogage.md) | Journaux de débogage, niveaux réglables et page « Débogage » | proposée |
 | [0055](0055-modeles-locaux-proposes-selon-la-machine.md) | Modèles locaux proposés selon la machine | proposée |
 | [0056](0056-prototype-non-gele-dans-la-fenetre-de-bureau.md) | Prototype d'objet non gelé dans la fenêtre de bureau | proposée |
+| [0063](0063-formulaires-essentiel-d-abord.md) | Formulaires de configuration : l'essentiel d'abord | proposée |
