@@ -610,7 +610,7 @@ main {
   white-space: pre-wrap;
 }
 
-/* Tâches planifiées en clair (ADR 0060). */
+/* Tâches planifiées en clair (ADR 0072). */
 .liste-taches {
   list-style: none;
   padding: 0;

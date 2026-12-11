@@ -1,4 +1,4 @@
-// Tâches planifiées (étape 4.6, EF-PLA-01, EF-BUD-05 ; ADR 0060) : ce que fait chaque tâche,
+// Tâches planifiées (étape 4.6, EF-PLA-01, EF-BUD-05 ; ADR 0072) : ce que fait chaque tâche,
 // dit en clair (carte créée, consignes, critères, agent, quand), fiche détaillée, création,
 // modification, activation et suppression. Les définitions viennent de planification.yaml ;
 // l'état (prochaine, dernière, coût) vient du superviseur quand il tourne.

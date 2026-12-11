@@ -395,7 +395,7 @@ async def _monitoring(dossier: DossierDonnees) -> None:
 
 
 def _planification_demo(fichier: Path) -> None:
-    """Définitions des deux déclencheurs du planificateur simulé (ADR 0060)."""
+    """Définitions des deux déclencheurs du planificateur simulé (ADR 0072)."""
     import yaml
 
     donnees = yaml.safe_load(fichier.read_text("utf-8"))
