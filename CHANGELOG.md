@@ -7,6 +7,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Formulaires de configuration repensés (ADR 0063) : l'essentiel d'abord dans une grille,
+  un seul volet « Réglages avancés » replié, tâches planifiées, modèles et agents en liste +
+  fiche, horaire saisi en jours et heure plutôt qu'en cron, priorité en boutons, listes en
+  étiquettes, libellés et aides en français courant.
 - Détail d'une carte (ADR 0060) : bouton « Détail » sur les cartes du kanban et de la bible,
   fenêtre à onglets avec le résultat, les tentatives et leurs validations (historique des
   tours compris), les fichiers écrits (contenu affichable), les notifications envoyées, les

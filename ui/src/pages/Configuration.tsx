@@ -205,6 +205,8 @@ function EditeurConfiguration({ nom }: { nom: string }) {
   const { annoncer } = useDirect();
   const [description, setDescription] = useState<DescriptionConfig | null>(null);
   const [valeur, setValeur] = useState<Record<string, unknown>>({});
+  // Valeur au chargement ou au dernier enregistrement : fixe la place de chaque réglage.
+  const [initial, setInitial] = useState<Record<string, unknown>>({});
   const [erreurs, setErreurs] = useState<Erreur[]>([]);
   const [modifie, setModifie] = useState(false);
   const [message, setMessage] = useState<{ texte: string; erreur: boolean } | null>(null);
@@ -218,6 +220,7 @@ function EditeurConfiguration({ nom }: { nom: string }) {
       .then((d) => {
         setDescription(d);
         setValeur(d.valeur);
+        setInitial(d.valeur);
         setErreurs(d.erreurs);
         setModifie(false);
       })
@@ -268,7 +271,7 @@ function EditeurConfiguration({ nom }: { nom: string }) {
         <a href="#/configuration">Tous les fichiers de configuration</a>
       </p>
       <p>
-        {description.description} Fichier : {description.fichier}.
+        {description.description} <span className="petit attenue">Fichier {description.fichier}.</span>
       </p>
       <form
         className="formulaire-config"
@@ -281,6 +284,8 @@ function EditeurConfiguration({ nom }: { nom: string }) {
         <FormulaireSchema
           schema={description.schema}
           valeur={valeur}
+          initial={initial}
+          nom={nom}
           aides={description.aides}
           erreurs={erreurs}
           onChange={(v) => {
