@@ -109,7 +109,7 @@ export const GROUPES_PARAMETRES: { id: string; titre: string; liens: Lien[] }[] 
     id: "utilisation",
     titre: "Utilisation",
     liens: [
-      { chemin: "/apparence", titre: "Apparence", aide: "Thème, police, taille du texte, actualisation." },
+      { chemin: "/apparence", titre: "Apparence", aide: "Thème, police, taille du texte, actualisation, dictée et lecture à voix haute." },
       { chemin: "/configuration/agents", titre: tc("agents"), aide: "Agents déclarés et leur rôle." },
       { chemin: "/configuration/modeles", titre: tc("modeles"), aide: "Modèles locaux et distants." },
       { chemin: "/configuration/budgets", titre: tc("budgets"), aide: "Plafonds de dépense." },
