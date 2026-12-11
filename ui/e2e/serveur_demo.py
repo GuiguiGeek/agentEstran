@@ -556,6 +556,21 @@ def _servir_assistant(racine: Path, port: int) -> int:
     return 0
 
 
+class RepartiteurDemo:
+    """Modèle de répartition simulé (ADR 0059) : réponse fixe, sans appel réseau."""
+
+    async def generer_pour_role(self, role: Any, messages: Any, *args: Any, **kw: Any) -> Any:
+        from estran.core.appel_modeles import ResultatAppel
+        from estran.interfaces.types import ReponseModele
+
+        contenu = json.dumps(
+            {"agent": "principal", "confiance": 0.9, "motif": "Demande générale.",
+             "projet": "veille", "titre": "Résumer les nouveautés de Tauri", "priorite": 2,
+             "criteres": ["Dix lignes au plus", "Sources citées"]}, ensure_ascii=False,
+        )  # fmt: skip
+        return ResultatAppel(reponse=ReponseModele(contenu=contenu), modele="demo")
+
+
 class EmbedderDemo:
     """Sac de mots haché : assez pour la requête d'essai du RAG (EF-RAG-12), sans modèle."""
 
@@ -653,6 +668,7 @@ def main() -> int:
         acces=GardienAcces(racine) if args.authentification else None,
         depot_etat=ConfigDepotEtat(),
         dossier_config=dossier_config,
+        repartition=lambda: RepartiteurDemo(),
     )
     moteur_rag = _rag_demo(racine)
     contexte.moteur_rag = lambda agent: moteur_rag

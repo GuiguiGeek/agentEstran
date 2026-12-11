@@ -60,6 +60,21 @@
           ],
           "default": null,
           "title": "Controle"
+        },
+        "repartition": {
+          "anyOf": [
+            {
+              "description": "Nom local libre : minuscules, chiffres, point, tiret, souligné.",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9._-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repartition"
         }
       },
       "required": [
@@ -82,7 +97,8 @@
         "etiquetage",
         "validation",
         "resume_forum",
-        "controle"
+        "controle",
+        "repartition"
       ],
       "title": "Role",
       "type": "string"

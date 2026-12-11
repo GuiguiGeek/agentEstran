@@ -7,6 +7,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Demandes en langage courant (ADR 0059) : bouton « Nouvelle demande » sur chaque page et
+  zone de saisie sur l'accueil ; un modèle de répartition (rôle `repartition`, à défaut
+  `classement`) propose l'agent le plus adapté d'après l'annuaire et prépare la carte
+  (titre, projet, priorité, critères) ; on change d'agent ou retouche la carte avant
+  l'envoi. `@nom` vise un agent. Route `POST /api/demandes/proposer`, page `#/kanban/<agent>`.
 - Formulaires de configuration repensés (ADR 0063) : l'essentiel d'abord dans une grille,
   un seul volet « Réglages avancés » replié, tâches planifiées, modèles et agents en liste +
   fiche, horaire saisi en jours et heure plutôt qu'en cron, priorité en boutons, listes en

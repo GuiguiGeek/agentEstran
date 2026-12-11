@@ -4,6 +4,8 @@ Routes, toutes sous ``/api`` sauf les fichiers :
 
 - ``GET /api/etat`` : superviseur et agents ;
 - ``GET /api/agents/{agent}/kanban``, ``POST …/cartes``, ``POST …/cartes/{id}/transition`` ;
+- ``POST /api/demandes/proposer`` : agent et carte proposés pour une demande en langage
+  courant (ADR 0059, voir :mod:`estran.api.demandes`) ;
 - ``POST /api/agents/{agent}/commandes`` : suspendre, reprendre, message (superviseur requis) ;
 - ``POST /api/agents``, ``POST /api/agents/{agent}/cloner``, ``PUT …/suspension``,
   ``DELETE /api/agents/{agent}`` : créer, cloner, suspendre ou reprendre durablement, et
@@ -74,6 +76,7 @@ from estran.api.bureau import (
     jeton_valide,
 )
 from estran.api.debogage import ajouter_routes_debogage
+from estran.api.demandes import ajouter_routes_demandes
 from estran.api.donnees import (
     LIBELLES_ETATS,
     ContexteApi,
@@ -378,6 +381,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
 
     ajouter_routes_assistant(app, contexte)
     ajouter_routes_debogage(app, contexte)
+    ajouter_routes_demandes(app, contexte)
 
     def agent_connu(agent: str) -> str:
         try:
