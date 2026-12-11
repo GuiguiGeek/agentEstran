@@ -1,9 +1,10 @@
-// Demande en langage courant (ADR 0059, 0061) : une seule zone de saisie. Estran répond, propose
+// Demande en langage courant (ADR 0059, 0061, 0062) : une seule zone de saisie. Estran répond, propose
 // de confier le travail à un agent (carte pré-remplie, agent modifiable) et propose des actions
 // sur l'installation (tâche planifiée, agent, source, réglage…), chacune décrite en clair.
 // Rien n'est exécuté sans accord : on envoie la carte, on coche les actions à faire.
 // Le focus suit les étapes (titre du résultat, puis bilan) et chaque étape est annoncée
-// aux lecteurs d'écran (RGAA 7.5).
+// aux lecteurs d'écran (RGAA 7.5). On peut aussi dicter sa demande et écouter la réponse
+// (mode conversation), sans rien envoyer sur Internet quand un serveur Whisper local est réglé.
 
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -17,9 +18,19 @@ import {
   Label,
   Modal,
   ModalOverlay,
+  ToggleButton,
 } from "react-aria-components";
-import { api, apiDemandes, LIBELLES_ETATS_AGENT } from "../api";
-import type { PropositionRepartition, ReponseDemande, ResultatAction } from "../api";
+import { api, apiDemandes, apiVoix, LIBELLES_ETATS_AGENT } from "../api";
+import type { PropositionRepartition, ReglagesVoix, ReponseDemande, ResultatAction } from "../api";
+import {
+  arreterLecture,
+  commencerDictee,
+  lire,
+  modeDictee,
+  REGLAGES_VOIX_DEFAUT,
+  syntheseDisponible,
+} from "../voix";
+import type { Dictee } from "../voix";
 import { useDirect } from "../direct";
 import { ChampTexte, Liste } from "./Champs";
 import { MessageErreur } from "./Erreur";
@@ -38,18 +49,38 @@ export function ZoneDemande(props: { autoFocus?: boolean; titre?: string }) {
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [resultat, setResultat] = useState<ReponseDemande | null>(null);
+  const [voix, setVoix] = useState<ReglagesVoix>(REGLAGES_VOIX_DEFAUT);
+  const [conversation, setConversationBrut] = useState(false);
+  const conversationChoisie = useRef(false);
+  const setConversation = (actif: boolean) => {
+    conversationChoisie.current = true;
+    setConversationBrut(actif);
+  };
   const titreResultat = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    apiVoix
+      .reglages()
+      .then((r) => {
+        setVoix(r);
+        if (!conversationChoisie.current) setConversationBrut(r.lecture_auto);
+      })
+      .catch(() => undefined);
+    return arreterLecture;
+  }, []);
 
   useEffect(() => {
     if (resultat) titreResultat.current?.focus();
   }, [resultat]);
 
-  async function demander() {
+  async function demander(dicte?: string) {
+    const contenu = dicte ?? texte;
     setEnCours(true);
     setErreur(null);
     try {
-      const r = await apiDemandes.demander(texte);
+      const r = await apiDemandes.demander(contenu);
       setResultat(r);
+      if (conversation) void lire(texteALire(r), voix);
       const n = r.actions.length;
       const morceaux = [
         r.reponse,
@@ -87,6 +118,22 @@ export function ZoneDemande(props: { autoFocus?: boolean; titre?: string }) {
             <Button type="submit" className="bouton" isDisabled={enCours}>
               {enCours ? "Estran réfléchit…" : "Envoyer la demande"}
             </Button>
+            <BoutonDictee
+              reglages={voix}
+              desactive={enCours}
+              apres={(dicte) => {
+                const complet = texte.trim() ? `${texte.trim()} ${dicte}` : dicte;
+                setTexte(complet);
+                if (conversation && complet) void demander(complet);
+              }}
+              erreur={setErreur}
+            />
+            {syntheseDisponible() ? (
+              <Checkbox className="case" isSelected={conversation} onChange={setConversation}>
+                <span className="case-boite" aria-hidden="true" />
+                <span>Conversation : envoyer dès la fin de la dictée et lire les réponses</span>
+              </Checkbox>
+            ) : null}
             <a href="#/kanban" className="petit">
               Formulaire détaillé (kanban)
             </a>
@@ -106,6 +153,7 @@ export function ZoneDemande(props: { autoFocus?: boolean; titre?: string }) {
       <p className="petit attenue">Votre demande :</p>
       <blockquote className="demande-citee">{texte}</blockquote>
       {resultat.reponse ? <p className="reponse-estran">{resultat.reponse}</p> : null}
+      {syntheseDisponible() && !vide ? <BoutonLecture texte={texteALire(resultat)} reglages={voix} /> : null}
       {resultat.proposition ? <Confier proposition={resultat.proposition} /> : null}
       {resultat.actions.length ? <Actions resultat={resultat} /> : null}
       {vide ? <p>Estran n'a rien à proposer pour cette demande. Reformulez-la ou précisez-la.</p> : null}
@@ -123,6 +171,89 @@ export function ZoneDemande(props: { autoFocus?: boolean; titre?: string }) {
           Nouvelle demande
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** Ce que la lecture à voix haute dit d'une réponse. */
+export function texteALire(r: ReponseDemande): string {
+  const morceaux = [r.reponse];
+  if (r.proposition) morceaux.push(`Je propose de confier « ${r.proposition.carte.titre} » à ${r.proposition.agent}.`);
+  const faisables = r.actions.filter((a) => !a.erreur);
+  if (faisables.length) morceaux.push(`Actions proposées : ${faisables.map((a) => a.description).join(" ")}`);
+  return morceaux.filter(Boolean).join(" ");
+}
+
+/** Dictée : un appui pour parler, un second pour arrêter ; le texte rejoint la demande. */
+function BoutonDictee(props: {
+  reglages: ReglagesVoix;
+  desactive: boolean;
+  apres: (texte: string) => void;
+  erreur: (message: string | null) => void;
+}) {
+  const { annoncer } = useDirect();
+  const [dictee, setDictee] = useState<Dictee | null>(null);
+  const [transcription, setTranscription] = useState(false);
+  const mode = modeDictee(props.reglages);
+  if (mode === "aucun") return null;
+
+  async function basculer(actif: boolean) {
+    props.erreur(null);
+    if (actif) {
+      try {
+        arreterLecture();
+        setDictee(await commencerDictee(props.reglages));
+        annoncer("Je vous écoute. Appuyez de nouveau pour terminer.");
+      } catch (e) {
+        props.erreur(`Micro indisponible : ${(e as Error).message}`);
+      }
+      return;
+    }
+    if (!dictee) return;
+    setDictee(null);
+    setTranscription(true);
+    try {
+      const texte = await dictee.arreter();
+      annoncer(texte ? `Transcrit : ${texte}` : "Je n'ai rien entendu.");
+      if (texte) props.apres(texte);
+    } catch (e) {
+      props.erreur((e as Error).message);
+    } finally {
+      setTranscription(false);
+    }
+  }
+
+  return (
+    <ToggleButton
+      className="bouton secondaire"
+      isSelected={dictee !== null}
+      isDisabled={props.desactive || transcription}
+      onChange={(actif) => void basculer(actif)}
+    >
+      {transcription ? "Transcription…" : dictee ? "Terminer la dictée" : "Dicter"}
+    </ToggleButton>
+  );
+}
+
+function BoutonLecture({ texte, reglages }: { texte: string; reglages: ReglagesVoix }) {
+  const [enLecture, setEnLecture] = useState(false);
+  return (
+    <div className="actions">
+      <ToggleButton
+        className="bouton secondaire petit-bouton"
+        isSelected={enLecture}
+        onChange={(actif) => {
+          if (!actif) {
+            arreterLecture();
+            setEnLecture(false);
+            return;
+          }
+          setEnLecture(true);
+          void lire(texte, reglages).finally(() => setEnLecture(false));
+        }}
+      >
+        {enLecture ? "Arrêter la lecture" : "Écouter la réponse"}
+      </ToggleButton>
     </div>
   );
 }
