@@ -1062,6 +1062,34 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         liste = await asyncio.to_thread(vues.recus_carte, contexte.dossier, nom, id_carte)
         return {"recus": liste}
 
+    @app.get("/api/agents/{agent}/cartes/{id_carte}/detail")
+    async def detail_carte(agent: str, id_carte: str) -> dict[str, Any]:
+        """Tout ce que la carte a produit (ADR 0060) : boucles avec reçu et tours, actions,
+        fichiers, notifications et demandes d'approbation."""
+        nom = agent_connu(agent)
+        try:
+            carte = await contexte.kanban(nom).lire(id_carte)
+        except CarteIntrouvable:
+            raise HTTPException(404, "Carte introuvable.") from None
+        detail = await asyncio.to_thread(vues.detail_carte, contexte.dossier, nom, id_carte)
+        return {"carte": carte_vers_dict(carte), **detail}
+
+    @app.get("/api/agents/{agent}/cartes/{id_carte}/fichier")
+    async def fichier_carte(agent: str, id_carte: str, chemin: str) -> dict[str, Any]:
+        """Contenu d'un fichier écrit par la carte (ADR 0060). Seuls les chemins que ses
+        actions ont écrits sont servis, résolus dans les dossiers autorisés de l'agent."""
+        nom = agent_connu(agent)
+        try:
+            carte = await contexte.kanban(nom).lire(id_carte)
+        except CarteIntrouvable:
+            raise HTTPException(404, "Carte introuvable.") from None
+        try:
+            return await asyncio.to_thread(
+                vues.fichier_carte, contexte.dossier, contexte.config, nom, carte, chemin
+            )
+        except vues.FichierIndisponible as exc:
+            raise HTTPException(exc.statut, str(exc)) from None
+
     # --- Journal -------------------------------------------------------------------------
 
     signalements: list[float] = []

@@ -7,6 +7,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Détail d'une carte (ADR 0060) : bouton « Détail » sur les cartes du kanban et de la bible,
+  fenêtre à onglets avec le résultat, les tentatives et leurs validations (historique des
+  tours compris), les fichiers écrits (contenu affichable), les notifications envoyées, les
+  demandes d'approbation, les délégations et les sous-agents ; routes
+  `GET /api/agents/{agent}/cartes/{id}/detail` et `…/fichier`.
 - Livrable visible et boucle qui aboutit avec un petit modèle (ADR 0057) : résultat de la
   carte gardé dans le reçu, affiché sur la carte conclue et dans le reçu avec l'historique
   des tours (y compris pour les cartes déjà terminées) ; « tentative N sur M » sur une carte
