@@ -17,8 +17,10 @@ const THEMES = readdirSync(DOSSIER_THEMES, { withFileTypes: true })
 
 const PAGES = [
   { chemin: "/tableau-de-bord", titre: "Tableau de bord" },
-  { chemin: "/", titre: "Agents" },
-  { chemin: "/kanban", titre: "Kanban" },
+  { chemin: "/", titre: "Accueil" },
+  { chemin: "/agents", titre: "Agents" },
+  { chemin: "/parametres", titre: "Paramètres et technique" },
+  { chemin: "/kanban", titre: "Travaux en cours" },
   { chemin: "/propositions", titre: "Propositions" },
   { chemin: "/bible", titre: "Bible des projets" },
   { chemin: "/connaissances", titre: "Connaissances" },
@@ -88,14 +90,14 @@ for (const theme of THEMES) {
 for (const schema of ["clair", "sombre"]) {
   test(`Kanban – thème du système, schéma ${schema}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: schema === "sombre" ? "dark" : "light" });
-    await ouvrir(page, "/kanban", "Kanban");
+    await ouvrir(page, "/kanban", "Travaux en cours");
     await verifier(page, `Kanban, système ${schema}`);
   });
 }
 
 for (const police of ["lisibilite", "dyslexie"]) {
   test(`Agents – police ${police}`, async ({ page }) => {
-    await ouvrir(page, "/", "Agents", `?police=${police}`);
+    await ouvrir(page, "/", "Accueil", `?police=${police}`);
     const famille = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
     expect(famille).toContain(police === "dyslexie" ? "OpenDyslexic" : "Luciole");
     await verifier(page, `Agents, police ${police}`);
@@ -109,7 +111,7 @@ test("Contraste élevé du système", async ({ page }) => {
 });
 
 test("Fenêtre de création de carte", async ({ page }) => {
-  await ouvrir(page, "/kanban", "Kanban");
+  await ouvrir(page, "/kanban", "Travaux en cours");
   await page.getByRole("button", { name: "Nouvelle carte" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await verifier(page, "Fenêtre de création de carte");

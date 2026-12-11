@@ -12,6 +12,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   modèle ; méthode pas à pas, 80 tours, 3 relances et 600 s par appel pour un modèle guidé ;
   compétence livrée « travailler-sur-un-depot » ; critères par défaut des cartes issues
   d'une issue GitHub.
+- Nouvelle navigation (ADR 0064) : barre latérale avec « Nouvelle demande » et six entrées
+  d'usage courant (Accueil, Travaux en cours, Tâches planifiées, Connaissances, Bible des
+  projets, Agents) ; réglages et outils techniques regroupés sous « Paramètres et technique »
+  (Utilisation, Données, Technique). L'accueil réunit la demande, « En attente de vous » et les
+  agents ; l'état du superviseur passe sur la page Agents. Filtres de la bible et dépôt distant
+  en grille.
 - Tâches confiées par des issues GitHub (ADR 0071) : déclencheur `github` qui relève les
   issues ouvertes d'un dépôt portant une étiquette et écrites par un auteur autorisé, crée
   une carte par issue, accuse réception dans l'issue puis y publie le résultat de la carte.

@@ -24,8 +24,8 @@ test("EF-TDB-08 interface en français, thèmes clair et sombre", async ({ page 
     await page.emulateMedia({ colorScheme: schema });
     await page.goto("/#/");
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-    await expect(page.getByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
-    await expect(page.getByRole("navigation").first()).toContainText("Journal");
+    await expect(page.getByRole("heading", { level: 1, name: "Accueil" })).toBeVisible();
+    await expect(page.getByRole("navigation").first()).toContainText("Paramètres et technique");
     await expect
       .poll(() =>
         page.evaluate(() => getComputedStyle(document.body).backgroundColor),
@@ -50,7 +50,7 @@ test("EF-RAG-12 tester une requête et voir la contribution de chaque niveau", a
 
 test("EF-GUI-04 approuver et créer une tâche en deux clics depuis l'accueil", async ({ page }) => {
   await page.goto("/#/");
-  const demandes = page.getByRole("region", { name: /Demandes d'approbation/ });
+  const demandes = page.getByRole("region", { name: /En attente de vous/ });
   const demande = demandes.getByRole("article", { name: /Publier la version 0.7/ });
   await expect(demande).toBeVisible();
   // Un clic : approuver.
@@ -121,7 +121,7 @@ test("compétences partagées visibles dans l'interface", async ({ page }) => {
 
 test("EF-GUI-03 configuration par formulaire : aide, validation en direct, enregistrement", async ({ page }) => {
   await page.goto("/#/configuration");
-  await page.getByRole("link", { name: "Budgets" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Budgets" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Configuration : Budgets" })).toBeVisible();
   const seuil = page.getByRole("textbox", { name: "Seuil d'alerte (part du plafond)" });
   await expect(seuil).toHaveValue("0.8");

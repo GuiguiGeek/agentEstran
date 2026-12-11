@@ -1,4 +1,6 @@
-// Structure commune : lien d'évitement, en-tête, navigation, contenu principal, pied de page.
+// Structure commune : lien d'évitement, barre latérale (marque, demande, navigation), contenu
+// principal, pied de page. La navigation ne montre que l'usage courant ; réglages et outils
+// techniques sont regroupés sous « Paramètres et technique » (ADR 0064).
 // Navigation par fragment (#/kanban…) : chaque page a son titre de document (RGAA 8.6) et le
 // focus passe au titre de la page après un changement, pour les lecteurs d'écran.
 
@@ -9,7 +11,7 @@ import { useDirect } from "./direct";
 import { useAcces } from "./Portail";
 import { BoutonDemande } from "./composants/Demande";
 import { LimiteErreur } from "./composants/LimiteErreur";
-import { PageAgents } from "./pages/Agents";
+import { PageAccueil, PageAgents } from "./pages/Agents";
 import { PageAlertes } from "./pages/Alertes";
 import { PageApparence } from "./pages/Apparence";
 import { PageBible } from "./pages/Bible";
@@ -43,28 +45,33 @@ const PageObservation = lazy(
 type Page = { chemin: string; titre: string; contenu: (chemin: string) => ReactNode; titreDe?: (chemin: string) => string };
 
 const PAGES: Page[] = [
-  { chemin: "/tableau-de-bord", titre: "Tableau de bord", contenu: () => <PageTableauDeBord /> },
-  { chemin: "/", titre: "Agents", contenu: () => <PageAgents /> },
+  // Usage courant : la navigation principale.
+  { chemin: "/", titre: "Accueil", contenu: () => <PageAccueil /> },
   {
     chemin: "/kanban",
-    titre: "Kanban",
+    titre: "Travaux en cours",
     // « /kanban/<agent> » ouvre le kanban de cet agent (lien après une demande, ADR 0059).
     contenu: (chemin) => <PageKanban agentInitial={decodeURIComponent(chemin.split("/")[2] ?? "") || undefined} />,
     titreDe: (chemin) => {
       const agent = decodeURIComponent(chemin.split("/")[2] ?? "");
-      return agent ? `Kanban de ${agent}` : "Kanban";
+      return agent ? `Travaux de ${agent}` : "Travaux en cours";
     },
   },
-  { chemin: "/propositions", titre: "Propositions", contenu: () => <PagePropositions /> },
-  { chemin: "/bible", titre: "Bible des projets", contenu: () => <PageBible /> },
-  { chemin: "/connaissances", titre: "Connaissances", contenu: () => <PageConnaissances /> },
   {
     chemin: "/planification",
     titre: "Tâches planifiées",
     contenu: (chemin) => <PagePlanification chemin={chemin} />,
     titreDe: titrePlanification,
   },
-  { chemin: "/alertes", titre: "Alertes", contenu: () => <PageAlertes /> },
+  { chemin: "/connaissances", titre: "Connaissances", contenu: () => <PageConnaissances /> },
+  { chemin: "/bible", titre: "Bible des projets", contenu: () => <PageBible /> },
+  { chemin: "/agents", titre: "Agents", contenu: () => <PageAgents /> },
+  { chemin: "/propositions", titre: "Propositions", contenu: () => <PagePropositions /> },
+  // Paramètres et technique.
+  { chemin: "/parametres", titre: "Paramètres et technique", contenu: () => <PageParametres /> },
+  { chemin: "/apparence", titre: "Apparence", contenu: () => <PageApparence /> },
+  { chemin: "/sauvegardes", titre: "Sauvegardes", contenu: () => <PageSauvegardes /> },
+  { chemin: "/tableau-de-bord", titre: "Tableau de bord", contenu: () => <PageTableauDeBord /> },
   { chemin: "/couts", titre: "Coûts", contenu: () => <PageCouts /> },
   { chemin: "/machine", titre: "Machine", contenu: () => <PageMachine /> },
   {
@@ -80,8 +87,7 @@ const PAGES: Page[] = [
     contenu: (chemin) => <PageDebogage chemin={chemin} />,
     titreDe: titreDebogage,
   },
-  { chemin: "/sauvegardes", titre: "Sauvegardes", contenu: () => <PageSauvegardes /> },
-  { chemin: "/apparence", titre: "Apparence", contenu: () => <PageApparence /> },
+  { chemin: "/alertes", titre: "Alertes", contenu: () => <PageAlertes /> },
   {
     chemin: "/configuration",
     titre: "Configuration",
@@ -89,6 +95,77 @@ const PAGES: Page[] = [
     titreDe: titreConfiguration,
   },
 ];
+
+/** Entrées de la navigation principale, dans l'ordre. Propositions s'ouvre depuis l'accueil. */
+const PRINCIPALES = ["/", "/kanban", "/planification", "/connaissances", "/bible", "/agents"];
+
+const tc = (nom: string) => TITRES_CONFIGURATION[nom] ?? nom;
+
+type Lien = { chemin: string; titre: string; aide?: string };
+
+/** « Paramètres et technique » : réglages d'usage, données, puis outils techniques. */
+export const GROUPES_PARAMETRES: { id: string; titre: string; liens: Lien[] }[] = [
+  {
+    id: "utilisation",
+    titre: "Utilisation",
+    liens: [
+      { chemin: "/apparence", titre: "Apparence", aide: "Thème, police, taille du texte, actualisation." },
+      { chemin: "/configuration/agents", titre: tc("agents"), aide: "Agents déclarés et leur rôle." },
+      { chemin: "/configuration/modeles", titre: tc("modeles"), aide: "Modèles locaux et distants." },
+      { chemin: "/configuration/budgets", titre: tc("budgets"), aide: "Plafonds de dépense." },
+      {
+        chemin: "/configuration/politique",
+        titre: tc("politique"),
+        aide: "Ce que les agents font seuls ou après accord.",
+      },
+      { chemin: "/configuration/estran", titre: tc("estran"), aide: "Langue, Telegram, e-mail." },
+      { chemin: "/configuration/proactif", titre: tc("proactif"), aide: "Thèmes et budget de veille." },
+    ],
+  },
+  {
+    id: "donnees",
+    titre: "Données",
+    liens: [
+      { chemin: "/sauvegardes", titre: "Sauvegardes", aide: "Points de sauvegarde, dépôt distant, migration." },
+      { chemin: "/configuration/sources", titre: tc("sources"), aide: "Dossiers et dépôts indexés." },
+    ],
+  },
+  {
+    id: "technique",
+    titre: "Technique",
+    liens: [
+      { chemin: "/tableau-de-bord", titre: "Tableau de bord", aide: "Activité et santé en un coup d'œil." },
+      { chemin: "/couts", titre: "Coûts", aide: "Dépenses par agent et par modèle." },
+      { chemin: "/machine", titre: "Machine", aide: "Processeur, mémoire, disque." },
+      { chemin: "/observation", titre: "Observation", aide: "Boucles, contexte, routage, RAG." },
+      { chemin: "/journal", titre: "Journal", aide: "Événements des agents." },
+      { chemin: "/debogage", titre: "Débogage", aide: "Journaux techniques et niveaux." },
+      { chemin: "/alertes", titre: "Alertes", aide: "Alertes ouvertes et règles." },
+      { chemin: "/configuration", titre: "Configuration", aide: "Tous les fichiers de configuration." },
+    ],
+  },
+];
+
+function PageParametres() {
+  return (
+    <>
+      <p>Les réglages et les outils techniques, à l'écart du travail quotidien.</p>
+      {GROUPES_PARAMETRES.map((g) => (
+        <section key={g.id} aria-labelledby={`parametres-${g.id}`} className="carte-surface">
+          <h2 id={`parametres-${g.id}`}>{g.titre}</h2>
+          <ul className="liste-parametres">
+            {g.liens.map((l) => (
+              <li key={l.chemin}>
+                <a href={`#${l.chemin}`}>{l.titre}</a>
+                {l.aide ? <span className="petit attenue"> {l.aide}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
 
 // Pages hors de la navigation principale, liées depuis le pied de chaque page (RGAA 12.4).
 const ANNEXES: Page[] = [
@@ -129,6 +206,11 @@ export function App() {
   // « /observation/<vue>/… » : une page à sous-pages.
   const page = [...PAGES, ...ANNEXES].find((p) => p.chemin === chemin || (p.titreDe && chemin.startsWith(`${p.chemin}/`)));
   const titrePage = page ? (page.titreDe?.(chemin) ?? page.titre) : "Page introuvable";
+  const dansParametres = !!page && !PRINCIPALES.includes(page.chemin) && !ANNEXES.includes(page);
+  // Lien de la sous-navigation : page exacte, ou sous-page (« /observation/rag »), sauf le lien
+  // « Configuration » qui ne vaut que pour la liste des fichiers.
+  const lienCourant = (c: string) =>
+    chemin === c || (c !== "/configuration" && c.split("/").length === 2 && chemin.startsWith(`${c}/`));
 
   useEffect(() => {
     document.title = `${titrePage} – Estran`;
@@ -144,62 +226,108 @@ export function App() {
       <a className="evitement" href="#contenu">
         Aller au contenu
       </a>
-      <header className="entete">
-        <p className="marque">
-          <span className="marque-nom">Estran</span>
-          <span className="petit attenue"> · agent autonome</span>
-        </p>
-        <nav aria-label="Navigation principale">
-          <ul className="navigation">
-            {PAGES.map((p) => (
-              <li key={p.chemin}>
-                <a href={`#${p.chemin}`} aria-current={p === page ? "page" : undefined}>
-                  {p.titre}
-                  {p.chemin === "/alertes" && alertesOuvertes > 0 ? (
+      <div className="coquille">
+        <header className="entete">
+          <p className="marque">
+            <span className="marque-nom">Estran</span>
+          </p>
+          <BoutonDemande />
+          <nav aria-label="Navigation principale">
+            <ul className="navigation">
+              {PRINCIPALES.map((c) => {
+                const p = PAGES.find((x) => x.chemin === c)!;
+                return (
+                  <li key={c}>
+                    <a href={`#${c}`} aria-current={p === page ? "page" : undefined}>
+                      {p.titre}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+            <ul className="navigation navigation-parametres">
+              <li>
+                <a
+                  href="#/parametres"
+                  aria-current={page?.chemin === "/parametres" ? "page" : undefined}
+                  className={dansParametres ? "ouvert" : undefined}
+                >
+                  Paramètres et technique
+                  {alertesOuvertes > 0 ? (
                     <span className="compteur">
                       {" "}
                       {alertesOuvertes}
-                      <span className="visuellement-cache"> ouvertes</span>
+                      <span className="visuellement-cache"> alertes ouvertes</span>
                     </span>
                   ) : null}
                 </a>
+                {dansParametres ? (
+                  <div className="sous-navigation">
+                    {GROUPES_PARAMETRES.map((g) => (
+                      <div key={g.id}>
+                        <p className="groupe-navigation" id={`nav-${g.id}`}>
+                          {g.titre}
+                        </p>
+                        <ul aria-labelledby={`nav-${g.id}`}>
+                          {g.liens.map((l) => (
+                            <li key={l.chemin}>
+                              <a href={`#${l.chemin}`} aria-current={lienCourant(l.chemin) ? "page" : undefined}>
+                                {l.titre}
+                                {l.chemin === "/alertes" && alertesOuvertes > 0 ? (
+                                  <span className="compteur">
+                                    {" "}
+                                    {alertesOuvertes}
+                                    <span className="visuellement-cache"> ouvertes</span>
+                                  </span>
+                                ) : null}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </li>
-            ))}
-          </ul>
-        </nav>
-        <BoutonDemande />
-        <p className="petit connexion">
-          <span className={`pastille ${etat?.superviseur.en_marche ? "succes" : "attenue"}`}>
-            {etat?.superviseur.en_marche ? "Superviseur en marche" : "Superviseur arrêté"}
-          </span>{" "}
-          {connecte ? null : <span className="attenue">(actualisation en direct interrompue)</span>}
-        </p>
-        {acces.authentification ? (
-          <Button className="bouton secondaire petit-bouton" onPress={() => void acces.deconnecter()}>
-            Se déconnecter
-          </Button>
-        ) : null}
-      </header>
-      <main id="contenu" tabIndex={-1}>
-        <h1 ref={titre} tabIndex={-1}>
-          {titrePage}
-        </h1>
-        {page ? (
-          <LimiteErreur key={page.chemin} titre={page.titre}>
-            <Suspense fallback={<p>Chargement de la page…</p>}>{page.contenu(chemin)}</Suspense>
-          </LimiteErreur>
-        ) : (
-          <p>
-            Cette page n'existe pas. <a href="#/">Revenir aux agents</a>.
-          </p>
-        )}
-      </main>
-      <footer className="pied petit attenue">
-        <p>
-          Estran {etat?.version ?? ""} · <a href="#/plan">Plan du site</a> ·{" "}
-          <a href="#/accessibilite">Accessibilité : {ETAT_CONFORMITE}</a>
-        </p>
-      </footer>
+            </ul>
+          </nav>
+          <div className="entete-pied">
+            <p className="petit connexion">
+              <span className={`pastille ${etat?.superviseur.en_marche ? "succes" : "attenue"}`}>
+                {etat?.superviseur.en_marche ? "Superviseur en marche" : "Superviseur arrêté"}
+              </span>{" "}
+              {connecte ? null : <span className="attenue">(actualisation en direct interrompue)</span>}
+            </p>
+            {acces.authentification ? (
+              <Button className="bouton secondaire petit-bouton" onPress={() => void acces.deconnecter()}>
+                Se déconnecter
+              </Button>
+            ) : null}
+          </div>
+        </header>
+        <div className="coquille-contenu">
+          <main id="contenu" tabIndex={-1}>
+            <h1 ref={titre} tabIndex={-1}>
+              {titrePage}
+            </h1>
+            {page ? (
+              <LimiteErreur key={page.chemin} titre={page.titre}>
+                <Suspense fallback={<p>Chargement de la page…</p>}>{page.contenu(chemin)}</Suspense>
+              </LimiteErreur>
+            ) : (
+              <p>
+                Cette page n'existe pas. <a href="#/">Revenir à l'accueil</a>.
+              </p>
+            )}
+          </main>
+          <footer className="pied petit attenue">
+            <p>
+              Estran {etat?.version ?? ""} · <a href="#/plan">Plan du site</a> ·{" "}
+              <a href="#/accessibilite">Accessibilité : {ETAT_CONFORMITE}</a>
+            </p>
+          </footer>
+        </div>
+      </div>
     </>
   );
 }

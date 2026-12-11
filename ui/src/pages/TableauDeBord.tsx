@@ -96,7 +96,7 @@ export function PageTableauDeBord() {
           </ul>
         )}
         <p>
-          <a href="#/">Agents et commandes</a> · <a href="#/kanban">Kanban</a>
+          <a href="#/agents">Agents et commandes</a> · <a href="#/kanban">Travaux en cours</a>
         </p>
       </section>
 
