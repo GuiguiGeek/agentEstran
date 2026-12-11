@@ -771,7 +771,8 @@ class Competence(BaseModel):
     partagee: bool = False
     statut: StatutCompetence = StatutCompetence.ACTIVE
     remplacee_par: str | None = None
-    #: « proprietaire », « curateur » (proposition approuvée) ou « import ».
+    #: « proprietaire », « curateur » (proposition approuvée), « import » ou « estran »
+    #: (compétence livrée avec Estran, ADR 0075).
     origine: str = "proprietaire"
     #: Demande de validation, boucle et carte d'origine d'une proposition du curateur.
     sources: dict[str, Any] = Field(default_factory=dict)

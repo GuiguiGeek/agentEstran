@@ -71,3 +71,4 @@ celle qui la remplace.
 | [0071](0071-taches-confiees-par-issues-github.md) | Tâches confiées par des issues GitHub | proposée |
 | [0072](0072-taches-planifiees-en-clair.md) | Tâches planifiées en clair, créées et modifiées depuis l'interface | proposée |
 | [0073](0073-tout-faire-par-une-demande.md) | Tout faire par une demande en langage courant | proposée |
+| [0075](0075-consignes-selon-le-modele.md) | Consignes et limites selon le modèle | proposée |

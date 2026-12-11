@@ -113,6 +113,9 @@ boucle:
   erreurs_outils_avant_escalade: 3  # erreurs d'outil d'affilée : carte relancée au niveau supérieur
   relances_livrable_max: 1          # réponse finale sans livrable : relancée au plus N fois
   boucles_simultanees: 1            # cartes traitées en même temps par agent (EF-PLA-05)
+  profil_guide:                     # modèle au profil « guide », un modèle local (ADR 0075)
+    tours_max: 80
+    relances_livrable_max: 3
 
 # Mémoire, bible et curateur de fin de boucle (lot 2).
 memoire:

@@ -19,6 +19,9 @@ modeles:
     capacites: [outils, sortie_structuree]
     tokenizer: estimation
     parametres: { delai_s: 300 }   # un modèle local peut être lent au premier chargement
+    # profil: guide                 # implicite pour compatible-openai (ADR 0075) : consignes
+    #                                 pas à pas, 80 tours, 3 relances ; ou standard, autonome
+    # consignes: "Réponds toujours en français."   # ajoutées pour ce modèle seulement
     repli: gemini-leger
 
   - nom: gemini-leger
