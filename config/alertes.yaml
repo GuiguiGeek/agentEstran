@@ -40,3 +40,5 @@ regles:
     echecs_consecutifs: 3
   approbation:              # demande d'approbation restée sans réponse
     delai_minutes: 30
+  sauvegarde:               # point de sauvegarde non créé (secret probable, disque…)
+    rappel_minutes: 720

@@ -133,6 +133,26 @@ export type PointSauvegarde = {
   carte: string | null;
 };
 
+export type DetectionSecret = {
+  chemin: string;
+  ligne: number;
+  regle: string;
+  empreinte: string;
+};
+
+/** Dernier point de sauvegarde non créé, tant qu'aucun n'a réussi depuis (ADR 0058). */
+export type EchecSauvegarde = {
+  date: string;
+  nom: string;
+  type: string;
+  declencheur: string;
+  agent: string | null;
+  carte: string | null;
+  erreur: string;
+  detections: DetectionSecret[];
+  detections_total: number;
+};
+
 export type Alerte = {
   id: string;
   regle: string;
@@ -775,7 +795,15 @@ export const api = {
     params.set("limite", String(filtres.limite ?? 200));
     return requete<{ spans: Span[] }>(`/api/journal?${params}`);
   },
-  sauvegardes: () => requete<{ disponible: boolean; points: PointSauvegarde[] }>("/api/sauvegardes"),
+  sauvegardes: () =>
+    requete<{ disponible: boolean; points: PointSauvegarde[]; echec: EchecSauvegarde | null }>(
+      "/api/sauvegardes",
+    ),
+  autoriserEmpreintes: (empreintes: string[], motif: string) =>
+    requete<{ ajoutees: number }>("/api/sauvegardes/autoriser", {
+      method: "POST",
+      body: JSON.stringify({ empreintes, motif }),
+    }),
   creerPoint: (nom: string) =>
     requete<{ etiquette: string; resume: string }>("/api/sauvegardes", {
       method: "POST",
