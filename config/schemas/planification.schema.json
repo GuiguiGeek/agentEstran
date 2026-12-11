@@ -143,6 +143,38 @@
           "default": null,
           "title": "Motif"
         },
+        "depot": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Depot"
+        },
+        "etiquette": {
+          "default": "estran",
+          "maxLength": 50,
+          "minLength": 1,
+          "title": "Etiquette",
+          "type": "string"
+        },
+        "auteurs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Auteurs",
+          "type": "array"
+        },
+        "commenter_resultat": {
+          "default": true,
+          "title": "Commenter Resultat",
+          "type": "boolean"
+        },
         "chevauchement": {
           "anyOf": [
             {
@@ -305,7 +337,8 @@
         "webhook",
         "fichier",
         "message",
-        "manuel"
+        "manuel",
+        "github"
       ],
       "title": "TypeDeclencheur",
       "type": "string"

@@ -7,6 +7,9 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Tâches confiées par des issues GitHub (ADR 0071) : déclencheur `github` qui relève les
+  issues ouvertes d'un dépôt portant une étiquette et écrites par un auteur autorisé, crée
+  une carte par issue, accuse réception dans l'issue puis y publie le résultat de la carte.
 - Outils git (ADR 0070) : `git_preparer`, `git_etat`, `git_enregistrer` et `git_publier`
   travaillent sur un dépôt déclaré dans `outils.yaml` (section `depots`) : branche
   `estran/…`, commit refusé s'il contient une clé, push sans forcer et demande de fusion

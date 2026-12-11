@@ -33,6 +33,7 @@ from typing import Any
 from estran.api import NOM_ADRESSE, ContexteApi, ServeurApi, creer_application, ouvrir_socket
 from estran.api.authentification import gardien_pour
 from estran.api.demandes import generateur_depuis_config
+from estran.api.vues import recus_carte
 from estran.core.alertes import ConfigAlertes, MoteurAlertes, charger_alertes
 from estran.core.budgets import ConfigBudgets, GardienBudgets
 from estran.core.config import ConfigEstran
@@ -52,7 +53,11 @@ from estran.modules.canaux import assembler_canal, lire_secret
 from estran.modules.coffre import coffre_du_processus
 from estran.modules.controle import RegistreApprobationsSQLite, RegistreConsommationSQLite
 from estran.modules.kanban import KanbanSQLite
-from estran.modules.planification import RegistrePlanificationSQLite, ServeurWebhooks
+from estran.modules.planification import (
+    IssuesGitHub,
+    RegistrePlanificationSQLite,
+    ServeurWebhooks,
+)
 from estran.modules.plateforme import PlateformeLocale
 from estran.modules.superviseur.agent import FichiersConfig
 from estran.modules.superviseur.alertes import SondesSuperviseur, assembler_alertes
@@ -535,11 +540,21 @@ def assembler_planification(
     async def reveiller(agent: str) -> bool:
         return await superviseur.commander(agent, TypeMessage.REVEILLER)
 
+    async def lire_resultat(agent: str, carte: str) -> str | None:
+        """Livrable du dernier reçu de la carte (ADR 0057), pour l'issue GitHub (ADR 0071)."""
+        recus = await asyncio.to_thread(recus_carte, lancement.dossier, agent, carte)
+        for boucle in recus:
+            recu = boucle.get("recu") or {}
+            if recu.get("resultat"):
+                return str(recu["resultat"])
+        return None
+
     registre = RegistrePlanificationSQLite(lancement.dossier.commun_db)
     planificateur = Planificateur(
         config, registre, kanban, agents=agents, budgets=gardien, reveiller=reveiller,
         notifier=centre.notifier, lire_secret=lire_secret,
         base=chemin.resolve().parent.parent, recharger=recharger,
+        issues=IssuesGitHub(), lire_resultat=lire_resultat,
     )  # fmt: skip
     return planificateur, registre
 

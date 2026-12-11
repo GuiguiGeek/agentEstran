@@ -16,6 +16,7 @@ const LIBELLES_TYPE: Record<string, string> = {
   fichier: "Fichier",
   webhook: "Webhook",
   message: "Message",
+  github: "Issue GitHub",
 };
 
 export function PagePlanification() {

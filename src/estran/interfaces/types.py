@@ -585,8 +585,9 @@ class EtatDeclencheur(BaseModel):
     derniere: datetime | None = None
     nb_declenchements: int = 0
     nb_ignores: int = 0
-    #: Fichiers surveillés : chemin relatif → [date de modification en ns, taille].
-    instantane: dict[str, list[int]] = Field(default_factory=dict)
+    #: Fichiers surveillés : chemin relatif → [date de modification en ns, taille] ;
+    #: issues GitHub suivies : ``{"issues": {numéro: {carte, agent, publie}}}`` (ADR 0071).
+    instantane: dict[str, Any] = Field(default_factory=dict)
 
 
 # --- Lot 2 : mémoire, bible et curation (ADR 0016) -----------------------------------------
