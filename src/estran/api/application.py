@@ -89,6 +89,7 @@ from estran.api.donnees import (
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
 from estran.api.pilotage import ajouter_routes_pilotage
 from estran.api.taches import ajouter_routes_taches
+from estran.api.voix import ajouter_routes_voix
 from estran.core.evenements import signaler
 from estran.core.liaison import TypeMessage
 from estran.core.planification import avec_sources, duree
@@ -403,6 +404,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     ajouter_routes_debogage(app, contexte)
     ajouter_routes_pilotage(app, contexte, ajouter_routes_demandes(app, contexte))
     ajouter_routes_taches(app, contexte)
+    ajouter_routes_voix(app, contexte)
 
     def agent_connu(agent: str) -> str:
         try:
