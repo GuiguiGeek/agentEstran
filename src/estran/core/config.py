@@ -225,6 +225,14 @@ class ConfigJournal(Strict):
     duree_surcharge_min: int = Field(default=60, ge=1, le=10_080)
 
 
+class LimitesGuidees(Strict):
+    """Limites de la boucle quand le modèle a le profil « guide » (ADR 0075) : un modèle
+    local prend son temps ; tours et relances ne coûtent presque rien."""
+
+    tours_max: int = Field(default=80, ge=1)
+    relances_livrable_max: int = Field(default=3, ge=0, le=5)
+
+
 class ConfigBoucle(Strict):
     """Garde-fous de la boucle agentique (spécifications techniques 6.1, ET-BCL-04)."""
 
@@ -245,6 +253,8 @@ class ConfigBoucle(Strict):
     relances_livrable_max: int = Field(default=1, ge=0, le=3)
     #: Boucles menées en même temps par un agent, chacune sur sa carte (EF-PLA-05).
     boucles_simultanees: int = Field(default=1, ge=1, le=8)
+    #: Limites quand le modèle de la carte a le profil « guide » (ADR 0075).
+    profil_guide: LimitesGuidees = Field(default_factory=LimitesGuidees)
 
 
 class ConfigCompaction(Strict):

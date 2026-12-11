@@ -85,6 +85,7 @@ __all__ = [
     "TypeDeclencheur",
     "avec_sources",
     "charger_planification",
+    "construire_carte",
     "duree",
     "remplir",
     "signature_webhook",
@@ -348,6 +349,22 @@ def _bloc_donnees(donnees: dict[str, Any]) -> str:
     return texte.replace("```", "`​``")
 
 
+#: Critères d'une carte issue d'une issue GitHub quand le modèle de carte n'en donne pas
+#: (ADR 0075) : ils guident l'agent et le validateur.
+CRITERES_ISSUE = (
+    "La demande de l'issue est traitée en entier, sans modification hors sujet.",
+    "Si du code change : tests concernés lancés et réussis, ou raison donnée s'ils ne "
+    "peuvent pas tourner.",
+    "Si du code change : demande de fusion ouverte avec « Closes #{donnees.numero} ».",
+    "La réponse finale résume ce qui a été fait et donne le lien de la demande de fusion.",
+)
+CONSIGNE_ISSUE = (
+    "Tâche reçue par l'issue #{donnees.numero} ({donnees.url}). Si elle touche au code d'un "
+    "dépôt, charge d'abord la compétence « travailler-sur-un-depot » (outil competence) et "
+    "suis-la pas à pas."
+)
+
+
 def construire_carte(
     nom: str, declencheur: Declencheur, *, id_carte: str, source: str,
     donnees: dict[str, Any], instant: datetime,
@@ -364,6 +381,12 @@ def construire_carte(
     }  # fmt: skip
     titre = " ".join(remplir(modele.titre, contexte, 120).split())[:200]
     description = avec_sources(remplir(modele.description, contexte).rstrip(), modele.sources)
+    criteres = list(modele.criteres)
+    if declencheur.type is TypeDeclencheur.GITHUB:
+        consigne = remplir(CONSIGNE_ISSUE, contexte)
+        description = f"{description}\n\n{consigne}" if description else consigne
+        if not criteres:
+            criteres = [remplir(c, contexte) for c in CRITERES_ISSUE]
     trace = f"Carte créée par le déclencheur « {nom} » ({source}) le {contexte['instant']}."
     description = f"{description}\n\n---\n{trace}" if description else trace
     if donnees:
@@ -375,7 +398,7 @@ def construire_carte(
         id=id_carte, projet=modele.projet, titre=titre, description=description,
         priorite=modele.priorite, niveau=modele.niveau, budget=modele.budget,
         echeance=instant + duree(modele.echeance) if modele.echeance else None,
-        criteres=list(modele.criteres), mode_validation=modele.mode_validation,
+        criteres=criteres, mode_validation=modele.mode_validation,
         auteur=f"declencheur:{nom}", agent=declencheur.agent,
     )  # fmt: skip
 

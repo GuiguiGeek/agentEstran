@@ -35,6 +35,24 @@ class Fournisseur(StrEnum):
     COMPATIBLE_OPENAI = "compatible-openai"  # Ollama, vLLM, LM Studio… sur le réseau
 
 
+class ProfilConsignes(StrEnum):
+    """Façon de guider le modèle (ADR 0075).
+
+    - ``guide`` : consignes pas à pas, vérifications et limites larges (tours, délai) ; pour
+      un modèle local, dont le temps et les tokens ne coûtent presque rien ;
+    - ``standard`` : consignes communes et une relecture avant de livrer ;
+    - ``autonome`` : consignes communes seules, pour un modèle qui s'organise bien seul.
+    """
+
+    GUIDE = "guide"
+    STANDARD = "standard"
+    AUTONOME = "autonome"
+
+
+#: Délai d'appel d'un modèle guidé quand l'entrée n'en donne pas (modèle local lent).
+DELAI_GUIDE_S = 600.0
+
+
 class Capacite(StrEnum):
     OUTILS = "outils"
     THINKING = "thinking"
@@ -153,6 +171,16 @@ class EntreeModele(_Strict):
     parametres: Parametres = Field(default_factory=Parametres)
     repli: NomModele | None = Field(default=None, description="Modèle du registre en repli.")
     limites: Limites = Field(default_factory=Limites)
+    profil: ProfilConsignes | None = Field(
+        default=None,
+        description=(
+            "Façon de guider le modèle : guide, standard ou autonome. Absent : guide pour un "
+            "modèle compatible OpenAI (local), standard sinon."
+        ),
+    )
+    consignes: str = Field(
+        default="", max_length=4000, description="Consignes ajoutées pour ce modèle seulement."
+    )
 
     @field_validator("point_acces")
     @classmethod
@@ -160,6 +188,30 @@ class EntreeModele(_Strict):
         if valeur is not None and not valeur.startswith(("http://", "https://")):
             raise ValueError("doit commencer par http:// ou https://")
         return valeur
+
+    @model_validator(mode="before")
+    @classmethod
+    def _delai_guide(cls, donnees: Any) -> Any:
+        """Un modèle guidé sans délai d'appel déclaré reçoit un délai long (ADR 0075)."""
+        if not isinstance(donnees, dict):
+            return donnees
+        profil = donnees.get("profil")
+        if profil is None:
+            guide = str(donnees.get("fournisseur")) == Fournisseur.COMPATIBLE_OPENAI.value
+        else:
+            guide = str(profil) == ProfilConsignes.GUIDE.value
+        parametres = donnees.get("parametres") or {}
+        if guide and isinstance(parametres, dict) and "delai_s" not in parametres:
+            donnees = {**donnees, "parametres": {**parametres, "delai_s": DELAI_GUIDE_S}}
+        return donnees
+
+    @property
+    def profil_effectif(self) -> ProfilConsignes:
+        if self.profil is not None:
+            return self.profil
+        if self.fournisseur is Fournisseur.COMPATIBLE_OPENAI:
+            return ProfilConsignes.GUIDE
+        return ProfilConsignes.STANDARD
 
     @model_validator(mode="after")
     def _coherence(self) -> Self:

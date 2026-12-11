@@ -72,3 +72,4 @@ celle qui la remplace.
 | [0072](0072-taches-planifiees-en-clair.md) | Tâches planifiées en clair, créées et modifiées depuis l'interface | proposée |
 | [0073](0073-tout-faire-par-une-demande.md) | Tout faire par une demande en langage courant | proposée |
 | [0074](0074-dialogue-vocal.md) | Dialogue vocal, dictée locale et lecture par les voix du système | proposée |
+| [0075](0075-consignes-selon-le-modele.md) | Consignes et limites selon le modèle | proposée |

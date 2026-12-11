@@ -11,6 +11,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   un serveur Whisper local réglé dans Apparence > Voix, sinon par le navigateur), bouton
   « Écouter la réponse » et mode conversation (envoi à la fin de la dictée, réponse lue par
   les voix du système) ; route `POST /api/voix/transcrire`, section `voix` d'`interface.yaml`.
+- Consignes et limites selon le modèle (ADR 0075) : `profil` par entrée du registre
+  (`guide` par défaut pour un modèle local, `standard`, `autonome`) et `consignes` propres au
+  modèle ; méthode pas à pas, 80 tours, 3 relances et 600 s par appel pour un modèle guidé ;
+  compétence livrée « travailler-sur-un-depot » ; critères par défaut des cartes issues
+  d'une issue GitHub.
 - Nouvelle navigation (ADR 0064) : barre latérale avec « Nouvelle demande » et six entrées
   d'usage courant (Accueil, Travaux en cours, Tâches planifiées, Connaissances, Bible des
   projets, Agents) ; réglages et outils techniques regroupés sous « Paramètres et technique »

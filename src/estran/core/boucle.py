@@ -88,6 +88,7 @@ __all__ = [
     "FileMessagesProprietaire",
     "OutilVerifiable",
     "PolitiqueParDefaut",
+    "ProfilModele",
     "ResultatBoucle",
     "ValidateurModele",
     "cle_idempotence",
@@ -122,6 +123,45 @@ CONSIGNES_PAR_DEFAUT = (
     "- Pour appeler un outil, utilise le mécanisme d'appel d'outils fourni, jamais du JSON "
     "écrit dans le texte."
 )
+
+#: Consignes ajoutées selon le profil du modèle de la carte (ADR 0075). Le profil
+#: « autonome » n'ajoute rien.
+CONSIGNES_STANDARD = (
+    "Avant ta réponse finale, relis-la critère par critère et corrige ce qui manque."
+)
+CONSIGNES_GUIDEES = (
+    "Méthode à suivre, dans l'ordre. Le temps et la longueur ne comptent pas : prends tous "
+    "les tours nécessaires, mieux vaut vérifier deux fois que livrer une erreur.\n"
+    "1. Relis la carte et reformule en une ou deux phrases ce qui est demandé et ce qui "
+    "prouvera que c'est fait.\n"
+    "2. Écris un plan numéroté de petites étapes. Si la tâche est grosse, crée des "
+    "sous-cartes (creer_carte) et traite-les une par une.\n"
+    "3. Avant de modifier un fichier, lis-le. Fais une seule modification à la fois, puis "
+    "relis le fichier pour vérifier qu'elle est juste.\n"
+    "4. Après chaque étape, vérifie le résultat : lance les tests ou la commande prévue "
+    "s'il y en a. Si une vérification échoue, lis l'erreur, corrige, puis vérifie encore.\n"
+    "5. Ne devine pas un nom de fichier, de fonction ou d'option : cherche-le "
+    "(lister_dossier, chercher_fichiers, lire_fichier).\n"
+    "6. À la fin, relis chaque critère d'acceptation et dis comment il est rempli, puis "
+    "donne la réponse finale complète."
+)
+
+
+@dataclass(frozen=True)
+class ProfilModele:
+    """Profil du modèle qui traite la carte : ``guide``, ``standard`` ou ``autonome``,
+    et consignes propres à ce modèle (registre, ADR 0075)."""
+
+    profil: str = "standard"
+    consignes: str = ""
+
+    def bloc(self) -> str:
+        parties = {"guide": CONSIGNES_GUIDEES, "standard": CONSIGNES_STANDARD}
+        texte = parties.get(self.profil, "")
+        if self.consignes.strip():
+            texte = f"{texte}\n\n{self.consignes.strip()}" if texte else self.consignes.strip()
+        return texte
+
 
 #: Relance quand la réponse finale ne contient pas le livrable (petits modèles, ADR 0057).
 RELANCE_LIVRABLE = (
@@ -467,6 +507,8 @@ class _Etat:
     outils_utilises: list[str] = field(default_factory=list)
     #: Épisodes des sous-agents lancés depuis la carte (EF-COO-02, ADR 0029).
     sous_agents: list[dict[str, Any]] = field(default_factory=list)
+    #: Profil du modèle de la carte (ADR 0075).
+    profil: str | None = None
 
     def vers_dict(self) -> dict[str, Any]:
         return {
@@ -493,6 +535,7 @@ class _Etat:
             "relances_livrable": self.relances_livrable,
             "outils_utilises": list(self.outils_utilises),
             "sous_agents": list(self.sous_agents),
+            "profil": self.profil,
         }
 
     @classmethod
@@ -521,6 +564,7 @@ class _Etat:
             relances_livrable=int(d.get("relances_livrable", 0)),
             outils_utilises=list(d.get("outils_utilises", [])),
             sous_agents=list(d.get("sous_agents", [])),
+            profil=d.get("profil"),
         )
 
 
@@ -557,6 +601,7 @@ class BoucleAgentique:
         delai_approbation: Callable[[], timedelta] | None = None,
         coordination: CoordinationBoucle | None = None,
         consignes: str = CONSIGNES_PAR_DEFAUT,
+        profil_modele: Callable[[str, str | None], ProfilModele | None] | None = None,
         horloge: Callable[[], datetime] = _maintenant,
     ) -> None:
         self.config = config or ConfigBoucle()
@@ -579,6 +624,7 @@ class BoucleAgentique:
         self._delai_approbation = delai_approbation or (lambda: timedelta(hours=24))
         self._coordination = coordination
         self._consignes = consignes
+        self._profil_modele = profil_modele
         self._horloge = horloge
         self._outils: dict[str, Outil] = {}
         self._descriptions: dict[str, dict[str, Any]] = {}
@@ -927,7 +973,41 @@ class BoucleAgentique:
             )
         etat.niveau = niveau
         signaler("boucle.routage", niveau=niveau, motif=motif)
+        self._appliquer_profil(etat, niveau)
         return carte
+
+    def _appliquer_profil(self, etat: _Etat, niveau: str) -> None:
+        """Consignes et limites selon le modèle du niveau (ADR 0075)."""
+        if self._profil_modele is None:
+            return
+        try:
+            force = str((etat.routage or {}).get("modele") or "") or None
+            profil = self._profil_modele(niveau, force)
+        except Exception as exc:  # un profil illisible ne bloque pas la boucle
+            signaler("boucle.profil", statut=StatutEvenement.ERREUR, erreur=str(exc))
+            return
+        if profil is None:
+            return
+        etat.profil = profil.profil
+        bloc = profil.bloc()
+        if bloc and etat.messages and etat.messages[0].role == "system":
+            systeme = etat.messages[0]
+            etat.messages[0] = systeme.model_copy(
+                update={"contenu": f"{systeme.contenu}\n\n{bloc}"}
+            )
+        signaler("boucle.profil", profil=profil.profil)
+
+    def _tours_max(self, etat: _Etat) -> int:
+        if etat.profil == "guide":
+            return max(self.config.tours_max, self.config.profil_guide.tours_max)
+        return self.config.tours_max
+
+    def _relances_max(self, etat: _Etat) -> int:
+        if etat.profil == "guide":
+            return max(
+                self.config.relances_livrable_max, self.config.profil_guide.relances_livrable_max
+            )
+        return self.config.relances_livrable_max
 
     def _niveau(self, etat: _Etat) -> str:
         # Un niveau absent de roles.yaml est refusé par le registre (ErreurConfiguration).
@@ -939,7 +1019,7 @@ class BoucleAgentique:
         niveau = self._niveau(etat)
         while True:
             if etat.reponse_en_attente is None:
-                if etat.rang >= self.config.tours_max:
+                if etat.rang >= self._tours_max(etat):
                     etat.fin_tours = "tours_max"
                     etat.resultat = next(
                         (m.contenu for m in reversed(etat.messages)
@@ -1022,9 +1102,9 @@ class BoucleAgentique:
         concluent par « tâche terminée » ; le validateur refuse alors à raison et la carte
         part en escalade. Une relance, bornée par ``relances_livrable_max``, coûte un tour.
         """
-        if etat.relances_livrable >= self.config.relances_livrable_max:
+        if etat.relances_livrable >= self._relances_max(etat):
             return False
-        if etat.rang >= self.config.tours_max:
+        if etat.rang >= self._tours_max(etat):
             return False
         texte = final.strip()
         if not texte:
