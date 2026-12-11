@@ -299,3 +299,123 @@ def test_vues_sans_bases() -> None:
     assert vues.chronologie(absent.telemetrie_db, _f())["spans"] == []
     assert vues.vue_inter_agents(absent.commun_db, _f())["liens"] == []
     assert vues.vue_kanban(absent, _f())["par_etat"] == []
+
+
+def test_livrable_visible_dans_le_recu_et_sur_la_carte(dossier: DossierDonnees) -> None:
+    """ADR 0057 : le résultat d'une carte se lit dans l'interface, même pour un reçu ancien
+    qui ne le gardait pas (relu dans le dernier tour)."""
+    haiku = "Mer qui se retire\nle sable garde les pas\nl'estran respire"
+
+    async def preparer() -> tuple[str, str]:
+        kanban = KanbanSQLite(dossier.agent_db("principal"))
+        journal = JournalBoucleSQLite(dossier.agent_db("principal"), dossier.objets)
+        try:
+            ancienne = await kanban.creer(Carte(projet="Estran", titre="test 02"))
+            neuve = await kanban.creer(Carte(projet="Estran", titre="test 03"))
+            id_boucle = await journal.ouvrir_boucle(ancienne, "standard")
+            await journal.enregistrer_tour(
+                id_boucle, 1,
+                [{"role": "assistant", "contenu": "Je lis.", "appels_outils": [
+                    {"id": "a", "nom": "lire", "arguments": {"chemin": "x"}}]},
+                 {"role": "tool", "contenu": "ok", "id_appel": "a"}],
+                [{"id": "a", "nom": "lire", "arguments": {"chemin": "x"}}],
+            )  # fmt: skip
+            await journal.enregistrer_tour(
+                id_boucle, 2, [{"role": "assistant", "contenu": haiku}], []
+            )
+            await journal.cloturer_boucle(id_boucle, StatutBoucle.TERMINEE, Recu(
+                carte=ancienne, boucle=id_boucle, statut=StatutBoucle.TERMINEE,
+                debut=MAINTENANT, fin=MAINTENANT, tours=2,
+            ))  # fmt: skip
+            autre = await journal.ouvrir_boucle(neuve, "standard")
+            await journal.cloturer_boucle(autre, StatutBoucle.TERMINEE, Recu(
+                carte=neuve, boucle=autre, statut=StatutBoucle.TERMINEE, debut=MAINTENANT,
+                fin=MAINTENANT, resultat="Livrable gardé dans le reçu.",
+            ))  # fmt: skip
+            return ancienne, neuve
+        finally:
+            kanban.fermer()
+            journal.fermer()
+
+    ancienne, neuve = asyncio.run(preparer())
+    recus = vues.recus_carte(dossier, "principal", ancienne)
+    assert recus[0]["recu"]["resultat"] == haiku
+    tours = recus[0]["tours"]
+    assert [t["rang"] for t in tours] == [1, 2]
+    appels = tours[0]["messages"][0]["appels_outils"]
+    assert appels == [{"nom": "lire", "arguments": {"chemin": "x"}}]
+    assert tours[0]["messages"][1] == {"role": "tool", "contenu": "ok", "appels_outils": []}
+    livrables = vues.livrables_cartes(dossier, "principal", [ancienne, neuve, "inconnue"])
+    assert livrables == {ancienne: haiku, neuve: "Livrable gardé dans le reçu."}
+    assert vues.livrables_cartes(dossier, "principal", [neuve], longueur=8) == {neuve: "Livrable …"}
+
+
+def test_detail_d_une_carte_tout_ce_qu_elle_a_produit(dossier: DossierDonnees) -> None:
+    """ADR 0060 : fichiers écrits, notifications, approbations et tentatives d'une carte,
+    consultables depuis l'interface ; seul un fichier écrit par la carte est servi."""
+    from estran.interfaces.types import DemandeApprobation, StatutAction
+    from estran.modules.controle import RegistreApprobationsSQLite
+
+    travail = dossier.dossier_agent("principal") / "travail" / "Estran"
+    travail.mkdir(parents=True)
+    (travail / "haiku.md").write_text("Mer qui se retire", encoding="utf-8")
+    (travail / "secret.txt").write_text("pas pour l'interface", encoding="utf-8")
+
+    async def preparer() -> str:
+        kanban = KanbanSQLite(dossier.agent_db("principal"))
+        journal = JournalBoucleSQLite(dossier.agent_db("principal"), dossier.objets)
+        registre = RegistreApprobationsSQLite(dossier.commun_db)
+        try:
+            carte = await kanban.creer(Carte(projet="Estran", titre="test 04"))
+            boucle = await journal.ouvrir_boucle(carte, "standard")
+            for rang, (outil, parametres, statut) in enumerate((
+                ("ecrire_fichier", {"chemin": "haiku.md", "contenu": "x"}, StatutAction.FAITE),
+                ("ecrire_fichier", {"chemin": "brouillon.md"}, StatutAction.FAITE),
+                ("supprimer_fichier", {"chemin": "brouillon.md"}, StatutAction.FAITE),
+                ("ecrire_fichier", {"chemin": "rate.md"}, StatutAction.ECHOUEE),
+                ("notifier_proprietaire", {"texte": "Bloqué sur le comptage."},
+                 StatutAction.FAITE),
+            )):  # fmt: skip
+                action = await journal.prevoir_action(boucle, outil, parametres, f"c-{rang}")
+                await journal.marquer_action(action.id, StatutAction.EN_COURS)
+                await journal.marquer_action(action.id, statut, "ok")
+            await registre.creer(DemandeApprobation(
+                agent="principal", projet="Estran", carte=carte, boucle=boucle, cle="c-0",
+                outil="ecrire_fichier", parametres={"chemin": "haiku.md"}, raison="Écriture.",
+            ))  # fmt: skip
+            await registre.creer(DemandeApprobation(
+                agent="principal", projet="Estran", carte="AUTRE", boucle=boucle, cle="c-9",
+            ))  # fmt: skip
+            return carte
+        finally:
+            kanban.fermer()
+            journal.fermer()
+            registre.fermer()
+
+    id_carte = asyncio.run(preparer())
+    detail = vues.detail_carte(dossier, "principal", id_carte)
+    assert [(f["chemin"], f["operation"]) for f in detail["fichiers"]] == [
+        ("haiku.md", "ecrit"), ("brouillon.md", "supprime"),
+    ]  # fmt: skip
+    assert [n["texte"] for n in detail["notifications"]] == ["Bloqué sur le comptage."]
+    assert [(d["outil"], d["raison"], d["reponse"]) for d in detail["approbations"]] == [
+        ("ecrire_fichier", "Écriture.", None)
+    ]
+    assert detail["approbations"][0]["parametres"] == {"chemin": "haiku.md"}
+    assert len(detail["actions"]) == 5 and detail["actions"][0]["resultat"] == "ok"
+    assert len(detail["boucles"]) == 1
+
+    client = TestClient(
+        creer_application(ContexteApi(dossier, dossier.racine / "interface.yaml")), base_url=BASE
+    )
+    url = f"/api/agents/principal/cartes/{id_carte}"
+    assert client.get(f"{url}/detail").json()["carte"]["titre"] == "test 04"
+    assert client.get("/api/agents/principal/cartes/INCONNUE/detail").status_code == 404
+    lu = client.get(f"{url}/fichier", params={"chemin": "haiku.md"})
+    assert lu.status_code == 200, lu.text
+    assert lu.json() == {"chemin": "haiku.md", "taille": 17, "tronque": False,
+                         "binaire": False, "contenu": "Mer qui se retire"}  # fmt: skip
+    # Seuls les fichiers écrits par la carte : ni un autre fichier, ni un chemin détourné.
+    for chemin, statut in (("secret.txt", 404), ("../../agent.db", 404), ("rate.md", 404),
+                           ("brouillon.md", 410)):  # fmt: skip
+        assert client.get(f"{url}/fichier", params={"chemin": chemin}).status_code == statut
