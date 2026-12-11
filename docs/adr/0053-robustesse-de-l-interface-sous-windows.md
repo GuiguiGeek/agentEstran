@@ -20,6 +20,7 @@ PyInstaller, WebView2). Quatre constats :
    La cause exacte sous WebView2 n'a pas pu être reproduite sous Linux (Chromium) avec les
    mêmes données et le même thème ; une piste connue est le type MIME de `.js` lu dans le
    registre de Windows par Python (`text/plain` sur certaines machines).
+   *Cause trouvée ensuite : le prototype d'objet gelé par Tauri, voir l'ADR 0056.*
 3. **`kanban.lister` trois fois toutes les 2 s.** La relève du bus (`intervalle_releve_s`,
    2 s) regardait aussi le kanban partagé à chaque passage, ce qui lit trois colonnes du
    kanban de l'agent ; chaque lecture était tracée et noyait le Journal.
