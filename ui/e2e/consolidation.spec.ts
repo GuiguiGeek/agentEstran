@@ -122,7 +122,7 @@ test("EF-GUI-03 configuration par formulaire : aide, validation en direct, enreg
   await page.goto("/#/configuration");
   await page.getByRole("link", { name: "Budgets" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Configuration : Budgets" })).toBeVisible();
-  const seuil = page.getByRole("textbox", { name: "Seuil alerte" });
+  const seuil = page.getByRole("textbox", { name: "Seuil d'alerte (part du plafond)" });
   await expect(seuil).toHaveValue("0.8");
   // Aide contextuelle tirée des commentaires du fichier.
   await expect(page.getByText(/Plafond d'une carte/).first()).toBeVisible();
@@ -137,5 +137,5 @@ test("EF-GUI-03 configuration par formulaire : aide, validation en direct, enreg
   await enregistrer.click();
   await expect(page.getByText("budgets.yaml enregistré ; le superviseur le relit de lui-même.")).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Seuil alerte" })).toHaveValue("0.9");
+  await expect(page.getByRole("textbox", { name: "Seuil d'alerte (part du plafond)" })).toHaveValue("0.9");
 });

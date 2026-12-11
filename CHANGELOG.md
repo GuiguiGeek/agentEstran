@@ -7,6 +7,23 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Formulaires de configuration repensés (ADR 0063) : l'essentiel d'abord dans une grille,
+  un seul volet « Réglages avancés » replié, tâches planifiées, modèles et agents en liste +
+  fiche, horaire saisi en jours et heure plutôt qu'en cron, priorité en boutons, listes en
+  étiquettes, libellés et aides en français courant.
+- Détail d'une carte (ADR 0060) : bouton « Détail » sur les cartes du kanban et de la bible,
+  fenêtre à onglets avec le résultat, les tentatives et leurs validations (historique des
+  tours compris), les fichiers écrits (contenu affichable), les notifications envoyées, les
+  demandes d'approbation, les délégations et les sous-agents ; routes
+  `GET /api/agents/{agent}/cartes/{id}/detail` et `…/fichier`.
+- Livrable visible et boucle qui aboutit avec un petit modèle (ADR 0057) : résultat de la
+  carte gardé dans le reçu, affiché sur la carte conclue et dans le reçu avec l'historique
+  des tours (y compris pour les cartes déjà terminées) ; « tentative N sur M » sur une carte
+  relancée ; consignes plus nettes (le livrable va dans la réponse finale, une notification
+  n'en est jamais un) ; relance unique d'une réponse finale sans livrable
+  (`boucle.relances_livrable_max`) ; `notifier_proprietaire` ne passe plus par le contrôleur
+  indépendant, dont la consigne juge une étape et non la tâche entière ; appels d'outils
+  écrits en texte (`<tool_call>`) et raisonnement `<think>` des modèles locaux reconnus.
 - Robustesse sous Windows (ADR 0053) : appels HTTPS vérifiés avec les certificats du
   système (`truststore`), pour les proxys et antivirus d'entreprise qui inspectent le HTTPS ;
   erreurs expliquées partout (causes possibles, résolution de chacune, détail technique),

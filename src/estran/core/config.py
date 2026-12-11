@@ -240,6 +240,9 @@ class ConfigBoucle(Strict):
     longueur_resultat_max: int = Field(default=20_000, ge=100)
     #: Erreurs d'outil d'affilée qui font relancer la carte au niveau supérieur (EF-ROUT-05).
     erreurs_outils_avant_escalade: int = Field(default=3, ge=1)
+    #: Relances quand la réponse finale ne contient pas le livrable (vide, ou simple annonce
+    #: de fin après une notification) ; 0 désactive (ADR 0057).
+    relances_livrable_max: int = Field(default=1, ge=0, le=3)
     #: Boucles menées en même temps par un agent, chacune sur sa carte (EF-PLA-05).
     boucles_simultanees: int = Field(default=1, ge=1, le=8)
 

@@ -25,15 +25,21 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from estran.interfaces.types import EtatCarte
+from estran.interfaces.types import Carte, EtatCarte
 from estran.persistance import DossierDonnees
 from estran.persistance.objets import MagasinObjets
 
 __all__ = [
+    "OUTILS_FICHIERS",
     "SPANS_MAX",
+    "FichierIndisponible",
     "Filtres",
     "carte_composants",
     "chronologie",
+    "detail_carte",
+    "fichier_carte",
+    "fichiers_carte",
+    "livrables_cartes",
     "recus_carte",
     "trace",
     "vue_contexte",
@@ -611,10 +617,244 @@ def recus_carte(dossier: DossierDonnees, agent: str, id_carte: str) -> list[dict
                     donnees = json.loads(magasin.lire(recu))
                 except (OSError, ValueError, KeyError):
                     donnees = None
+            tours = _tours_boucle(cnx, magasin, id_boucle)
+            if donnees is not None and not donnees.get("resultat"):
+                # Reçu antérieur à l'ADR 0057 : le livrable se relit dans le dernier tour.
+                donnees["resultat"] = _livrable_des_tours(tours)
             resultat.append({
                 "boucle": id_boucle, "debut": _iso(debut), "statut": statut, "recu": donnees,
+                "tours": tours,
             })  # fmt: skip
     return resultat
+
+
+# --- Détail d'une carte (ADR 0060) ------------------------------------------------------
+
+#: Outils qui écrivent ou suppriment un fichier : leurs actions faites donnent les fichiers
+#: produits par une carte.
+OUTILS_FICHIERS = {"ecrire_fichier": "ecrit", "supprimer_fichier": "supprime"}
+#: Outils dont les actions sont des notifications au propriétaire.
+OUTILS_NOTIFICATION = frozenset({"notifier_proprietaire"})
+#: Longueur (caractères) d'un résultat d'action servi à l'interface.
+LONGUEUR_RESULTAT_ACTION = 2000
+
+
+def _actions_carte(
+    cnx: sqlite3.Connection | None, magasin: MagasinObjets, id_carte: str
+) -> list[dict[str, Any]]:
+    """Actions de toutes les boucles d'une carte, de la plus ancienne à la plus récente."""
+    actions: list[dict[str, Any]] = []
+    for id_boucle, outil, parametres, statut, empreinte, cree_le in _requete(
+        cnx,
+        "SELECT a.boucle_id, a.outil, a.parametres_masques, a.statut, a.resultat, a.cree_le "
+        "FROM action a JOIN boucle b ON b.id = a.boucle_id WHERE b.carte_id = ? "
+        "ORDER BY a.cree_le, a.rowid",
+        (id_carte,),
+    ):
+        try:
+            valeurs = json.loads(parametres) if isinstance(parametres, str) else parametres
+        except ValueError:
+            valeurs = {}
+        resultat = ""
+        if empreinte:
+            try:
+                resultat = magasin.lire(empreinte).decode("utf-8", "replace")
+            except (OSError, KeyError, AttributeError):
+                resultat = ""
+        if len(resultat) > LONGUEUR_RESULTAT_ACTION:
+            reste = len(resultat) - LONGUEUR_RESULTAT_ACTION
+            resultat = resultat[:LONGUEUR_RESULTAT_ACTION] + f"\n[… {reste} caractères tronqués]"
+        actions.append({
+            "boucle": id_boucle, "outil": outil, "statut": statut, "date": _iso(cree_le),
+            "parametres": valeurs if isinstance(valeurs, dict) else {}, "resultat": resultat,
+        })  # fmt: skip
+    return actions
+
+
+def fichiers_carte(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Fichiers écrits ou supprimés par la carte : dernière opération faite par chemin."""
+    fichiers: dict[str, dict[str, Any]] = {}
+    for action in actions:
+        operation = OUTILS_FICHIERS.get(action["outil"])
+        chemin = action["parametres"].get("chemin")
+        if operation is None or action["statut"] != "faite" or not isinstance(chemin, str):
+            continue
+        fichiers.pop(chemin, None)  # l'ordre suit la dernière opération
+        fichiers[chemin] = {"chemin": chemin, "operation": operation, "date": action["date"]}
+    return list(fichiers.values())
+
+
+def _approbations_carte(commun: Path, agent: str, id_carte: str) -> list[dict[str, Any]]:
+    colonnes = (
+        "id", "nature", "outil", "parametres", "categories", "raison", "consequences",
+        "cout_estime", "cree_le", "expiration", "reponse", "auteur", "canal", "commentaire",
+        "repondu_le",
+    )  # fmt: skip
+    demandes: list[dict[str, Any]] = []
+    with _lecture(commun) as cnx:
+        for ligne in _requete(
+            cnx,
+            f"SELECT {', '.join(colonnes)} FROM demande_approbation "
+            "WHERE agent = ? AND carte = ? ORDER BY cree_le",
+            (agent, id_carte),
+        ):
+            d = dict(zip(colonnes, ligne, strict=True))
+            for cle in ("parametres", "categories"):
+                try:
+                    d[cle] = json.loads(d[cle]) if isinstance(d[cle], str) else d[cle]
+                except ValueError:
+                    d[cle] = None
+            for cle in ("cree_le", "expiration", "repondu_le"):
+                d[cle] = _iso(d[cle])
+            demandes.append(d)
+    return demandes
+
+
+def detail_carte(dossier: DossierDonnees, agent: str, id_carte: str) -> dict[str, Any]:
+    """Tout ce qu'une carte a produit : boucles (reçu, tours), actions, fichiers,
+    notifications, demandes d'approbation (EF-TDB-06, ADR 0060)."""
+    magasin = MagasinObjets(dossier.objets)
+    with _lecture(dossier.agent_db(agent)) as cnx:
+        actions = _actions_carte(cnx, magasin, id_carte)
+    notifications = [
+        {"texte": str(a["parametres"].get("texte", "")), "statut": a["statut"],
+         "date": a["date"]}
+        for a in actions if a["outil"] in OUTILS_NOTIFICATION
+    ]  # fmt: skip
+    return {
+        "boucles": recus_carte(dossier, agent, id_carte),
+        "actions": actions,
+        "fichiers": fichiers_carte(actions),
+        "notifications": notifications,
+        "approbations": _approbations_carte(dossier.commun_db, agent, id_carte),
+    }
+
+
+#: Taille (octets) au-delà de laquelle un fichier produit est servi tronqué.
+TAILLE_FICHIER_MAX = 512 * 1024
+
+
+class FichierIndisponible(Exception):
+    """Fichier d'une carte qui ne peut pas être servi ; ``statut`` est le code HTTP."""
+
+    def __init__(self, statut: int, message: str) -> None:
+        super().__init__(message)
+        self.statut = statut
+
+
+def fichier_carte(
+    dossier: DossierDonnees, dossier_config: Path, agent: str, carte: Carte, chemin: str
+) -> dict[str, Any]:
+    """Contenu d'un fichier écrit par la carte (ADR 0060).
+
+    Seul un chemin qu'une action faite de la carte a écrit est servi, résolu comme l'outil
+    l'a résolu : dans le dossier de travail du projet ou un dossier autorisé d'outils.yaml.
+    """
+    from estran.core.outils import EspaceFichiers, charger_config_outils, nom_sur
+    from estran.interfaces.erreurs import ErreurEstran
+
+    with _lecture(dossier.agent_db(agent)) as cnx:
+        actions = _actions_carte(cnx, MagasinObjets(dossier.objets), carte.id)
+    connus = {f["chemin"]: f for f in fichiers_carte(actions)}
+    if chemin not in connus:
+        raise FichierIndisponible(404, "Ce fichier n'a pas été écrit par cette carte.")
+    if connus[chemin]["operation"] == "supprime":
+        raise FichierIndisponible(410, "Ce fichier a été supprimé par la carte.")
+    try:
+        config = charger_config_outils(dossier_config / "outils.yaml")
+        travail = dossier.dossier_agent(agent) / "travail" / nom_sur(carte.projet or "general")
+        reel = EspaceFichiers(travail, config.dossiers_projet(carte.projet)).resoudre(chemin)
+    except ErreurEstran as exc:
+        raise FichierIndisponible(403, str(exc)) from None
+    if not reel.is_file():
+        raise FichierIndisponible(404, "Fichier absent : déplacé ou supprimé depuis.")
+    taille = reel.stat().st_size
+    with reel.open("rb") as f:
+        brut = f.read(TAILLE_FICHIER_MAX)
+    binaire = b"\x00" in brut
+    return {
+        "chemin": chemin, "taille": taille, "tronque": taille > TAILLE_FICHIER_MAX,
+        "binaire": binaire, "contenu": "" if binaire else brut.decode("utf-8", "replace"),
+    }  # fmt: skip
+
+
+def livrables_cartes(
+    dossier: DossierDonnees, agent: str, ids: list[str], longueur: int = 600
+) -> dict[str, str]:
+    """Extrait du livrable de la dernière boucle close de chaque carte (vue kanban)."""
+    if not ids:
+        return {}
+    magasin = MagasinObjets(dossier.objets)
+    livrables: dict[str, str] = {}
+    with _lecture(dossier.agent_db(agent)) as cnx:
+        marques = ",".join("?" * len(ids))
+        for id_carte, id_boucle, recu in _requete(
+            cnx,
+            f"SELECT carte_id, id, recu FROM boucle WHERE carte_id IN ({marques}) "
+            "AND recu IS NOT NULL ORDER BY debut",
+            ids,
+        ):
+            try:
+                donnees = json.loads(magasin.lire(recu))
+            except (OSError, ValueError, KeyError):
+                continue
+            texte = str(donnees.get("resultat") or "") if isinstance(donnees, dict) else ""
+            if not texte:
+                texte = _livrable_des_tours(_tours_boucle(cnx, magasin, id_boucle))
+            if texte:  # la plus récente l'emporte (tri par début)
+                livrables[id_carte] = (
+                    texte if len(texte) <= longueur else texte[:longueur].rstrip() + " …"
+                )
+    return livrables
+
+
+#: Longueur (caractères) d'un message de tour servi à l'interface.
+LONGUEUR_MESSAGE_TOUR = 8000
+
+
+def _tours_boucle(
+    cnx: sqlite3.Connection | None, magasin: MagasinObjets, id_boucle: str
+) -> list[dict[str, Any]]:
+    """Historique des tours d'une boucle : réponses du modèle, appels et résultats d'outils."""
+    tours: list[dict[str, Any]] = []
+    for rang, empreinte in _requete(
+        cnx, "SELECT rang, messages FROM tour WHERE boucle_id = ? ORDER BY rang", (id_boucle,)
+    ):
+        messages: list[dict[str, Any]] = []
+        if empreinte:
+            try:
+                bruts = json.loads(magasin.lire(empreinte))
+            except (OSError, ValueError, KeyError):
+                bruts = []
+            for m in bruts if isinstance(bruts, list) else []:
+                if not isinstance(m, dict):
+                    continue
+                contenu = m.get("contenu")
+                texte = (
+                    contenu if isinstance(contenu, str) else json.dumps(contenu, ensure_ascii=False)
+                )
+                if len(texte) > LONGUEUR_MESSAGE_TOUR:
+                    reste = len(texte) - LONGUEUR_MESSAGE_TOUR
+                    texte = texte[:LONGUEUR_MESSAGE_TOUR] + f"\n[… {reste} caractères tronqués]"
+                messages.append({
+                    "role": str(m.get("role", "")),
+                    "contenu": texte,
+                    "appels_outils": [
+                        {"nom": a.get("nom"), "arguments": a.get("arguments")}
+                        for a in m.get("appels_outils") or [] if isinstance(a, dict)
+                    ],
+                })  # fmt: skip
+        tours.append({"rang": rang, "messages": messages})
+    return tours
+
+
+def _livrable_des_tours(tours: list[dict[str, Any]]) -> str:
+    """Dernière réponse du modèle sans appel d'outil : la réponse finale de la boucle."""
+    for tour in reversed(tours):
+        for m in reversed(tour["messages"]):
+            if m["role"] == "assistant" and not m["appels_outils"] and m["contenu"].strip():
+                return str(m["contenu"])
+    return ""
 
 
 # --- Inter-agents (EF-VIS-10) -----------------------------------------------------------

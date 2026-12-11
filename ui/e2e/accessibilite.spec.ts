@@ -44,6 +44,8 @@ const PAGES = [
   { chemin: "/configuration", titre: "Configuration" },
   { chemin: "/configuration/budgets", titre: "Configuration : Budgets" },
   { chemin: "/configuration/agents", titre: "Configuration : Agents" },
+  { chemin: "/configuration/planification", titre: "Configuration : Tâches planifiées" },
+  { chemin: "/configuration/modeles", titre: "Configuration : Registre de modèles" },
   { chemin: "/plan", titre: "Plan du site" },
   { chemin: "/accessibilite", titre: "Déclaration d'accessibilité" },
 ];

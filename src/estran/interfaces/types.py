@@ -362,6 +362,8 @@ class Recu(BaseModel):
     #: Sous-agents lancés depuis la carte : épisode résumé et coût, compris dans ``cout``
     #: (EF-COO-02, ADR 0029).
     sous_agents: list[dict[str, Any]] = Field(default_factory=list)
+    #: Livrable : la réponse finale de la boucle, celle que le validateur a jugée (ADR 0057).
+    resultat: str = ""
 
 
 class EspaceMessage(StrEnum):
