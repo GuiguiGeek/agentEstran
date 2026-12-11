@@ -7,6 +7,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Nouvelle navigation (ADR 0064) : barre latérale avec « Nouvelle demande » et six entrées
+  d'usage courant (Accueil, Travaux en cours, Tâches planifiées, Connaissances, Bible des
+  projets, Agents) ; réglages et outils techniques regroupés sous « Paramètres et technique »
+  (Utilisation, Données, Technique). L'accueil réunit la demande, « En attente de vous » et les
+  agents ; l'état du superviseur passe sur la page Agents. Filtres de la bible et dépôt distant
+  en grille.
 - Outils git (ADR 0070) : `git_preparer`, `git_etat`, `git_enregistrer` et `git_publier`
   travaillent sur un dépôt déclaré dans `outils.yaml` (section `depots`) : branche
   `estran/…`, commit refusé s'il contient une clé, push sans forcer et demande de fusion

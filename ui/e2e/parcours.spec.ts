@@ -6,18 +6,27 @@ import { expect, test } from "@playwright/test";
 
 test("lien d'évitement puis navigation principale", async ({ page }) => {
   await page.goto("/#/");
-  await expect(page).toHaveTitle("Agents – Estran");
+  await expect(page).toHaveTitle("Accueil – Estran");
   await page.keyboard.press("Tab");
   const evitement = page.getByRole("link", { name: "Aller au contenu" });
   await expect(evitement).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("#contenu")).toBeFocused();
 
-  await page.getByRole("link", { name: "Journal" }).focus();
+  const navigation = page.getByRole("navigation", { name: "Navigation principale" });
+  await navigation.getByRole("link", { name: "Connaissances" }).focus();
   await page.keyboard.press("Enter");
+  await expect(page).toHaveTitle("Connaissances – Estran");
+  await expect(page.getByRole("heading", { level: 1, name: "Connaissances" })).toBeFocused();
+  await expect(navigation.getByRole("link", { name: "Connaissances" })).toHaveAttribute("aria-current", "page");
+
+  // La partie technique est rangée sous « Paramètres et technique » (ADR 0064).
+  await expect(navigation.getByRole("link", { name: "Journal" })).toHaveCount(0);
+  await navigation.getByRole("link", { name: /Paramètres et technique/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Paramètres et technique" })).toBeFocused();
+  await navigation.getByRole("link", { name: "Journal" }).click();
   await expect(page).toHaveTitle("Journal – Estran");
-  await expect(page.getByRole("heading", { level: 1, name: "Journal" })).toBeFocused();
-  await expect(page.getByRole("link", { name: "Journal" })).toHaveAttribute("aria-current", "page");
+  await expect(navigation.getByRole("link", { name: "Journal" })).toHaveAttribute("aria-current", "page");
 });
 
 test("créer une carte puis la bloquer, au clavier", async ({ page }) => {

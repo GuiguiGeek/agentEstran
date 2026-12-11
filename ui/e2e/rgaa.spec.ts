@@ -6,8 +6,9 @@ import type { Page } from "@playwright/test";
 
 const PAGES = [
   { chemin: "/tableau-de-bord", titre: "Tableau de bord" },
-  { chemin: "/", titre: "Agents" },
-  { chemin: "/kanban", titre: "Kanban" },
+  { chemin: "/", titre: "Accueil" },
+  { chemin: "/agents", titre: "Agents" },
+  { chemin: "/kanban", titre: "Travaux en cours" },
   { chemin: "/bible", titre: "Bible des projets" },
   { chemin: "/connaissances", titre: "Connaissances" },
   { chemin: "/alertes", titre: "Alertes" },
@@ -70,7 +71,7 @@ test("RGAA 12.1 12.3 12.4 plan du site depuis le pied de chaque page", async ({ 
     .getByRole("link")
     .allTextContents();
   for (const intitule of navigation) {
-    await expect(plan.getByRole("link", { name: intitule.replace(/\s*\d+ ouvertes$/, ""), exact: true }).first()).toBeVisible();
+    await expect(plan.getByRole("link", { name: intitule.replace(/\s*\d+ (alertes )?ouvertes$/, ""), exact: true }).first()).toBeVisible();
   }
   await expect(plan.getByRole("link", { name: "Flux du kanban" })).toBeVisible();
   await expect(plan.getByRole("link", { name: "Budgets" })).toBeVisible();
@@ -79,7 +80,7 @@ test("RGAA 12.1 12.3 12.4 plan du site depuis le pied de chaque page", async ({ 
 });
 
 test("EF-ACC-10 déclaration d'accessibilité liée depuis chaque page", async ({ page }) => {
-  await ouvrir(page, "/kanban", "Kanban");
+  await ouvrir(page, "/kanban", "Travaux en cours");
   await page.getByRole("contentinfo").getByRole("link", { name: /^Accessibilité : / }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Déclaration d'accessibilité" })).toBeFocused();
   for (const section of ["État de conformité", "Résultats provisoires", "Retour d'information et contact", "Voies de recours"]) {

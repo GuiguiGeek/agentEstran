@@ -23,7 +23,7 @@ test("demande depuis l'accueil : proposition, relecture, envoi", async ({ page }
   const confirmation = page.getByText(/Carte « Résumer les nouveautés de Tauri » envoyée à principal/);
   await expect(confirmation).toBeFocused();
   await page.getByRole("link", { name: "Voir le kanban de principal" }).click();
-  await expect(page).toHaveTitle("Kanban de principal – Estran");
+  await expect(page).toHaveTitle("Travaux de principal – Estran");
   await expect(page.getByRole("article", { name: "Résumer les nouveautés de Tauri" })).toBeVisible();
 });
 

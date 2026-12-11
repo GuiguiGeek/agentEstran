@@ -58,41 +58,51 @@ export function PageBible() {
         consultable.
       </p>
       <Form
-        className="barre-outils"
+        className="grille-12 filtres"
         aria-label="Filtres de la bible"
         onSubmit={(e) => {
           e.preventDefault();
           setCherchee(recherche.trim());
         }}
       >
+        <div className="col-12 groupe-recherche">
+          <ChampTexte label="Rechercher" valeur={recherche} onChange={setRecherche} />
+          <Button type="submit" className="bouton">
+            Chercher
+          </Button>
+        </div>
         {bible.agents.length > 1 ? (
-          <Liste
-            label="Agent"
-            options={bible.agents.map((a) => ({ id: a, libelle: a }))}
-            valeur={bible.agent}
-            onChange={(a) => {
-              setAgent(a);
-              setProjet("");
-            }}
-          />
+          <div className="col-4">
+            <Liste
+              label="Agent"
+              options={bible.agents.map((a) => ({ id: a, libelle: a }))}
+              valeur={bible.agent}
+              onChange={(a) => {
+                setAgent(a);
+                setProjet("");
+              }}
+            />
+          </div>
         ) : null}
         {bible.projets.length ? (
-          <Liste
-            label="Projet"
-            options={bible.projets.map((p) => ({ id: p, libelle: p }))}
-            valeur={bible.projet ?? ""}
-            onChange={setProjet}
-          />
+          <div className="col-4">
+            <Liste
+              label="Projet"
+              options={bible.projets.map((p) => ({ id: p, libelle: p }))}
+              valeur={bible.projet ?? ""}
+              onChange={setProjet}
+            />
+          </div>
         ) : null}
-        <Liste label="Nature" options={NATURES} valeur={nature} onChange={setNature} />
-        <ChampTexte label="Rechercher" valeur={recherche} onChange={setRecherche} />
-        <Button type="submit" className="bouton">
-          Chercher
-        </Button>
-        <Checkbox className="case" isSelected={toutes} onChange={setToutes}>
-          <span className="case-boite" aria-hidden="true" />
-          <span>Inclure les entrées remplacées et annulées</span>
-        </Checkbox>
+        <div className="col-4">
+          <Liste label="Nature" options={NATURES} valeur={nature} onChange={setNature} />
+        </div>
+        <div className="col-12">
+          <Checkbox className="case" isSelected={toutes} onChange={setToutes}>
+            <span className="case-boite" aria-hidden="true" />
+            <span>Inclure les entrées remplacées et annulées</span>
+          </Checkbox>
+        </div>
       </Form>
       {!bible.projet ? (
         <p>La bible de {bible.agent} est encore vide.</p>

@@ -1,6 +1,5 @@
-// Écran d'accueil : demandes d'approbation, état du superviseur et des agents. Les actions
-// fréquentes y tiennent en deux clics au plus (EF-GUI-04) : approuver ou refuser une demande,
-// créer une tâche, suspendre un agent.
+// Accueil et page Agents. Sur l'accueil, les actions fréquentes tiennent en deux clics au plus
+// (EF-GUI-04) : demander, approuver ou refuser, créer une tâche, suspendre un agent.
 
 import { useCallback, useEffect, useState } from "react";
 import { Button, Form } from "react-aria-components";
@@ -25,6 +24,32 @@ const CLASSES_ETAT: Record<string, string> = {
   inconnu: "attenue",
 };
 
+/** Accueil (ADR 0064) : la demande, ce qui attend une réponse, puis les agents et leurs actions. */
+export function PageAccueil() {
+  const { etat, erreurEtat } = useDirect();
+  return (
+    <>
+      <section aria-labelledby="titre-demande" className="carte-surface">
+        <h2 id="titre-demande">Nouvelle demande</h2>
+        <ZoneDemande titre="Nouvelle demande" />
+      </section>
+      <EnAttente />
+      {erreurEtat ? (
+        <MessageErreur message={erreurEtat} />
+      ) : !etat ? (
+        <p>Chargement de l'état…</p>
+      ) : (
+        <>
+          <AvertissementsSuperviseur />
+          <h2>Vos agents</h2>
+          <ListeAgents />
+        </>
+      )}
+    </>
+  );
+}
+
+/** Agents : superviseur et fiche de chaque agent. */
 export function PageAgents() {
   const { etat, erreurEtat } = useDirect();
 
@@ -34,11 +59,6 @@ export function PageAgents() {
   const sup = etat.superviseur;
   return (
     <>
-      <section aria-labelledby="titre-demande" className="carte-surface">
-        <h2 id="titre-demande">Nouvelle demande</h2>
-        <ZoneDemande titre="Nouvelle demande" />
-      </section>
-      <Approbations />
       <section aria-labelledby="titre-superviseur" className="carte-surface">
         <h2 id="titre-superviseur">Superviseur</h2>
         <dl className="details">
@@ -65,37 +85,48 @@ export function PageAgents() {
             <dd>{etat.version}</dd>
           </div>
         </dl>
-        {sup.config?.erreur ? (
-          <p className="message erreur">Configuration refusée : {sup.config.erreur}</p>
-        ) : null}
-        {sup.config?.redemarrage_requis ? (
-          <p className="message alerte">
-            estran.yaml a changé : redémarrez le superviseur pour l'appliquer.
-          </p>
-        ) : null}
-        {!etat.commandes_disponibles ? (
-          <p className="message info">
-            Cette interface tourne hors du superviseur : l'état est en lecture seule et les
-            commandes aux agents sont indisponibles. Lancez « estran superviseur » pour les activer.
-          </p>
-        ) : null}
+        <AvertissementsSuperviseur />
       </section>
 
       <h2>Agents</h2>
-      {etat.agents.length === 0 ? (
-        <p>
-          Aucun agent. Créez-en un avec « estran donnees initialiser --agent principal ».
-        </p>
-      ) : (
-        <ul className="grille-agents" aria-label="Agents">
-          {etat.agents.map((agent) => (
-            <li key={agent.nom}>
-              <FicheAgent agent={agent} commandes={etat.commandes_disponibles} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <ListeAgents />
     </>
+  );
+}
+
+function AvertissementsSuperviseur() {
+  const { etat } = useDirect();
+  if (!etat) return null;
+  const sup = etat.superviseur;
+  return (
+    <>
+      {sup.config?.erreur ? <p className="message erreur">Configuration refusée : {sup.config.erreur}</p> : null}
+      {sup.config?.redemarrage_requis ? (
+        <p className="message alerte">estran.yaml a changé : redémarrez le superviseur pour l'appliquer.</p>
+      ) : null}
+      {!etat.commandes_disponibles ? (
+        <p className="message info">
+          Cette interface tourne hors du superviseur : l'état est en lecture seule et les commandes aux agents sont
+          indisponibles. Lancez « estran superviseur » pour les activer.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function ListeAgents() {
+  const { etat } = useDirect();
+  if (!etat) return null;
+  return etat.agents.length === 0 ? (
+    <p>Aucun agent. Créez-en un avec « estran donnees initialiser --agent principal ».</p>
+  ) : (
+    <ul className="grille-agents" aria-label="Agents">
+      {etat.agents.map((agent) => (
+        <li key={agent.nom}>
+          <FicheAgent agent={agent} commandes={etat.commandes_disponibles} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -234,11 +265,13 @@ const LIBELLES_CATEGORIES: Record<string, string> = {
   identifiants: "identifiants",
 };
 
-function Approbations() {
+function EnAttente() {
   const { annoncer } = useDirect();
   const [demandes, setDemandes] = useState<DemandeApprobation[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [retour, setRetour] = useState<string | null>(null);
+
+  const [propositions, setPropositions] = useState(0);
 
   const lire = useCallback(() => {
     api
@@ -248,6 +281,10 @@ function Approbations() {
         setErreur(null);
       })
       .catch((e: Error) => setErreur(e.message));
+    api
+      .propositions()
+      .then((r) => setPropositions(r.propositions.length))
+      .catch(() => setPropositions(0));
   }, []);
 
   const periode = useFrequence("agents_s");
@@ -271,18 +308,26 @@ function Approbations() {
     lire();
   }
 
+  const total = (demandes?.length ?? 0) + propositions;
   return (
     <section aria-labelledby="titre-approbations" className="carte-surface">
-      <h2 id="titre-approbations">Demandes d'approbation{demandes?.length ? ` (${demandes.length})` : ""}</h2>
+      <h2 id="titre-approbations">En attente de vous{total ? ` (${total})` : ""}</h2>
+      {propositions ? (
+        <p>
+          <a href="#/propositions">
+            {propositions === 1 ? "1 proposition" : `${propositions} propositions`} de la recherche proactive à examiner
+          </a>
+        </p>
+      ) : null}
       {erreur ? (
         <MessageErreur message={erreur} />
       ) : null}
       {demandes === null ? (
         <p>Chargement…</p>
       ) : demandes.length === 0 ? (
-        <p>Aucune demande en attente.</p>
+        <p>Aucune demande d'approbation en attente.</p>
       ) : (
-        <ul className="liste-propositions" aria-label="Demandes en attente">
+        <ul className="liste-propositions" aria-label="Demandes d'approbation">
           {demandes.map((d) => (
             <li key={d.id}>
               <article aria-labelledby={`demande-${d.id}`}>
