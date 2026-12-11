@@ -74,13 +74,16 @@ test("EF-TDB-05 propositions : accepter et refuser depuis l'interface", async ({
   await expect(afaire.getByRole("article", { name: "Proposer Luciole par défaut" })).toBeVisible();
 });
 
-test("Tâches planifiées : liste et déclenchement manuel", async ({ page }) => {
+test("Tâches planifiées : liste, fiche et déclenchement manuel", async ({ page }) => {
   await ouvrir(page, "/planification", "Tâches planifiées");
-  const ligne = page.getByRole("row", { name: /revue-quotidienne/ });
-  await expect(ligne).toContainText("Horaire (cron)");
-  await expect(ligne).toContainText("0,60 par mois");
-  await ligne.getByRole("button", { name: "Déclencher revue-quotidienne maintenant" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "« revue-quotidienne » déclenché" })).toBeVisible();
+  const tache = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /revue-quotidienne/ }) });
+  await expect(tache).toContainText("Tous les jours à 8 h (heure de Paris)");
+  await tache.getByRole("link", { name: "revue-quotidienne" }).click();
+  await expect(page).toHaveTitle("Tâche planifiée : revue-quotidienne – Estran");
+  await page.getByText("Détails techniques").click();
+  await expect(page.getByText("0,60 par mois")).toBeVisible();
+  await page.getByRole("button", { name: "Lancer maintenant" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "« revue-quotidienne » déclenchée" })).toBeVisible();
 });
 
 test("EF-TDB-01 tableau de bord : vue d'ensemble et liens vers chaque vue", async ({ page }) => {
