@@ -7,6 +7,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Tâches planifiées en clair (ADR 0072) : chaque tâche dit d'abord ce qu'elle fera (carte
+  créée, consignes, critères, agent, projet, quand, en français courant) ; fiche détaillée
+  `#/planification/<nom>`, création (`#/planification/nouvelle`), modification, activation,
+  lancement et suppression depuis l'interface ; routes `/api/planification/declencheurs`.
 - Outils git (ADR 0070) : `git_preparer`, `git_etat`, `git_enregistrer` et `git_publier`
   travaillent sur un dépôt déclaré dans `outils.yaml` (section `depots`) : branche
   `estran/…`, commit refusé s'il contient une clé, push sans forcer et demande de fusion
