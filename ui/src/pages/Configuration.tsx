@@ -7,7 +7,7 @@ import { Button } from "react-aria-components";
 import { api, assistant, dateLisible } from "../api";
 import type { DescriptionConfig, EtatAssistant, FichierConfig } from "../api";
 import { cleChemin, FormulaireSchema } from "../composants/FormulaireSchema";
-import type { Erreur } from "../composants/FormulaireSchema";
+import type { Erreur, Listes } from "../composants/FormulaireSchema";
 import { useDirect } from "../direct";
 import { BoutonSuppression } from "../composants/Confirmation";
 import { ChampTexte } from "../composants/Champs";
@@ -201,8 +201,39 @@ function ListeFichiers() {
   );
 }
 
+/** Agents, projets, modèles et niveaux de l'installation, proposés dans les formulaires. */
+function useListes(): Listes {
+  const { etat } = useDirect();
+  const agents = (etat?.agents ?? []).map((a) => a.nom);
+  const cleAgents = agents.join(",");
+  const [autres, setAutres] = useState<Listes>({});
+  useEffect(() => {
+    let actif = true;
+    const nomsAgents = cleAgents ? cleAgents.split(",") : [];
+    void Promise.all([
+      api.lireConfiguration("modeles").catch(() => null),
+      api.lireConfiguration("roles").catch(() => null),
+      Promise.all(nomsAgents.map((a) => api.kanban(a).then((k) => k.projets).catch(() => [] as string[]))),
+    ]).then(([modeles, roles, projets]) => {
+      if (!actif) return;
+      const listeModeles = (modeles?.valeur as { modeles?: { nom?: string }[] } | undefined)?.modeles ?? [];
+      const niveaux = (roles?.valeur as { niveaux?: Record<string, unknown> } | undefined)?.niveaux ?? {};
+      setAutres({
+        modeles: listeModeles.map((m) => m.nom ?? "").filter(Boolean),
+        niveaux: Object.keys(niveaux),
+        projets: [...new Set(projets.flat())].sort(),
+      });
+    });
+    return () => {
+      actif = false;
+    };
+  }, [cleAgents]);
+  return { ...autres, agents };
+}
+
 function EditeurConfiguration({ nom }: { nom: string }) {
   const { annoncer } = useDirect();
+  const listes = useListes();
   const [description, setDescription] = useState<DescriptionConfig | null>(null);
   const [valeur, setValeur] = useState<Record<string, unknown>>({});
   // Valeur au chargement ou au dernier enregistrement : fixe la place de chaque réglage.
@@ -286,6 +317,7 @@ function EditeurConfiguration({ nom }: { nom: string }) {
           valeur={valeur}
           initial={initial}
           nom={nom}
+          listes={listes}
           aides={description.aides}
           erreurs={erreurs}
           onChange={(v) => {

@@ -17,6 +17,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `classement`) propose l'agent le plus adapté d'après l'annuaire et prépare la carte
   (titre, projet, priorité, critères) ; on change d'agent ou retouche la carte avant
   l'envoi. `@nom` vise un agent. Route `POST /api/demandes/proposer`, page `#/kanban/<agent>`.
+- Fenêtre « Nouvelle carte » repensée (ADR 0063) : titre et consignes d'abord, agent, projet
+  proposé, échéance en clair, critères en étiquettes, priorité en boutons ; niveau, budget,
+  validation et sources à consulter dans « Réglages avancés ». Champ « Sources à consulter »
+  des tâches planifiées, ajouté aux consignes de chaque carte. Agents, projets, modèles et
+  niveaux de l'installation proposés dans les formulaires de configuration.
 - Formulaires de configuration repensés (ADR 0063) : l'essentiel d'abord dans une grille,
   un seul volet « Réglages avancés » replié, tâches planifiées, modèles et agents en liste +
   fiche, horaire saisi en jours et heure plutôt qu'en cron, priorité en boutons, listes en

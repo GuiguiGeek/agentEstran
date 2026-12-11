@@ -7,6 +7,8 @@
 import { decrireCron, decrireDuree } from "./horaire";
 
 export type Controle = "horaire" | "priorite" | "texte-long";
+/** Listes tirées de l'installation, proposées dans un champ texte (saisie libre gardée). */
+export type ListeInstallation = "agents" | "projets" | "modeles" | "niveaux";
 export type Largeur = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 12;
 
 export type PresentationFichier = {
@@ -21,6 +23,7 @@ export type PresentationFichier = {
   aides?: Record<string, string>;
   largeurs?: Record<string, Largeur>;
   controles?: Record<string, Controle>;
+  listes?: Record<string, ListeInstallation>;
   /** Valeurs d'une liste fermée en clair. */
   options?: Record<string, Record<string, string>>;
   /** Ordre des clés d'un objet ; les autres suivent dans l'ordre du schéma. */
@@ -46,6 +49,7 @@ const CARTE = {
   "*.carte.echeance": "À rendre sous",
   "*.carte.criteres": "Critères de réussite",
   "*.carte.mode_validation": "Validation avant « Terminé »",
+  "*.carte.sources": "Sources à consulter",
 };
 
 function jointure(morceaux: (string | false | undefined | null)[]): string {
@@ -86,6 +90,7 @@ const PLANIFICATION: PresentationFichier = {
     "declencheurs.*.carte.titre": "Peut contenir {date}, {heure}, {declencheur}, {source} ou {donnees.cle}.",
     "declencheurs.*.carte.description": "Ce que l'agent doit faire, comme à un collègue. Mêmes champs que le titre.",
     "declencheurs.*.carte.echeance": "Durée comme « 4h », « 30m » ou « 2j ».",
+    "declencheurs.*.carte.sources": "Adresses ou documents ajoutés aux consignes à chaque carte.",
     "declencheurs.*.intervalle": "Durée comme « 6h », « 30m » ou « 1j ».",
     "declencheurs.*.motifs": "Par exemple *.pdf.",
     "declencheurs.*.secret": "Nom du secret, jamais sa valeur.",
@@ -105,9 +110,9 @@ const PLANIFICATION: PresentationFichier = {
   },
   ordre: {
     "declencheurs.*": ["actif", "agent", "carte", "type", "cron", "fuseau", "intervalle", "chemins", "motifs", "recursif", "canaux", "motif", "secret"],
-    "declencheurs.*.carte": ["projet", "echeance", "titre", "description", "criteres", "priorite"],
+    "declencheurs.*.carte": ["projet", "echeance", "titre", "description", "criteres", "priorite", "sources"],
   },
-  essentiels: ["declencheurs.*.actif", "declencheurs.*.carte", "declencheurs.*.carte.description", "declencheurs.*.carte.criteres", "declencheurs.*.carte.priorite", "declencheurs.*.carte.echeance", "declencheurs.*.type", "declencheurs.*.cron", "declencheurs.*.fuseau"],
+  essentiels: ["declencheurs.*.actif", "declencheurs.*.carte", "declencheurs.*.carte.description", "declencheurs.*.carte.criteres", "declencheurs.*.carte.priorite", "declencheurs.*.carte.sources", "declencheurs.*.carte.echeance", "declencheurs.*.type", "declencheurs.*.cron", "declencheurs.*.fuseau"],
   avances: ["declencheurs.*.description", "declencheurs.*.chevauchement", "declencheurs.*.rattrapage", "declencheurs.*.frequence_mois", "declencheurs.*.cout_carte", "declencheurs.*.carte.niveau", "declencheurs.*.carte.budget", "declencheurs.*.carte.mode_validation"],
   selon: {
     "declencheurs.*": {
@@ -131,6 +136,11 @@ const PLANIFICATION: PresentationFichier = {
     "declencheurs.*.carte.criteres": 6,
     "declencheurs.*.carte.priorite": 6,
     "declencheurs.*.fuseau": 4,
+  },
+  listes: {
+    "declencheurs.*.agent": "agents",
+    "declencheurs.*.carte.projet": "projets",
+    "declencheurs.*.carte.niveau": "niveaux",
   },
   controles: {
     "declencheurs.*.cron": "horaire",
@@ -193,6 +203,7 @@ const MODELES: PresentationFichier = {
     "modeles.*.tokenizer": { api: "Par l'API", estimation: "Estimation locale" },
     "modeles.*.fournisseur": { anthropic: "Anthropic", google: "Google", openai: "OpenAI", "compatible-openai": "Serveur compatible OpenAI (local)" },
   },
+  listes: { "modeles.*.repli": "modeles" },
   ordre: { "modeles.*": ["nom", "fournisseur", "identifiant", "secret", "point_acces", "repli", "capacites", "fenetre", "sortie_max", "prix"] },
   essentiels: ["modeles.*.secret", "modeles.*.repli", "modeles.*.capacites", "modeles.*.point_acces"],
   avances: ["modeles.*.tokenizer", "modeles.*.parametres", "modeles.*.limites"],
@@ -279,6 +290,7 @@ const PROACTIF: PresentationFichier = {
     "projets.*.themes.*.sources": "Sources à consulter",
   },
   controles: { "projets.*.themes.*.consignes": "texte-long" },
+  listes: { niveau: "niveaux" },
   resumes: { projets: (p) => `${Array.isArray(p.themes) ? p.themes.length : 0} thème(s)${p.actif === false ? " · coupé" : ""}` },
 };
 

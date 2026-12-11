@@ -55,3 +55,27 @@ test("Registre de modèles : liste + fiche, capacités en boutons", async ({ pag
   await expect(page.getByRole("button", { name: "Lire des images" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("group", { name: /Prix en \$ par million de tokens/ })).toBeVisible();
 });
+
+test("Nouvelle carte : essentiel d'abord, réglages avancés repliés", async ({ page }) => {
+  await page.goto("/#/kanban");
+  await page.getByRole("button", { name: "Nouvelle carte" }).click();
+  const fenetre = page.getByRole("dialog", { name: "Nouvelle carte pour principal" });
+  await expect(fenetre.getByRole("textbox", { name: "Titre" })).toBeFocused();
+  await fenetre.getByRole("textbox", { name: "Titre" }).fill("Comparer les hébergeurs");
+  await fenetre.getByRole("textbox", { name: "Consignes" }).fill("Trois offres gratuites.");
+  await fenetre.getByRole("combobox", { name: "Projet" }).fill("site-perso");
+  await page.keyboard.press("Tab"); // referme les propositions de projets
+  await fenetre.getByRole("textbox", { name: "Ajouter dans critères de réussite" }).fill("Sources citées");
+  await page.keyboard.press("Enter");
+  await fenetre.getByText("Haute", { exact: true }).click();
+  await expect(fenetre.getByRole("radio", { name: "Haute" })).toBeChecked();
+  // Réglages avancés repliés, défauts en clair.
+  await expect(fenetre.getByText("modèle choisi par le routeur, sans plafond propre, aucune validation")).toBeVisible();
+  await expect(fenetre.getByRole("textbox", { name: "Budget de la carte" })).toBeHidden();
+  await fenetre.getByText("Réglages avancés").click();
+  await fenetre.getByRole("textbox", { name: "Ajouter dans sources à consulter" }).fill("https://exemple.org/offres");
+  await page.keyboard.press("Enter");
+  await fenetre.getByRole("button", { name: "Créer la carte" }).click();
+  await expect(fenetre).toBeHidden();
+  await expect(page.getByRole("article", { name: "Comparer les hébergeurs" })).toBeVisible();
+});
