@@ -6,7 +6,7 @@ import { Button, Checkbox, Form } from "react-aria-components";
 import { api, dateLisible } from "../api";
 import type { Bible, EntreeBible } from "../api";
 import { ChampTexte, Liste } from "../composants/Champs";
-import { BoutonRecu } from "../composants/Recus";
+import { BoutonDetail } from "../composants/DetailCarte";
 import { MessageErreur } from "../composants/Erreur";
 
 const NATURES = [
@@ -140,7 +140,7 @@ function FicheEntree({ entree: e, agent }: { entree: EntreeBible; agent: string 
           ))}
         </dl>
       ) : null}
-      {e.carte ? <BoutonRecu agent={agent} carte={e.carte} titre={e.enonce} /> : null}
+      {e.carte ? <BoutonDetail agent={agent} carte={e.carte} titre={e.enonce} /> : null}
     </article>
   );
 }
