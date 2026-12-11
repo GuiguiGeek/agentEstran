@@ -63,3 +63,4 @@ celle qui la remplace.
 | [0059](0059-demandes-en-langage-courant-et-repartiteur.md) | Demandes en langage courant et répartiteur | proposée |
 | [0060](0060-taches-planifiees-en-clair.md) | Tâches planifiées en clair, créées et modifiées depuis l'interface | proposée |
 | [0061](0061-tout-faire-par-une-demande.md) | Tout faire par une demande en langage courant | proposée |
+| [0062](0062-dialogue-vocal.md) | Dialogue vocal, dictée locale et lecture par les voix du système | proposée |

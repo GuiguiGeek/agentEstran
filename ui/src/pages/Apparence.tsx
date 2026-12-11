@@ -5,6 +5,7 @@ import { Button, Form, Group, Input, Label, NumberField, Text } from "react-aria
 import { api } from "../api";
 import type { Actualisation, ConfigInterface, Theme } from "../api";
 import { ReglagesAdaptation } from "../composants/ReglagesAdaptation";
+import { ReglagesVoix } from "../composants/ReglagesVoix";
 import { useDirect } from "../direct";
 import { rechargerTheme } from "../theme";
 import { FREQUENCES_DEFAUT, publierFrequences } from "../frequences";
@@ -52,6 +53,8 @@ export function PageApparence() {
         valeurs={config.actualisation ?? FREQUENCES_DEFAUT}
         onChange={(actualisation) => setConfig({ ...config, actualisation })}
       />
+
+      <ReglagesVoix valeurs={config.voix} onChange={(voix) => setConfig({ ...config, voix })} />
 
       <div className="actions">
         <Button type="submit" className="bouton">

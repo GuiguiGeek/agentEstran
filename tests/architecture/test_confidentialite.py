@@ -28,6 +28,7 @@ RESEAU = (
 AUTORISES: dict[str, str] = {
     "api/acces_distant.py": "aucun envoi : nom de la machine pour l'accès depuis le réseau",
     "api/serveur.py": "écoute locale de l'interface (127.0.0.1 par défaut)",
+    "api/voix.py": "audio de la dictée relayé au seul serveur Whisper réglé par le propriétaire",
     "modules/assistant/machine.py": "aucun envoi : adresses locales de la machine",
     "modules/assistant/service.py": "essais des fournisseurs et canaux saisis dans l'assistant",
     "modules/assistant/verifications.py": "essais des fournisseurs et canaux saisis",

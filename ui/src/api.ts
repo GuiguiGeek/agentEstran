@@ -87,6 +87,18 @@ export type ConfigInterface = {
   langue: string;
   reglages: Reglages;
   actualisation?: Actualisation;
+  voix?: ReglagesVoix;
+};
+
+/** Dialogue vocal (interface.yaml, ADR 0062). */
+export type ReglagesVoix = {
+  transcription_adresse: string | null;
+  transcription_format: "whisper.cpp" | "openai";
+  transcription_modele: string;
+  langue: string;
+  lecture_auto: boolean;
+  vitesse: number;
+  voix: string | null;
 };
 
 export type EtatDepot = {
@@ -1162,4 +1174,16 @@ export const apiTaches = {
   activer: (nom: string, actif: boolean) =>
     requete<{ nom: string }>(`${cheminTache(nom)}/actif`, { method: "PUT", body: JSON.stringify({ actif }) }),
   supprimer: (nom: string) => requete<{ supprime: boolean }>(cheminTache(nom), { method: "DELETE" }),
+};
+
+// --- Dialogue vocal (ADR 0062) --------------------------------------------------------------
+
+export const apiVoix = {
+  reglages: () => requete<ReglagesVoix & { transcription: boolean; aide: string }>("/api/voix"),
+  transcrire: (wav: Blob) =>
+    requete<{ texte: string }>("/api/voix/transcrire", {
+      method: "POST",
+      body: wav,
+      headers: { "Content-Type": "audio/wav" },
+    }),
 };

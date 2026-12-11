@@ -136,6 +136,33 @@ class Actualisation(Strict):
     observation_s: int = Field(default=30, ge=2, le=3600)
 
 
+class Voix(Strict):
+    """Dialogue vocal (ADR 0062) : dictée par un serveur Whisper local, lecture par les voix
+    du système. Rien ne part sur Internet sauf si le navigateur le fait lui-même."""
+
+    transcription_adresse: str | None = Field(
+        default=None,
+        description=(
+            "Adresse du serveur de transcription local, par exemple "
+            "http://127.0.0.1:8178/inference (whisper.cpp) ; vide : reconnaissance du "
+            "navigateur si elle existe"
+        ),
+    )
+    transcription_format: Literal["whisper.cpp", "openai"] = Field(
+        default="whisper.cpp",
+        description="« openai » pour un serveur compatible /v1/audio/transcriptions",
+    )
+    transcription_modele: str = Field(
+        default="whisper-1", description="Nom du modèle, pour le format « openai »"
+    )
+    langue: str = Field(default="fr", description="Langue parlée (code ISO, ex. fr)")
+    lecture_auto: bool = Field(
+        default=False, description="Lire les réponses à voix haute dès qu'elles arrivent"
+    )
+    vitesse: float = Field(default=1.0, ge=0.5, le=2.0, description="Vitesse de lecture")
+    voix: str | None = Field(default=None, description="Nom de la voix du système ; vide : auto")
+
+
 class ConfigInterface(Strict):
     """Contenu de ``interface.yaml`` (rechargé à chaud)."""
 
@@ -147,6 +174,7 @@ class ConfigInterface(Strict):
     langue: str = "fr"
     reglages: ReglagesAdaptation = Field(default_factory=ReglagesAdaptation)
     actualisation: Actualisation = Field(default_factory=Actualisation)
+    voix: Voix = Field(default_factory=Voix)
 
 
 def charger_config_interface(fichier: Path) -> ConfigInterface:

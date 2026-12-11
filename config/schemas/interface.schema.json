@@ -240,6 +240,76 @@
       },
       "title": "ReglagesAdaptation",
       "type": "object"
+    },
+    "Voix": {
+      "additionalProperties": false,
+      "description": "Dialogue vocal (ADR 0062) : dictée par un serveur Whisper local, lecture par les voix\ndu système. Rien ne part sur Internet sauf si le navigateur le fait lui-même.",
+      "properties": {
+        "transcription_adresse": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Adresse du serveur de transcription local, par exemple http://127.0.0.1:8178/inference (whisper.cpp) ; vide : reconnaissance du navigateur si elle existe",
+          "title": "Transcription Adresse"
+        },
+        "transcription_format": {
+          "default": "whisper.cpp",
+          "description": "« openai » pour un serveur compatible /v1/audio/transcriptions",
+          "enum": [
+            "whisper.cpp",
+            "openai"
+          ],
+          "title": "Transcription Format",
+          "type": "string"
+        },
+        "transcription_modele": {
+          "default": "whisper-1",
+          "description": "Nom du modèle, pour le format « openai »",
+          "title": "Transcription Modele",
+          "type": "string"
+        },
+        "langue": {
+          "default": "fr",
+          "description": "Langue parlée (code ISO, ex. fr)",
+          "title": "Langue",
+          "type": "string"
+        },
+        "lecture_auto": {
+          "default": false,
+          "description": "Lire les réponses à voix haute dès qu'elles arrivent",
+          "title": "Lecture Auto",
+          "type": "boolean"
+        },
+        "vitesse": {
+          "default": 1.0,
+          "description": "Vitesse de lecture",
+          "maximum": 2.0,
+          "minimum": 0.5,
+          "title": "Vitesse",
+          "type": "number"
+        },
+        "voix": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nom de la voix du système ; vide : auto",
+          "title": "Voix"
+        }
+      },
+      "title": "Voix",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -266,6 +336,9 @@
     },
     "actualisation": {
       "$ref": "#/$defs/Actualisation"
+    },
+    "voix": {
+      "$ref": "#/$defs/Voix"
     }
   },
   "title": "ConfigInterface",
