@@ -201,6 +201,22 @@ LONGUEUR_RESULTAT_RECU = 20_000
 
 #: Outils dont l'usage ne livre rien : une réponse finale courte après eux est relancée.
 OUTILS_SANS_LIVRABLE = frozenset({"notifier_proprietaire"})
+
+#: Écriture de fichier surveillée pour l'écriture par morceaux (ADR 0076).
+OUTIL_ECRITURE = "ecrire_fichier"
+
+#: Un « remplacer » sur un fichier déjà écrit dans la boucle est refusé si le nouveau contenu
+#: fait moins que cette part du contenu déjà écrit : c'est un morceau, pas le fichier entier.
+PART_REMPLACEMENT_MIN = 0.5
+
+#: Refus d'un morceau envoyé en mode « remplacer » (ADR 0076).
+REFUS_MORCEAU_REMPLACER = (
+    "Écriture refusée, rien n'a été modifié : « {chemin} » a déjà reçu {deja} caractères dans "
+    "cette tâche, et ce contenu n'en fait que {nouveau}. En mode « remplacer » (le mode par "
+    "défaut), il effacerait tout ce qui a déjà été écrit. S'il s'agit de la suite du fichier, "
+    "rappelle ecrire_fichier avec le même chemin et mode « ajouter ». S'il s'agit d'une "
+    "réécriture, envoie le fichier complet."
+)
 #: En deçà de cette longueur (caractères), une réponse finale qui suit une notification est
 #: soupçonnée de n'être qu'une annonce de fin.
 LONGUEUR_ANNONCE_MAX = 300
@@ -431,6 +447,42 @@ def _cout_annexe(etat: _Etat, ctx: Mapping[str, Any]) -> None:
         etat.sous_agents.append(dict(episode))
 
 
+def _chemin_ecrit(arguments: Mapping[str, Any]) -> str:
+    chemin = str(arguments.get("chemin") or "").strip().replace("\\", "/")
+    while chemin.startswith("./"):
+        chemin = chemin[2:]
+    return chemin
+
+
+def refus_morceau_remplacer(
+    nom: str, arguments: Mapping[str, Any], ecritures: Mapping[str, int]
+) -> str | None:
+    """Motif de refus d'un morceau de fichier envoyé en mode « remplacer » (ADR 0076).
+
+    Cas réel : un modèle local écrit un gros fichier en plusieurs appels, puis envoie le
+    dernier morceau sans ``mode: ajouter`` ; le fichier aurait perdu tout son début."""
+    if nom != OUTIL_ECRITURE or arguments.get("mode") == "ajouter":
+        return None
+    chemin = _chemin_ecrit(arguments)
+    deja = ecritures.get(chemin, 0)
+    nouveau = len(str(arguments.get("contenu") or ""))
+    if not chemin or deja == 0 or nouveau >= deja * PART_REMPLACEMENT_MIN:
+        return None
+    return REFUS_MORCEAU_REMPLACER.format(chemin=chemin, deja=deja, nouveau=nouveau)
+
+
+def noter_ecriture(nom: str, arguments: Mapping[str, Any], ecritures: dict[str, int]) -> None:
+    """Retient la taille écrite dans chaque fichier, pour ``refus_morceau_remplacer``."""
+    if nom != OUTIL_ECRITURE:
+        return
+    chemin = _chemin_ecrit(arguments)
+    if not chemin:
+        return
+    taille = len(str(arguments.get("contenu") or ""))
+    ajout = arguments.get("mode") == "ajouter"
+    ecritures[chemin] = (ecritures.get(chemin, 0) if ajout else 0) + taille
+
+
 def appels_complets(
     reponse: ReponseModele,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -555,6 +607,8 @@ class _Etat:
     continuations: int = 0
     #: Texte des réponses coupées, à recoller devant la réponse finale (ADR 0076).
     texte_tronque: str = ""
+    #: Fichiers écrits par ecrire_fichier dans la boucle → caractères écrits (ADR 0076).
+    ecritures: dict[str, int] = field(default_factory=dict)
 
     def vers_dict(self) -> dict[str, Any]:
         return {
@@ -584,6 +638,7 @@ class _Etat:
             "profil": self.profil,
             "continuations": self.continuations,
             "texte_tronque": self.texte_tronque,
+            "ecritures": dict(self.ecritures),
         }
 
     @classmethod
@@ -615,6 +670,7 @@ class _Etat:
             profil=d.get("profil"),
             continuations=int(d.get("continuations", 0)),
             texte_tronque=str(d.get("texte_tronque", "")),
+            ecritures={str(k): int(v) for k, v in dict(d.get("ecritures", {})).items()},
         )
 
 
@@ -1331,6 +1387,11 @@ class BoucleAgentique:
                     consequences=str(description.get("consequences", "")),
                 )
         elif cle not in etat.approuvees:
+            refus = refus_morceau_remplacer(nom, arguments, etat.ecritures)
+            if refus is not None:
+                await self._journal.marquer_action(action.id, StatutAction.ECHOUEE, refus)
+                signaler("boucle.morceau_refuse", outil=nom, cle=cle)
+                return "Erreur : " + refus
             evaluation = await self._politique.evaluer(
                 {
                     "outil": nom,
@@ -1372,6 +1433,7 @@ class BoucleAgentique:
                 etat.erreurs_outils += 1
                 return "Erreur : " + _tronquer(texte, maximum)
             etat.erreurs_outils = 0
+            noter_ecriture(nom, arguments, etat.ecritures)
             _cout_annexe(etat, ctx)
             texte = _texte(brut)
             await self._journal.marquer_action(action.id, StatutAction.FAITE, texte)

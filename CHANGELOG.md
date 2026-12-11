@@ -320,7 +320,8 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `sortie_max` sans plafond ; une réponse tronquée est poursuivie (`boucle.continuations_max`)
   au lieu d'exécuter un appel d'outil incomplet et de tout recommencer ; arguments d'outil
   toujours envoyés sous forme d'objet (erreur 500 du gabarit Jinja de Qwen sous llama.cpp,
-  refus de Gemini en repli) ; détail lisible des erreurs du fournisseur.
+  refus de Gemini en repli) ; détail lisible des erreurs du fournisseur ; un morceau de
+  fichier envoyé en mode « remplacer » après des écritures sur ce fichier est refusé.
 - Points de sauvegarde de fin de carte bloqués avec un modèle local llama.cpp (ADR 0058) :
   ses identifiants d'appel d'outil, tirés au hasard, passaient pour des secrets. Le scanner
   ignore l'entropie des champs d'identifiant et des préfixes de fournisseur connus (les clés

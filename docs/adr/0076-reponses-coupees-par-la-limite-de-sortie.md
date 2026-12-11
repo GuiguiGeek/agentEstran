@@ -41,11 +41,18 @@ enchaînés jusqu'à l'échec de la carte après trois tentatives :
    - au plus `boucle.continuations_max` suites (6 par défaut, 0 désactive) ; au-delà, la
      réponse est prise telle quelle, comme avant.
    Les consignes guidées (ADR 0075) recommandent d'écrire un gros fichier en plusieurs appels.
-4. **Arguments toujours sous forme d'objet.** À l'envoi, des arguments illisibles deviennent
+4. **Morceau envoyé en mode « remplacer ».** Cas réel suivant : le modèle a écrit le fichier
+   en plusieurs appels, puis envoyé le dernier morceau sans `mode: ajouter`, ce qui aurait
+   effacé le début. La boucle retient la taille écrite par `ecrire_fichier` dans chaque
+   fichier ; un « remplacer » sur un fichier déjà écrit dans la boucle, avec un contenu de
+   moins de la moitié de cette taille, est refusé avant toute demande d'approbation, avec
+   un message qui dit d'utiliser « ajouter » ou d'envoyer le fichier complet. Une réécriture
+   complète reste permise. La description de l'outil rappelle le mode « ajouter ».
+5. **Arguments toujours sous forme d'objet.** À l'envoi, des arguments illisibles deviennent
    `{"arguments_illisibles": "<texte borné à 2000 caractères>"}`, vide → `{}` : l'historique
    est accepté par le gabarit de Qwen comme par Gemini, même pour un état sauvegardé avant
    ce correctif.
-5. **Erreurs lisibles.** Le détail d'une erreur du fournisseur reprend le champ `message` du
+6. **Erreurs lisibles.** Le détail d'une erreur du fournisseur reprend le champ `message` du
    corps JSON, sur une ligne, borné à 600 caractères.
 
 ## Conséquences

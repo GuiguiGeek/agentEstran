@@ -20,6 +20,8 @@ from estran.core.boucle import (
     RELANCE_APPEL_TRONQUE,
     RELANCE_TEXTE_TRONQUE,
     appels_complets,
+    noter_ecriture,
+    refus_morceau_remplacer,
 )
 from estran.core.config import ConfigBoucle
 from estran.interfaces.types import ReponseModele, StatutBoucle
@@ -143,3 +145,43 @@ def test_dernier_appel_d_une_reponse_coupee_tenu_pour_coupe() -> None:
     gardes, coupes = appels_complets(outils(complet))
     assert gardes == [complet] and coupes == []
     assert appels_complets(coupee("texte")) == ([], [])
+
+
+def test_morceau_en_mode_remplacer_refuse_sans_approbation(banc: Banc) -> None:
+    """Cas réel : le dernier morceau envoyé sans « ajouter » aurait effacé le début."""
+    ecrire = FauxOutil("ecrire_fichier", risque="lecture", resultat="Fichier écrit.")
+    debut, suite = "<html>" + "x" * 3000, "y" * 3000
+    modele = FauxModele([
+        outils(appel("ecrire_fichier", 1, chemin="./tableau.html", contenu=debut)),
+        outils(appel("ecrire_fichier", 2, chemin="tableau.html", contenu=suite, mode="ajouter")),
+        outils(appel("ecrire_fichier", 3, chemin="tableau.html", contenu="</html>")),
+        outils(appel("ecrire_fichier", 4, chemin="tableau.html", contenu="</html>",
+                     mode="ajouter")),
+        finale("Fichier tableau.html écrit."),
+    ])  # fmt: skip
+    banc.carte()
+
+    resultat = run(banc.boucle(modele, outils=[ecrire]).executer_une_carte())
+
+    assert resultat is not None and resultat.statut is StatutBoucle.TERMINEE
+    assert [e["parametres"].get("mode") for e in ecrire.executions] == [None, "ajouter", "ajouter"]
+    refus = modele.recus[3][-1]
+    assert refus.role == "tool" and str(refus.contenu).startswith("Erreur : Écriture refusée")
+    assert "6006 caractères" in str(refus.contenu) and "« ajouter »" in str(refus.contenu)
+
+
+def test_reecriture_complete_toujours_permise() -> None:
+    ecritures: dict[str, int] = {}
+    noter_ecriture("ecrire_fichier", {"chemin": "a.html", "contenu": "x" * 1000}, ecritures)
+    noter_ecriture("ecrire_fichier", {"chemin": "a.html", "contenu": "y" * 500,
+                                      "mode": "ajouter"}, ecritures)  # fmt: skip
+    assert ecritures == {"a.html": 1500}
+    complet = {"chemin": "a.html", "contenu": "z" * 1400}
+    assert refus_morceau_remplacer("ecrire_fichier", complet, ecritures) is None
+    morceau = {"chemin": "a.html", "contenu": "z" * 100}
+    assert refus_morceau_remplacer("ecrire_fichier", morceau, ecritures) is not None
+    assert refus_morceau_remplacer("ecrire_fichier", {**morceau, "chemin": "b.html"},
+                                   ecritures) is None  # fmt: skip
+    assert refus_morceau_remplacer("lire_fichier", morceau, ecritures) is None
+    noter_ecriture("ecrire_fichier", complet, ecritures)
+    assert ecritures == {"a.html": 1400}
