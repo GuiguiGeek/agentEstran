@@ -134,11 +134,22 @@ jobs:
         env:
           CLE_PUBLIQUE: ${{ vars.TAURI_UPDATER_PUBKEY }}
           CLE_PRIVEE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PUBLIER: ${{ inputs.publier }}
         run: |
           uv run python - <<'EOF'
-          import json, os
+          import json, os, sys
           cle = os.environ.get("CLE_PUBLIQUE", "").strip()
-          signer = bool(cle and os.environ.get("CLE_PRIVEE", "").strip())
+          privee = bool(os.environ.get("CLE_PRIVEE", "").strip())
+          signer = bool(cle and privee)
+          if cle and not privee or privee and not cle:
+              # Une seule des deux clés : les livrables seraient signés mais l'application
+              # n'aurait pas de clé publique (ou l'inverse) et ne se mettrait jamais à jour.
+              manque = "TAURI_UPDATER_PUBKEY (variable)" if privee else "TAURI_SIGNING_PRIVATE_KEY (secret)"
+              message = f"Clé de mise à jour incomplète : {manque} est vide ou illisible par ce job."
+              if os.environ.get("PUBLIER") == "true":
+                  print(f"::error::{message} Publication refusée.")
+                  sys.exit(1)
+              print(f"::warning::{message}")
           surcharge = {
               "version": os.environ["VERSION"],
               "bundle": {"createUpdaterArtifacts": signer},
@@ -182,10 +193,14 @@ jobs:
             done
           fi
           ls -la "$sortie"
+      # L'artefact garde le sous-dossier de la cible (livrables/<cible>/…, chemin commun
+      # « livrables ») : le job de publication retrouve ainsi chaque cible par son nom, qu'une
+      # seule ou plusieurs aient été construites.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: estran-${{ matrix.cible }}
-          path: livrables/${{ matrix.cible }}
+          path: livrables
+          if-no-files-found: error
           retention-days: 14
 
   publier:
@@ -202,12 +217,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # merge-multiple : le contenu de chaque artefact (déjà rangé dans <cible>/) est versé
+      # dans livrables/. Sans lui, download-artifact crée un dossier estran-<cible> quand il y a
+      # plusieurs artefacts, mais extrait directement dans livrables/ quand il n'y en a qu'un,
+      # ce qui faisait échouer la publication d'une cible seule.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: livrables
+          pattern: estran-*
+          merge-multiple: true
       - name: latest.json et SHA256SUMS
         run: |
-          for d in livrables/estran-*; do mv "$d" "livrables/${d#livrables/estran-}"; done
+          find livrables -type f | sort
           python3 desktop/outils/publication.py manifeste --entree livrables \
             --version "$VERSION" --depot "${{ github.server_url }}/${{ github.repository }}" \
             --notes "Voir CHANGELOG.md" --sortie publication
