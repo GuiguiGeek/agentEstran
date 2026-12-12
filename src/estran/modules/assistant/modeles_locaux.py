@@ -304,7 +304,9 @@ def entree_registre(modele: ModeleLocal, point_acces: str) -> dict[str, Any]:
         "identifiant": modele.identifiant,
         "point_acces": point_acces.strip().rstrip("/"),
         "fenetre": modele.fenetre,
-        "sortie_max": min(4096, modele.fenetre // 2),
+        # Un gros fichier en une réponse dépasse vite 4096 tokens ; le délai reste le garde-fou
+        # sur une machine lente, et une réponse coupée est poursuivie (ADR 0076).
+        "sortie_max": min(16384, modele.fenetre // 4),
         "prix": {"entree": 0, "sortie": 0, "cache_lu": 0, "cache_ecrit": 0},
         "capacites": capacites,
         "tokenizer": "estimation",

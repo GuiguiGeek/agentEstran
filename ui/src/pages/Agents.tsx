@@ -270,6 +270,7 @@ function EnAttente() {
   const [demandes, setDemandes] = useState<DemandeApprobation[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [retour, setRetour] = useState<string | null>(null);
+  const [commentaires, setCommentaires] = useState<Record<string, string>>({});
 
   const [propositions, setPropositions] = useState(0);
 
@@ -295,8 +296,11 @@ function EnAttente() {
   }, [lire, periode]);
 
   async function repondre(d: DemandeApprobation, reponse: "approuvee" | "refusee") {
+    // Le commentaire n'accompagne que le refus : il est remis au modèle avec le refus (ADR 0076).
+    const commentaire = reponse === "refusee" ? (commentaires[d.id] ?? "").trim() : "";
     try {
-      const r = await api.repondreApprobation(d.id, reponse);
+      const r = await api.repondreApprobation(d.id, reponse, commentaire);
+      setCommentaires(({ [d.id]: _retire, ...reste }) => reste);
       const texte = `Demande « ${d.titre_carte || d.carte} » ${reponse === "approuvee" ? "approuvée" : "refusée"}${
         r.agent_reveille ? " ; l'agent reprend la carte." : "."
       }`;
@@ -342,6 +346,14 @@ function EnAttente() {
                   {d.expiration ? ` · expire le ${dateLisible(d.expiration)}` : ""}
                 </p>
                 {d.consequences ? <p className="petit">Conséquences : {d.consequences}</p> : null}
+                <ChampTexte
+                  label="Consigne pour l'agent en cas de refus (facultatif)"
+                  name={`commentaire-${d.id}`}
+                  valeur={commentaires[d.id] ?? ""}
+                  onChange={(v) => setCommentaires((c) => ({ ...c, [d.id]: v }))}
+                  aide="Transmise au modèle avec le refus, par exemple : « rappelle ecrire_fichier avec mode ajouter »."
+                  multiligne
+                />
                 <div className="actions">
                   <Button className="bouton" onPress={() => void repondre(d, "approuvee")}>
                     Approuver<span className="visuellement-cache"> « {d.titre_carte || d.carte} »</span>

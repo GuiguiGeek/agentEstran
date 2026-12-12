@@ -92,8 +92,10 @@ class EcrireFichier(OutilBase):
     NOM = "ecrire_fichier"
     DESCRIPTION = (
         "Écrit un fichier texte (crée les dossiers manquants), en remplaçant son contenu ou "
-        "en l'ajoutant à la fin. Seulement dans le dossier de travail et les dossiers "
-        "autorisés en écriture. " + _AIDE_CHEMIN
+        "en l'ajoutant à la fin. Un gros fichier s'écrit en plusieurs appels : le premier en "
+        "mode « remplacer », chaque suite en mode « ajouter » (sinon le début est effacé). "
+        "Seulement dans le dossier de travail et les dossiers autorisés en écriture. "
+        + _AIDE_CHEMIN
     )
     PARAMETRES: ClassVar[dict[str, Any]] = {
         "type": "object",

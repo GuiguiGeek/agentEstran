@@ -73,4 +73,5 @@ celle qui la remplace.
 | [0073](0073-tout-faire-par-une-demande.md) | Tout faire par une demande en langage courant | proposée |
 | [0074](0074-dialogue-vocal.md) | Dialogue vocal, dictée locale et lecture par les voix du système | proposée |
 | [0075](0075-consignes-selon-le-modele.md) | Consignes et limites selon le modèle | proposée |
+| [0076](0076-reponses-coupees-par-la-limite-de-sortie.md) | Réponses coupées par la limite de sortie | proposée |
 | [0077](0077-emplacement-des-donnees-au-choix.md) | Emplacement des données au choix, et leur déplacement | proposée |
