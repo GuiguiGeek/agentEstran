@@ -48,6 +48,25 @@ test("EF-RAG-12 tester une requête et voir la contribution de chaque niveau", a
   await expect(premier).toContainText("Plein texte");
 });
 
+test("ADR 0076 refuser une demande avec une consigne pour l'agent", async ({ page }) => {
+  // La réponse est interceptée : la demande de démonstration reste pour les autres tests.
+  let corps: unknown = null;
+  await page.route("**/api/approbations/*", async (route) => {
+    corps = route.request().postDataJSON();
+    await route.fulfill({ json: { demande: {}, agent_reveille: true } });
+  });
+  await page.goto("/#/");
+  const demandes = page.getByRole("region", { name: /En attente de vous/ });
+  const demande = demandes.getByRole("article", { name: /Publier la version 0.7/ });
+  await demande
+    .getByRole("textbox", { name: "Consigne pour l'agent en cas de refus (facultatif)" })
+    .fill("Rappelle ecrire_fichier avec mode ajouter.");
+  await demande.getByRole("button", { name: /Refuser/ }).click();
+  await expect(demandes.getByRole("status")).toContainText("refusée ; l'agent reprend la carte.");
+  expect(corps).toEqual({ reponse: "refusee", commentaire: "Rappelle ecrire_fichier avec mode ajouter." });
+  await page.unroute("**/api/approbations/*");
+});
+
 test("EF-GUI-04 approuver et créer une tâche en deux clics depuis l'accueil", async ({ page }) => {
   await page.goto("/#/");
   const demandes = page.getByRole("region", { name: /En attente de vous/ });

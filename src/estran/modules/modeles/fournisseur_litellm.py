@@ -45,8 +45,16 @@ PREFIXES: dict[Fournisseur, str] = {
     Fournisseur.COMPATIBLE_OPENAI: "openai",
 }
 
-#: Sortie demandée par défaut sans flux, pour rester sous les délais HTTP.
+#: Sortie demandée au plus sans flux à un fournisseur distant, pour rester sous ses délais
+#: HTTP. Un serveur local (compatible OpenAI) reçoit ``sortie_max`` tel quel : son délai est
+#: celui du registre (ADR 0076).
 SORTIE_PAR_DEFAUT = 16_000
+
+#: Fins de génération qui signalent une sortie coupée par la limite de tokens.
+FINS_TRONQUEES = frozenset({"length", "max_tokens"})
+
+#: Longueur gardée du détail d'une erreur du fournisseur.
+LONGUEUR_DETAIL = 600
 
 _litellm: ModuleType | None = None
 
@@ -89,6 +97,14 @@ class FournisseurLiteLLM:
     @property
     def modele_litellm(self) -> str:
         return f"{PREFIXES[self.entree.fournisseur]}/{self.entree.identifiant}"
+
+    @property
+    def sortie_demandee(self) -> int:
+        """Tokens de sortie demandés : ``sortie_max`` du registre, plafonné pour un
+        fournisseur distant seulement (ADR 0076)."""
+        if self.entree.fournisseur is Fournisseur.COMPATIBLE_OPENAI:
+            return self.entree.sortie_max
+        return min(self.entree.sortie_max, SORTIE_PAR_DEFAUT)
 
     # Contrat FournisseurModele ----------------------------------------------------------
 
@@ -157,7 +173,7 @@ class FournisseurLiteLLM:
         arguments: dict[str, Any] = {
             "model": self.modele_litellm,
             "messages": [self._message(m) for m in messages],
-            "max_tokens": min(self.entree.sortie_max, SORTIE_PAR_DEFAUT),
+            "max_tokens": self.sortie_demandee,
             "timeout": p.delai_s,
             "num_retries": 0,  # les réessais et replis sont gérés par AppelModeles
         }
@@ -190,7 +206,9 @@ class FournisseurLiteLLM:
                     "type": "function",
                     "function": {
                         "name": appel.get("nom"),
-                        "arguments": json.dumps(appel.get("arguments", {}), ensure_ascii=False),
+                        "arguments": json.dumps(
+                            arguments_objet(appel.get("arguments")), ensure_ascii=False
+                        ),
                     },
                 }
                 for appel in message.appels_outils
@@ -234,12 +252,14 @@ class FournisseurLiteLLM:
             # Petits modèles locaux : appels écrits dans le texte quand le serveur ne les a
             # pas reconnus (gabarit de discussion absent ou mal choisi, ADR 0057).
             contenu, appels = appels_dans_texte(contenu)
+        fin = str(getattr(choix, "finish_reason", "") or "").lower()
         return ReponseModele(
             contenu=contenu,
             appels_outils=appels,
             tokens_entree=entree,
             tokens_sortie=sortie,
             cout=cout,
+            tronquee=fin in FINS_TRONQUEES,
         )
 
     # Erreurs -----------------------------------------------------------------------------
@@ -251,7 +271,7 @@ class FournisseurLiteLLM:
         from litellm import exceptions as e
 
         m = self.entree
-        detail = str(exc).strip().splitlines()[0][:300] if str(exc).strip() else type(exc).__name__
+        detail = detail_erreur(exc)
         ou = f"« {m.nom} » ({m.fournisseur.value}, {m.identifiant})"
 
         if isinstance(exc, e.RateLimitError | e.BudgetExceededError):
@@ -348,6 +368,53 @@ def appels_dans_texte(texte: str) -> tuple[str, list[dict[str, Any]]]:
     if not appels:
         return texte, []
     return _APPEL_TEXTE.sub("", texte).strip(), appels
+
+
+def arguments_objet(arguments: Any) -> dict[str, Any]:
+    """Arguments d'un appel d'outil toujours sous forme d'objet JSON (ADR 0076).
+
+    Le gabarit Jinja de Qwen sous llama.cpp (« Unexpected argument types. Expected dict ») et
+    Gemini (``functionCall.args``) refusent tout autre type. Un appel coupé par la limite de
+    sortie laisse un texte JSON incomplet : il est gardé, borné, sous une clé explicite.
+    """
+    if arguments is None:
+        return {}
+    if isinstance(arguments, str):
+        arguments = _json_ou_texte(arguments)
+        if isinstance(arguments, str) and not arguments.strip():
+            return {}
+    if isinstance(arguments, dict):
+        return arguments
+    texte = arguments if isinstance(arguments, str) else json.dumps(arguments, ensure_ascii=False)
+    if len(texte) > 2000:
+        texte = texte[:2000] + f"[… {len(texte) - 2000} caractères omis]"
+    return {"arguments_illisibles": texte}
+
+
+_MESSAGE_JSON = re.compile(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)"')
+
+
+def detail_erreur(exc: Exception) -> str:
+    """Détail lisible d'une erreur du fournisseur, sur une ligne.
+
+    Gemini et llama.cpp rendent un corps JSON sur plusieurs lignes : seule la première
+    (« BadRequestError - { ») était gardée. Le champ ``message`` est cherché d'abord.
+    """
+    brut = str(exc).strip()
+    if not brut:
+        return type(exc).__name__
+    trouve = _MESSAGE_JSON.search(brut)
+    if trouve:
+        try:
+            message = json.loads(f'"{trouve.group(1)}"')
+        except json.JSONDecodeError:
+            message = trouve.group(1)
+        entete = brut.split("{", 1)[0].strip(" -:")
+        brut = f"{entete} : {message}" if entete else message
+    texte = " ".join(brut.split())
+    if len(texte) > LONGUEUR_DETAIL:
+        texte = texte[:LONGUEUR_DETAIL] + "…"
+    return texte
 
 
 def _json_ou_texte(arguments: Any) -> Any:

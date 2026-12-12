@@ -103,6 +103,9 @@ class ReponseModele(BaseModel):
     tokens_entree: int = 0
     tokens_sortie: int = 0
     cout: float = 0.0
+    #: Réponse coupée par la limite de sortie (``finish_reason`` = ``length``) : le texte ou
+    #: le dernier appel d'outil est incomplet (ADR 0076).
+    tronquee: bool = False
 
 
 class DecisionRoutage(BaseModel):
