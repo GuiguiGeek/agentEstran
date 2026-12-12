@@ -1,9 +1,12 @@
 // Kanban d'un agent : colonnes par état, création de carte, déplacements au clavier.
 // Pas de glisser-déposer : chaque carte a un menu « Déplacer vers » (RGAA 7.1, critère 2.5.7).
+// « Travaux en cours » ne montre que les tâches actives (ADR 0078) : une tâche finie quitte
+// le tableau, son résultat se lit dans sa conversation ; une case les réaffiche.
 
 import { useCallback, useEffect, useState } from "react";
 import {
   Button,
+  Checkbox,
   Dialog,
   Heading,
   Menu,
@@ -34,6 +37,7 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
   const [kanban, setKanban] = useState<Kanban | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [aConfirmer, setAConfirmer] = useState<Carte | null>(null);
+  const [finies, setFinies] = useState(false);
 
   const courant = agent ?? agents[0] ?? null;
 
@@ -89,6 +93,10 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
           valeur={projet}
           onChange={setProjet}
         />
+        <Checkbox className="case" isSelected={finies} onChange={setFinies}>
+          <span className="case-boite" aria-hidden="true" />
+          <span>Afficher aussi les tâches terminées et annulées</span>
+        </Checkbox>
         <NouvelleCarte
           agent={courant}
           agents={agents}
@@ -107,7 +115,7 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
         <p>Chargement du kanban…</p>
       ) : (
         <div className="colonnes">
-          {kanban.etats.map((colonne) => {
+          {kanban.etats.filter((e) => finies || !ETATS_FINIS.has(e.id)).map((colonne) => {
             const contenu = cartes.filter((c) => c.etat === colonne.id);
             const id = `colonne-${colonne.id}`;
             return (
@@ -176,6 +184,15 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
   );
 }
 
+/** Colonnes masquées par défaut : le résultat d'une tâche finie se lit dans sa conversation. */
+const ETATS_FINIS = new Set(["termine", "annule"]);
+
+/** Cartes suivies dans une conversation de l'accueil (ADR 0078). */
+function aUneConversation(carte: Carte): boolean {
+  const auteur = carte.auteur ?? "proprietaire";
+  return !carte.parent && (auteur === "proprietaire" || auteur.startsWith("declencheur:"));
+}
+
 /** Cartes passées par au moins une boucle : leur détail montre résultat, tentatives, fichiers… */
 const ETATS_AVEC_DETAIL = new Set([
   "en_cours",
@@ -221,6 +238,13 @@ function FicheCarte({
         </div>
       ) : null}
       {carte.motif ? <p className="petit">Motif : {carte.motif}</p> : null}
+      {aUneConversation(carte) ? (
+        <p className="petit">
+          <a href={`#/conversation/de-carte/${encodeURIComponent(agent)}/${encodeURIComponent(carte.id)}`}>
+            Ouvrir la conversation<span className="visuellement-cache"> de « {carte.titre} »</span>
+          </a>
+        </p>
+      ) : null}
       {ETATS_AVEC_DETAIL.has(carte.etat) || carte.nb_escalades > 0 ? (
         <BoutonDetail agent={agent} carte={carte.id} titre={carte.titre} />
       ) : null}

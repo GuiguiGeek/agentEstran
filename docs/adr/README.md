@@ -73,3 +73,4 @@ celle qui la remplace.
 | [0073](0073-tout-faire-par-une-demande.md) | Tout faire par une demande en langage courant | proposée |
 | [0074](0074-dialogue-vocal.md) | Dialogue vocal, dictée locale et lecture par les voix du système | proposée |
 | [0075](0075-consignes-selon-le-modele.md) | Consignes et limites selon le modèle | proposée |
+| [0078](0078-accueil-conversationnel.md) | Accueil conversationnel : demandes et réponses dans un même fil | proposée |

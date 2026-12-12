@@ -97,6 +97,9 @@ test("EF-VIS-07 09 10 mémoire, flux du kanban et inter-agents", async ({ page }
 test("EF-TDB-06 une carte terminée affiche son détail complet", async ({ page }) => {
   await page.goto("/#/kanban");
   await expect(page.getByRole("heading", { level: 1, name: "Travaux en cours" })).toBeVisible();
+  // Les tâches finies sont masquées par défaut (ADR 0078) : leur résultat est dans la conversation.
+  await expect(page.getByRole("article", { name: "Mesurer la recherche RAG" })).toHaveCount(0);
+  await page.getByText("Afficher aussi les tâches terminées et annulées").click();
   await expect(
     page.getByRole("article", { name: "Mesurer la recherche RAG" }).getByText("Rappel à 10 mesuré : 0,86 (cible 0,82)."),
   ).toBeVisible();

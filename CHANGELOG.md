@@ -7,6 +7,14 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Accueil conversationnel (ADR 0078) : on écrit une demande sur l'accueil et Estran répond
+  dans un fil ; chaque tâche confiée y est suivie en direct (état, dernières actions, accords
+  demandés avec consigne en cas de refus, résultat, fichiers produits) jusqu'à son résultat,
+  et la suite d'une conversation va à la tâche en cours ou crée une tâche qui reprend le
+  contexte. « Conversations récentes » avec recherche dans la barre latérale, page
+  « Conversations », agent modifiable tant que la tâche n'a pas commencé, conversation
+  vocale. « Travaux en cours » ne montre plus que les tâches actives. Migration commune 0009
+  (tables `conversation` et `echange_conversation`), routes `/api/conversations`.
 - Barre latérale (ADR 0064, complément) : liste « Récents » des cinq dernières demandes et
   jauge « Ce mois » de la dépense face au plafond mensuel ; route `GET /api/menu`.
 - Dialogue vocal (ADR 0074) : bouton « Dicter » dans la zone de demande (transcription par

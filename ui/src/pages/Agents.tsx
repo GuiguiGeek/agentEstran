@@ -1,15 +1,15 @@
-// Accueil et page Agents. Sur l'accueil, les actions fréquentes tiennent en deux clics au plus
-// (EF-GUI-04) : demander, approuver ou refuser, créer une tâche, suspendre un agent.
+// Page Agents (superviseur, fiche de chaque agent) et « En attente de vous », montré sur
+// l'accueil (ADR 0078) : approuver ou refuser tient en deux clics au plus (EF-GUI-04).
 
 import { useCallback, useEffect, useState } from "react";
 import { Button, Form } from "react-aria-components";
-import { api, dateLisible, LIBELLES_ETATS_AGENT, montant } from "../api";
+import { api, dateLisible, LIBELLES_ETATS_AGENT } from "../api";
 import type { DemandeApprobation, EtatAgent } from "../api";
 import { ChampTexte } from "../composants/Champs";
 import { BoutonSuppression } from "../composants/Confirmation";
 import { useDirect } from "../direct";
 import { NouvelleCarte } from "../composants/NouvelleCarte";
-import { ZoneDemande } from "../composants/Demande";
+import { CarteApprobation } from "../composants/Approbation";
 import { MessageErreur } from "../composants/Erreur";
 import { useFrequence } from "../frequences";
 
@@ -23,31 +23,6 @@ const CLASSES_ETAT: Record<string, string> = {
   arrete: "attenue",
   inconnu: "attenue",
 };
-
-/** Accueil (ADR 0064) : la demande, ce qui attend une réponse, puis les agents et leurs actions. */
-export function PageAccueil() {
-  const { etat, erreurEtat } = useDirect();
-  return (
-    <>
-      <section aria-labelledby="titre-demande" className="carte-surface">
-        <h2 id="titre-demande">Nouvelle demande</h2>
-        <ZoneDemande titre="Nouvelle demande" />
-      </section>
-      <EnAttente />
-      {erreurEtat ? (
-        <MessageErreur message={erreurEtat} />
-      ) : !etat ? (
-        <p>Chargement de l'état…</p>
-      ) : (
-        <>
-          <AvertissementsSuperviseur />
-          <h2>Vos agents</h2>
-          <ListeAgents />
-        </>
-      )}
-    </>
-  );
-}
 
 /** Agents : superviseur et fiche de chaque agent. */
 export function PageAgents() {
@@ -94,7 +69,7 @@ export function PageAgents() {
   );
 }
 
-function AvertissementsSuperviseur() {
+export function AvertissementsSuperviseur() {
   const { etat } = useDirect();
   if (!etat) return null;
   const sup = etat.superviseur;
@@ -252,21 +227,8 @@ function FicheAgent({ agent, commandes }: { agent: EtatAgent; commandes: boolean
   );
 }
 
-const LIBELLES_CATEGORIES: Record<string, string> = {
-  lecture: "lecture",
-  ecriture: "écriture",
-  modification_fichiers: "modification de fichiers",
-  suppression: "suppression",
-  execution: "exécution",
-  reseau: "réseau",
-  envoi_externe: "envoi externe",
-  publication: "publication",
-  depense: "dépense",
-  identifiants: "identifiants",
-};
-
-function EnAttente() {
-  const { annoncer } = useDirect();
+/** « En attente de vous » : accords demandés par les agents et propositions de la veille. */
+export function EnAttente() {
   const [demandes, setDemandes] = useState<DemandeApprobation[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [retour, setRetour] = useState<string | null>(null);
@@ -294,20 +256,6 @@ function EnAttente() {
     return () => window.clearInterval(minuterie);
   }, [lire, periode]);
 
-  async function repondre(d: DemandeApprobation, reponse: "approuvee" | "refusee") {
-    try {
-      const r = await api.repondreApprobation(d.id, reponse);
-      const texte = `Demande « ${d.titre_carte || d.carte} » ${reponse === "approuvee" ? "approuvée" : "refusée"}${
-        r.agent_reveille ? " ; l'agent reprend la carte." : "."
-      }`;
-      setRetour(texte);
-      annoncer(texte);
-    } catch (e) {
-      setErreur((e as Error).message);
-    }
-    lire();
-  }
-
   const total = (demandes?.length ?? 0) + propositions;
   return (
     <section aria-labelledby="titre-approbations" className="carte-surface">
@@ -330,27 +278,14 @@ function EnAttente() {
         <ul className="liste-propositions" aria-label="Demandes d'approbation">
           {demandes.map((d) => (
             <li key={d.id}>
-              <article aria-labelledby={`demande-${d.id}`}>
-                <h3 id={`demande-${d.id}`}>
-                  {d.agent} : {d.titre_carte || d.carte}
-                </h3>
-                <p>{d.raison || "Aucune raison donnée."}</p>
-                <p className="petit attenue">
-                  {d.outil ? `Outil ${d.outil}` : d.nature}
-                  {d.categories.length ? ` · ${d.categories.map((c) => LIBELLES_CATEGORIES[c] ?? c).join(", ")}` : ""}
-                  {d.cout_estime !== null ? ` · coût estimé ${montant(d.cout_estime)} $` : ""}
-                  {d.expiration ? ` · expire le ${dateLisible(d.expiration)}` : ""}
-                </p>
-                {d.consequences ? <p className="petit">Conséquences : {d.consequences}</p> : null}
-                <div className="actions">
-                  <Button className="bouton" onPress={() => void repondre(d, "approuvee")}>
-                    Approuver<span className="visuellement-cache"> « {d.titre_carte || d.carte} »</span>
-                  </Button>
-                  <Button className="bouton secondaire" onPress={() => void repondre(d, "refusee")}>
-                    Refuser<span className="visuellement-cache"> « {d.titre_carte || d.carte} »</span>
-                  </Button>
-                </div>
-              </article>
+              <CarteApprobation
+                demande={d}
+                titre={`${d.agent} : ${d.titre_carte || d.carte}`}
+                apres={(texte) => {
+                  setRetour(texte);
+                  lire();
+                }}
+              />
             </li>
           ))}
         </ul>

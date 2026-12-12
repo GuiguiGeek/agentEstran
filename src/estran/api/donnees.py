@@ -224,8 +224,8 @@ class ContexteApi:
         return self.dossier_config or self.fichier_interface.parent
 
     def magasin(self, nature: str, agent: str = "") -> Any:
-        """Magasin ouvert à la demande et gardé : approbations et compétences (``commun.db``),
-        bible et mémoire d'un agent (``agent.db``)."""
+        """Magasin ouvert à la demande et gardé : approbations, compétences et conversations
+        (``commun.db``), bible et mémoire d'un agent (``agent.db``)."""
         cle = (nature, agent)
         if cle not in self._magasins:
             if agent:
@@ -238,6 +238,10 @@ class ContexteApi:
                 from estran.modules.competences.sqlite import CompetencesSQLite
 
                 self._magasins[cle] = CompetencesSQLite(self.dossier.commun_db)
+            elif nature == "conversations":
+                from estran.modules.conversations import RegistreConversationsSQLite
+
+                self._magasins[cle] = RegistreConversationsSQLite(self.dossier.commun_db)
             elif nature == "bible":
                 from estran.modules.memoire.bible import BibleSQLite
 

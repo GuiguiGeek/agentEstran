@@ -38,6 +38,8 @@ export type Carte = {
   motif?: string | null;
   nb_escalades: number;
   verrou_agent?: string | null;
+  auteur?: string;
+  parent?: string | null;
   transitions: string[];
   /** Extrait du livrable de la dernière boucle, pour une carte conclue (ADR 0057). */
   livrable?: string;
@@ -1298,4 +1300,120 @@ export const apiVoix = {
       body: wav,
       headers: { "Content-Type": "audio/wav" },
     }),
+};
+
+// --- Conversations de l'accueil (ADR 0078) --------------------------------------------------
+
+export type ResumeConversation = {
+  id: string;
+  titre: string;
+  origine: "demande" | "planification" | "carte" | string;
+  archivee: boolean;
+  cree_le: string;
+  modifie_le: string;
+  etat: string | null;
+  libelle_etat: string | null;
+  accords_attendus: number;
+  taches: number;
+};
+
+/** Demande d'approbation telle que la relit le suivi d'une tâche ; ``reponse`` vide si en attente. */
+export type ApprobationTache = {
+  id: string;
+  nature: string;
+  outil: string | null;
+  parametres: Record<string, unknown> | null;
+  categories: string[] | null;
+  raison: string;
+  consequences: string;
+  cout_estime: number | null;
+  cree_le: string | null;
+  expiration: string | null;
+  reponse: string | null;
+  commentaire: string | null;
+  repondu_le: string | null;
+};
+
+export type SuiviTache = {
+  introuvable?: boolean;
+  carte: Carte;
+  libelle_etat: string;
+  en_cours: boolean;
+  boucles: { debut: string | null; fin: string | null; statut: string }[];
+  actions: { outil: string; statut: string; date: string | null }[];
+  nb_actions: number;
+  fichiers: { chemin: string; operation: string; date: string | null }[];
+  notifications: { texte: string; statut: string; date: string | null }[];
+  approbations: ApprobationTache[];
+  livrable: string;
+};
+
+export type EchangeConversation = {
+  id: string;
+  rang: number;
+  auteur: "proprietaire" | "estran";
+  nature: "texte" | "reponse" | "tache" | "transmis" | "bilan";
+  texte: string;
+  donnees: {
+    actions?: ActionProposee[];
+    faites?: boolean;
+    erreur?: boolean;
+    resultats?: ResultatAction[];
+    titre?: string;
+    origine?: string;
+    decideur?: string;
+    motif?: string;
+    candidats?: string[];
+    remplace?: { agent: string; carte: string };
+    agent?: string | null;
+    [autre: string]: unknown;
+  };
+  agent: string | null;
+  carte: string | null;
+  cree_le: string;
+  tache?: SuiviTache;
+};
+
+export type DetailConversation = {
+  conversation: Omit<ResumeConversation, "etat" | "libelle_etat" | "accords_attendus" | "taches">;
+  echanges: EchangeConversation[];
+};
+
+const cheminConversation = (id: string) => `/api/conversations/${encodeURIComponent(id)}`;
+
+/** Prévient la barre latérale qu'une conversation a changé (nouvelle, renommée, archivée). */
+export function signalerConversations(): void {
+  window.dispatchEvent(new Event("estran:conversations"));
+}
+
+export const apiConversations = {
+  lister: (recherche = "", limite = 30, archivees = false) =>
+    requete<{ conversations: ResumeConversation[] }>(
+      `/api/conversations?${new URLSearchParams({ recherche, limite: String(limite), archivees: String(archivees) })}`,
+    ),
+  ouvrir: (texte: string, agent?: string | null) =>
+    requete<DetailConversation>("/api/conversations", {
+      method: "POST",
+      body: JSON.stringify({ texte, agent: agent ?? null }),
+    }),
+  lire: (id: string) => requete<DetailConversation>(cheminConversation(id)),
+  envoyer: (id: string, texte: string, agent?: string | null) =>
+    requete<DetailConversation>(`${cheminConversation(id)}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ texte, agent: agent ?? null }),
+    }),
+  faireActions: (id: string, echange: string, actions: { action: string; parametres: Record<string, unknown> }[]) =>
+    requete<DetailConversation>(`${cheminConversation(id)}/actions`, {
+      method: "POST",
+      body: JSON.stringify({ echange, actions }),
+    }),
+  changerAgent: (id: string, echange: string, agent: string) =>
+    requete<DetailConversation>(`${cheminConversation(id)}/taches/${encodeURIComponent(echange)}/agent`, {
+      method: "POST",
+      body: JSON.stringify({ agent }),
+    }),
+  modifier: (id: string, modification: { titre?: string; archivee?: boolean }) =>
+    requete<DetailConversation>(cheminConversation(id), { method: "PATCH", body: JSON.stringify(modification) }),
+  deCarte: (agent: string, carte: string) =>
+    requete<{ id: string }>(`/api/conversations/de-carte/${encodeURIComponent(agent)}/${encodeURIComponent(carte)}`),
 };

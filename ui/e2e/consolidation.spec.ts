@@ -57,15 +57,13 @@ test("EF-GUI-04 approuver et créer une tâche en deux clics depuis l'accueil", 
   await demande.getByRole("button", { name: /Approuver/ }).click();
   await expect(demandes.getByRole("status")).toContainText("approuvée ; l'agent reprend la carte.");
   await expect(demande).toHaveCount(0);
-  // Deux clics : ouvrir le formulaire, puis créer (la saisie n'est pas un clic).
-  await page.getByRole("button", { name: "Nouvelle tâche pour principal" }).click();
-  const fenetre = page.getByRole("dialog", { name: "Nouvelle carte pour principal" });
-  await fenetre.getByRole("textbox", { name: "Titre" }).fill("Tâche créée depuis l'accueil");
-  await fenetre.getByRole("combobox", { name: "Projet" }).fill("Estran");
-  await page.keyboard.press("Tab"); // referme les propositions de projets
-  await fenetre.getByRole("button", { name: "Créer la carte" }).click();
-  await expect(page.getByText("Tâche « Tâche créée depuis l'accueil » créée.")).toBeVisible();
-  // Mettre en pause : un clic sur la fiche de l'agent.
+  // Créer une tâche : une demande, un clic sur « Envoyer » (ADR 0078 ; la saisie n'est pas un clic).
+  const zone = page.getByRole("form", { name: "Nouvelle demande" });
+  await zone.getByRole("textbox", { name: "Nouvelle demande" }).fill("@principal Tâche créée depuis l'accueil");
+  await zone.getByRole("button", { name: "Envoyer" }).click();
+  await expect(page.getByRole("list", { name: "Échanges" }).getByText("Je confie cette demande à principal.")).toBeVisible();
+  // Mettre en pause : deux clics, « Agents » puis « Suspendre ».
+  await page.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: "Agents" }).click();
   await expect(page.getByRole("button", { name: "Suspendre principal" })).toBeVisible();
 });
 
@@ -75,7 +73,7 @@ test("EF-QUA-03 la bible rend décisions et actions retrouvables", async ({ page
   const decision = page.getByRole("article", { name: "SQLite pour la persistance" });
   await expect(decision).toContainText("Alternatives écartées : PostgreSQL ; fichiers JSON");
   await expect(page.getByRole("article", { name: "Étiquette v0.6 poussée" })).toContainText("git_push");
-  await page.getByLabel("Rechercher").fill("persistance");
+  await page.getByLabel("Rechercher", { exact: true }).fill("persistance");
   await page.getByRole("button", { name: "Chercher" }).click();
   await expect(page.getByRole("heading", { name: /Estran : 1 entrée pour « persistance »/ })).toBeVisible();
   await expect(page.getByRole("article", { name: "Étiquette v0.6 poussée" })).toHaveCount(0);
@@ -83,7 +81,7 @@ test("EF-QUA-03 la bible rend décisions et actions retrouvables", async ({ page
 
 test("EF-GUI-05 toute suppression nomme ce qui sera supprimé", async ({ page }) => {
   // Agent : la fenêtre le nomme, « Garder » ne supprime rien.
-  await page.goto("/#/");
+  await page.goto("/#/agents");
   await page.getByRole("button", { name: "Supprimer l'agent « veilleur »" }).click();
   let fenetre = page.getByRole("alertdialog", { name: "Supprimer l'agent « veilleur » ?" });
   await expect(fenetre).toBeVisible();
