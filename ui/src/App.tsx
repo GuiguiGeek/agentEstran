@@ -9,10 +9,11 @@ import type { ReactNode } from "react";
 import { Button } from "react-aria-components";
 import { useDirect } from "./direct";
 import { useAcces } from "./Portail";
-import { BoutonDemande } from "./composants/Demande";
-import { BudgetMois, Recents, useMenu } from "./composants/Barre";
+import { BudgetMois, ConversationsRecentes, useMenu } from "./composants/Barre";
 import { LimiteErreur } from "./composants/LimiteErreur";
-import { PageAccueil, PageAgents } from "./pages/Agents";
+import { PageAgents } from "./pages/Agents";
+import { PageAccueil, PageConversation, PageConversations } from "./pages/Accueil";
+import { TitreDynamique } from "./titre";
 import { PageAlertes } from "./pages/Alertes";
 import { PageApparence } from "./pages/Apparence";
 import { PageBible } from "./pages/Bible";
@@ -49,6 +50,22 @@ type Page = { chemin: string; titre: string; contenu: (chemin: string) => ReactN
 const PAGES: Page[] = [
   // Usage courant : la navigation principale.
   { chemin: "/", titre: "Accueil", contenu: () => <PageAccueil /> },
+  // Conversations de l'accueil (ADR 0078) : le titre vient de la conversation une fois lue.
+  {
+    chemin: "/conversation",
+    titre: "Conversation",
+    contenu: (chemin) => <PageConversation chemin={chemin} />,
+    titreDe: () => "Conversation",
+  },
+  {
+    chemin: "/conversations",
+    titre: "Conversations",
+    contenu: (chemin) => <PageConversations chemin={chemin} />,
+    titreDe: (chemin) =>
+      chemin.startsWith("/conversations/recherche/")
+        ? `Conversations : « ${decodeURIComponent(chemin.slice("/conversations/recherche/".length))} »`
+        : "Conversations",
+  },
   {
     chemin: "/kanban",
     titre: "Travaux en cours",
@@ -101,6 +118,8 @@ const PAGES: Page[] = [
 
 /** Entrées de la navigation principale, dans l'ordre. Propositions s'ouvre depuis l'accueil. */
 const PRINCIPALES = ["/", "/kanban", "/planification", "/connaissances", "/bible", "/agents"];
+/** Pages d'usage courant hors du menu : les conversations, ouvertes depuis la barre latérale. */
+const COURANTES = ["/conversation", "/conversations"];
 
 const tc = (nom: string) => TITRES_CONFIGURATION[nom] ?? nom;
 
@@ -201,6 +220,7 @@ export function App() {
   const { connecte, etat, alertesOuvertes } = useDirect();
   const acces = useAcces();
   const menu = useMenu();
+  const [titreDynamique, setTitreDynamique] = useState<string | null>(null);
 
   useEffect(() => {
     const suivre = () => setChemin(cheminCourant());
@@ -210,8 +230,15 @@ export function App() {
 
   // « /observation/<vue>/… » : une page à sous-pages.
   const page = [...PAGES, ...ANNEXES].find((p) => p.chemin === chemin || (p.titreDe && chemin.startsWith(`${p.chemin}/`)));
-  const titrePage = page ? (page.titreDe?.(chemin) ?? page.titre) : "Page introuvable";
-  const dansParametres = !!page && !PRINCIPALES.includes(page.chemin) && !ANNEXES.includes(page);
+  const titrePage =
+    page?.chemin === "/conversation" && titreDynamique
+      ? titreDynamique
+      : page
+        ? (page.titreDe?.(chemin) ?? page.titre)
+        : "Page introuvable";
+  const dansParametres =
+    !!page && !PRINCIPALES.includes(page.chemin) && !COURANTES.includes(page.chemin) && !ANNEXES.includes(page);
+  const conversationCourante = chemin.startsWith("/conversation/") ? decodeURIComponent(chemin.split("/")[2] ?? "") : null;
   // Lien de la sous-navigation : page exacte, ou sous-page (« /observation/rag »), sauf le lien
   // « Configuration » qui ne vaut que pour la liste des fichiers.
   const lienCourant = (c: string) =>
@@ -236,7 +263,9 @@ export function App() {
           <p className="marque">
             <span className="marque-nom">Estran</span>
           </p>
-          <BoutonDemande />
+          <a className="bouton petit-bouton nouvelle" href="#/">
+            Nouvelle conversation
+          </a>
           <nav aria-label="Navigation principale">
             <ul className="navigation">
               {PRINCIPALES.map((c) => {
@@ -296,7 +325,7 @@ export function App() {
               </li>
             </ul>
           </nav>
-          <Recents menu={menu} />
+          <ConversationsRecentes courante={conversationCourante} />
           <div className="entete-pied">
             <BudgetMois menu={menu} />
             <p className="petit connexion">
@@ -319,7 +348,9 @@ export function App() {
             </h1>
             {page ? (
               <LimiteErreur key={page.chemin} titre={page.titre}>
-                <Suspense fallback={<p>Chargement de la page…</p>}>{page.contenu(chemin)}</Suspense>
+                <TitreDynamique.Provider value={setTitreDynamique}>
+                  <Suspense fallback={<p>Chargement de la page…</p>}>{page.contenu(chemin)}</Suspense>
+                </TitreDynamique.Provider>
               </LimiteErreur>
             ) : (
               <p>

@@ -71,7 +71,7 @@ test("annuler une carte demande confirmation", async ({ page }) => {
 });
 
 test("suspendre puis reprendre un agent", async ({ page }) => {
-  await page.goto("/#/");
+  await page.goto("/#/agents");
   await page.getByRole("button", { name: "Suspendre principal" }).click();
   await expect(page.getByText("Suspension demandée.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reprendre principal" })).toBeVisible();
@@ -102,13 +102,19 @@ test("journal filtré sur les erreurs", async ({ page }) => {
   await expect(page.getByRole("table").getByText("Réussi")).toHaveCount(0);
 });
 
-test("barre latérale : dernières demandes et budget du mois (ADR 0064)", async ({ page }) => {
+test("barre latérale : conversations récentes, recherche et budget du mois (ADR 0064, 0078)", async ({ page }) => {
   await page.goto("/#/");
-  const recents = page.getByRole("navigation", { name: "Récents" });
-  await expect(recents.getByRole("link").first()).toBeVisible();
-  await expect(recents.getByRole("link", { name: /Ancienne idée/ })).toHaveCount(0);
+  const recentes = page.getByRole("navigation", { name: "Conversations récentes" });
+  // Un lien de conversation (la liste se charge après « Toutes les conversations »).
+  const premiere = recentes.getByRole("listitem").first().getByRole("link");
+  await expect(premiere).toBeVisible();
+  // Les propositions de la veille restent dans « Propositions », pas dans les conversations.
+  await expect(recentes.getByRole("link", { name: /Ancienne idée/ })).toHaveCount(0);
   await expect(page.getByRole("meter", { name: "Ce mois" })).toBeVisible();
-  // Les tests précédents ajoutent des cartes : on suit la plus récente, quelle qu'elle soit.
-  await recents.getByRole("link").first().click();
-  await expect(page).toHaveTitle(/^Travaux de .+ – Estran$/);
+  await premiere.click();
+  await expect(page.getByRole("list", { name: "Échanges" })).toBeVisible();
+  await recentes.getByRole("searchbox", { name: "Rechercher dans les conversations" }).fill("factures");
+  await recentes.getByRole("searchbox", { name: "Rechercher dans les conversations" }).press("Enter");
+  await expect(page).toHaveTitle("Conversations : « factures » – Estran");
+  await expect(page.getByRole("link", { name: "Trier les factures" })).toBeVisible();
 });

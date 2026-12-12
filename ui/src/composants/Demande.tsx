@@ -185,7 +185,7 @@ export function texteALire(r: ReponseDemande): string {
 }
 
 /** Dictée : un appui pour parler, un second pour arrêter ; le texte rejoint la demande. */
-function BoutonDictee(props: {
+export function BoutonDictee(props: {
   reglages: ReglagesVoix;
   desactive: boolean;
   apres: (texte: string) => void;
@@ -235,7 +235,7 @@ function BoutonDictee(props: {
   );
 }
 
-function BoutonLecture({ texte, reglages }: { texte: string; reglages: ReglagesVoix }) {
+export function BoutonLecture({ texte, reglages }: { texte: string; reglages: ReglagesVoix }) {
   const [enLecture, setEnLecture] = useState(false);
   return (
     <div className="actions">

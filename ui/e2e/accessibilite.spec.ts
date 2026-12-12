@@ -18,6 +18,7 @@ const THEMES = readdirSync(DOSSIER_THEMES, { withFileTypes: true })
 const PAGES = [
   { chemin: "/tableau-de-bord", titre: "Tableau de bord" },
   { chemin: "/", titre: "Accueil" },
+  { chemin: "/conversations", titre: "Conversations" },
   { chemin: "/agents", titre: "Agents" },
   { chemin: "/parametres", titre: "Paramètres et technique" },
   { chemin: "/kanban", titre: "Travaux en cours" },

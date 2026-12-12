@@ -7,6 +7,14 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Accueil conversationnel (ADR 0078) : on écrit une demande sur l'accueil et Estran répond
+  dans un fil ; chaque tâche confiée y est suivie en direct (état, dernières actions, accords
+  demandés avec consigne en cas de refus, résultat, fichiers produits) jusqu'à son résultat,
+  et la suite d'une conversation va à la tâche en cours ou crée une tâche qui reprend le
+  contexte. « Conversations récentes » avec recherche dans la barre latérale, page
+  « Conversations », agent modifiable tant que la tâche n'a pas commencé, conversation
+  vocale. « Travaux en cours » ne montre plus que les tâches actives. Migration commune 0009
+  (tables `conversation` et `echange_conversation`), routes `/api/conversations`.
 - Emplacement des données au choix (ADR 0077) : page « Emplacement des données » (chemin,
   taille, place libre, « Ouvrir le dossier », déplacement vers un autre dossier ou disque avec
   vérification), étape de l'assistant de premier lancement, question de l'installateur

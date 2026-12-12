@@ -36,18 +36,18 @@ test("dicter une demande, en mode conversation", async ({ page }) => {
   });
   await page.goto("/#/");
   const zone = page.getByRole("form", { name: "Nouvelle demande" });
-  const conversation = zone.getByRole("checkbox", { name: /Conversation/ });
+  const conversation = zone.getByRole("checkbox", { name: /Conversation vocale/ });
   await expect(conversation).toBeVisible();
-  await zone.getByText(/^Conversation/).click();
+  await zone.getByText(/^Conversation vocale/).click();
   await expect(conversation).toBeChecked();
   await zone.getByRole("button", { name: "Dicter" }).click();
   await expect(zone.getByRole("button", { name: "Terminer la dictée" })).toHaveAttribute("aria-pressed", "true");
   await page.waitForTimeout(500);
   await zone.getByRole("button", { name: "Terminer la dictée" }).click();
   {
-    // Conversation : la demande part seule et la réponse s'affiche.
+    // Conversation vocale : la demande part seule et la réponse s'affiche dans le fil.
     await expect(page.getByText("La revue quotidienne relit le kanban chaque jour à 8 h.")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Écouter la réponse|Arrêter la lecture/ })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Échanges" }).getByText("Que fait la revue quotidienne ?")).toBeVisible();
   }
   expect(wav).toBe("RIFFWAVE");
 });

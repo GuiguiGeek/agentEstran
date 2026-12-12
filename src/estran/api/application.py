@@ -78,6 +78,7 @@ from estran.api.bureau import (
     ajouter_routes_bureau,
     jeton_valide,
 )
+from estran.api.conversations import ajouter_routes_conversations
 from estran.api.debogage import ajouter_routes_debogage
 from estran.api.demandes import ajouter_routes_demandes
 from estran.api.donnees import (
@@ -403,7 +404,8 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
 
     ajouter_routes_assistant(app, contexte)
     ajouter_routes_debogage(app, contexte)
-    ajouter_routes_pilotage(app, contexte, ajouter_routes_demandes(app, contexte))
+    pilotage = ajouter_routes_pilotage(app, contexte, ajouter_routes_demandes(app, contexte))
+    ajouter_routes_conversations(app, contexte, pilotage)
     ajouter_routes_taches(app, contexte)
     ajouter_routes_voix(app, contexte)
     ajouter_routes_emplacement(app, contexte)

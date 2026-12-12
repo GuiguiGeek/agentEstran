@@ -42,7 +42,7 @@ from estran.core.repartition import (
 from estran.interfaces.erreurs import ErreurConfiguration, ErreurPermanente, ErreurTemporaire
 from estran.interfaces.types import MessageModele
 
-__all__ = ["CATALOGUE", "ajouter_routes_pilotage"]
+__all__ = ["CATALOGUE", "Pilotage", "ajouter_routes_pilotage", "preferer"]
 
 journal = logging.getLogger("estran.api.pilotage")
 
@@ -730,7 +730,29 @@ async def preparer(ctx: Any, action: ActionDemandee) -> dict[str, Any]:
     return sortie
 
 
-def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemandes) -> None:
+def preferer(
+    p: PropositionRepartition, texte: str, candidats: list[Any], agent: str | None
+) -> None:
+    """Suite d'une conversation : l'agent de la tâche précédente garde la main, sauf @nom."""
+    if not agent or agent == p.agent or not any(c.nom == agent for c in candidats):
+        return
+    if any(f"@{c.nom}" in texte for c in candidats):
+        return
+    p.agent = agent
+    p.decideur = "suite"
+    p.motif = "Suite de la conversation : même agent que la tâche précédente."
+    p.confiance = 1.0
+
+
+@dataclass(frozen=True)
+class Pilotage:
+    """Ce que les conversations (ADR 0078) réutilisent du pilotage."""
+
+    analyser: Callable[..., Awaitable[dict[str, Any]]]
+    faire: Callable[[list[ActionDemandee]], Awaitable[list[dict[str, Any]]]]
+
+
+def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemandes) -> Pilotage:
     outils = [t.outil() for t in CATALOGUE.values()]
 
     async def comprendre(texte: str) -> tuple[Any, Any]:
@@ -780,7 +802,14 @@ def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemande
 
     @app.post("/api/demandes")
     async def demander(demande: Demande) -> dict[str, Any]:
-        texte = demande.texte.strip()
+        return await analyser(demande.texte)
+
+    async def analyser(texte: str, *, agent_prefere: str | None = None) -> dict[str, Any]:
+        """Réponse, carte proposée et actions pour une demande ; rien n'est écrit.
+
+        ``agent_prefere`` : agent à proposer sans consulter le répartiteur (suite d'une
+        conversation dont la tâche précédente lui était confiée, ADR 0078)."""
+        texte = texte.strip()
         if not texte:
             raise HTTPException(422, "La demande est vide.")
         candidats = service.candidats()
@@ -793,6 +822,7 @@ def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemande
                 raise HTTPException(409, "Aucun agent disponible : créez ou reprenez un agent.")
             seule = await Repartiteur().proposer(texte, candidats, await service.projets(
                 [c.nom for c in candidats]))  # fmt: skip
+            preferer(seule, texte, candidats, agent_prefere)
             if appel is not None:
                 seule.motif += " (réponse du modèle illisible)"
                 await service.imputer(
@@ -803,6 +833,8 @@ def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemande
         confier = next((a for a in lecture.actions if a.action == "confier"), None)
         autres = [a for a in lecture.actions if a.action != "confier"]
         p = await proposition(texte, confier, candidats) if confier and candidats else None
+        if p is not None:
+            preferer(p, texte, candidats, agent_prefere)
         reponse = appel.reponse
         await service.imputer(
             p.agent if p else "proprietaire", p.carte.projet if p else None, appel.modele,
@@ -823,8 +855,12 @@ def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemande
 
     @app.post("/api/demandes/executer")
     async def executer(demande: AExecuter) -> dict[str, Any]:
+        return {"resultats": await faire(demande.actions)}
+
+    async def faire(actions: list[ActionDemandee]) -> list[dict[str, Any]]:
+        """Exécute les actions dans l'ordre ; une action refusée n'empêche pas les suivantes."""
         resultats = []
-        for action in demande.actions:
+        for action in actions:
             type_ = CATALOGUE.get(action.action)
             if type_ is None or action.action == "confier":
                 resultats.append({"action": action.action, "ok": False,
@@ -840,4 +876,6 @@ def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemande
                 ok, message = False, str(exc)
             signaler("pilotage.action", action=action.action, ok=ok, message=message)
             resultats.append({"action": action.action, "ok": ok, "message": message})
-        return {"resultats": resultats}
+        return resultats
+
+    return Pilotage(analyser=analyser, faire=faire)

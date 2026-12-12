@@ -41,6 +41,7 @@ __all__ = [
     "fichiers_carte",
     "livrables_cartes",
     "recus_carte",
+    "suivi_carte",
     "trace",
     "vue_contexte",
     "vue_inter_agents",
@@ -727,6 +728,49 @@ def detail_carte(dossier: DossierDonnees, agent: str, id_carte: str) -> dict[str
         "fichiers": fichiers_carte(actions),
         "notifications": notifications,
         "approbations": _approbations_carte(dossier.commun_db, agent, id_carte),
+    }
+
+
+#: Longueur (caractères) du livrable montré dans une conversation (ADR 0078).
+LONGUEUR_LIVRABLE_CONVERSATION = 20_000
+#: Dernières actions montrées dans le suivi d'une tâche.
+ACTIONS_SUIVI = 8
+
+
+def suivi_carte(dossier: DossierDonnees, agent: str, id_carte: str) -> dict[str, Any]:
+    """Ce qu'une conversation montre d'une tâche (ADR 0078) : dernières actions (sans leurs
+    résultats), fichiers produits, notifications, demandes d'approbation, nombre de boucles
+    et livrable de la dernière boucle close."""
+    magasin = MagasinObjets(dossier.objets)
+    with _lecture(dossier.agent_db(agent)) as cnx:
+        actions = _actions_carte(cnx, magasin, id_carte)
+        boucles = [
+            {"debut": _iso(debut), "fin": _iso(fin), "statut": statut}
+            for debut, fin, statut in _requete(
+                cnx, "SELECT debut, fin, statut FROM boucle WHERE carte_id = ? ORDER BY debut",
+                (id_carte,),
+            )
+        ]  # fmt: skip
+    livrable = livrables_cartes(dossier, agent, [id_carte], LONGUEUR_LIVRABLE_CONVERSATION)
+    return {
+        "boucles": boucles,
+        "actions": [
+            {"outil": a["outil"], "statut": a["statut"], "date": a["date"]}
+            for a in actions[-ACTIONS_SUIVI:]
+        ],
+        "nb_actions": len(actions),
+        "fichiers": fichiers_carte(actions),
+        "notifications": [
+            {
+                "texte": str(a["parametres"].get("texte", "")),
+                "statut": a["statut"],
+                "date": a["date"],
+            }
+            for a in actions
+            if a["outil"] in OUTILS_NOTIFICATION
+        ],
+        "approbations": _approbations_carte(dossier.commun_db, agent, id_carte),
+        "livrable": livrable.get(id_carte, ""),
     }
 
 
