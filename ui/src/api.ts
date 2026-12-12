@@ -1299,3 +1299,69 @@ export const apiVoix = {
       headers: { "Content-Type": "audio/wav" },
     }),
 };
+
+// --- Emplacement des données (ADR 0077) ------------------------------------------------------
+
+export type ResultatDeplacement = {
+  ok: boolean;
+  source: string;
+  cible: string;
+  message: string;
+  octets: number;
+  fichiers: number;
+  duree_s: number;
+  le: string;
+  restes: string[];
+};
+
+export type EtatEmplacement = {
+  dossier: string;
+  defaut: string;
+  choisi: boolean;
+  systeme: string;
+  taille_octets: number;
+  fichiers: number;
+  libre_octets: number | null;
+  modifiable: boolean;
+  raison: string | null;
+  demande: { source: string; cible: string; le: string } | null;
+  dernier: ResultatDeplacement | null;
+  /** automatique : l'application de bureau relance Estran ; service : le service le relance ;
+   * manuel : il faut relancer Estran soi-même. */
+  redemarrage: "automatique" | "service" | "manuel";
+  propositions: { chemin: string; libelle: string; libre_octets: number }[];
+};
+
+export type VerificationEmplacement = {
+  ok: boolean;
+  cible: string;
+  erreurs: string[];
+  avertissements: string[];
+  taille_octets: number;
+  libre_octets: number | null;
+};
+
+export const emplacement = {
+  etat: () => requete<EtatEmplacement>("/api/emplacement"),
+  verifier: (chemin: string) => poster<VerificationEmplacement>("/api/emplacement/verifier", { chemin }),
+  deplacer: (chemin: string) =>
+    poster<{ demande: { cible: string }; redemarrage: EtatEmplacement["redemarrage"] }>(
+      "/api/emplacement/deplacer",
+      { chemin },
+    ),
+  annuler: () => requete<{ annulee: boolean }>("/api/emplacement/demande", { method: "DELETE" }),
+  ouvrir: () => poster<{ ouvert: string }>("/api/emplacement/ouvrir"),
+};
+
+/** Taille lisible : « 1,4 Go ». */
+export function taille(octets: number | null | undefined): string {
+  if (octets === null || octets === undefined) return "inconnue";
+  const unites = ["octets", "Ko", "Mo", "Go", "To"];
+  let v = octets;
+  let i = 0;
+  while (v >= 1024 && i < unites.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return i === 0 ? `${v} octets` : `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${unites[i]}`;
+}

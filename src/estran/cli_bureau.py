@@ -64,6 +64,19 @@ def ajouter_analyseur(sous: Any) -> None:
     exporter_.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
 
 
+def _dossier_bureau() -> Path:
+    """Dossier de données ; erreur claire si l'emplacement choisi a disparu (ADR 0077)."""
+    plateforme = PlateformeLocale()
+    dossier = plateforme.dossier_donnees()
+    if dossier != plateforme.dossier_donnees_defaut() and not dossier.is_dir():
+        raise FileNotFoundError(
+            f"Le dossier de données {dossier} est introuvable. Rebranchez le disque qui le "
+            "porte, puis relancez Estran. Pour repartir du dossier par défaut sans ces "
+            "données : « estran-coeur donnees emplacement --oublier »."
+        )
+    return dossier
+
+
 def preparer(dossier: Path, modeles: Path) -> dict[str, Any]:
     """Copie la configuration manquante et résout les chemins de l'installation."""
     cible = dossier / "config"
@@ -145,7 +158,12 @@ def _archive_brute(racine: Path, sortie: Path) -> Path:
 def commande_bureau(args: argparse.Namespace) -> int:
     try:
         if args.action == "preparer":
-            dossier = args.dossier or PlateformeLocale().dossier_donnees()
+            if args.dossier is None:
+                # Déplacement demandé dans les paramètres : avant que le cœur ouvre ses bases.
+                from estran.cli_emplacement import avant_lancement
+
+                avant_lancement()
+            dossier = args.dossier or _dossier_bureau()
             modeles = args.modeles or config_par_defaut()
             print(json.dumps(preparer(Path(dossier), Path(modeles)), ensure_ascii=False))
             return 0
