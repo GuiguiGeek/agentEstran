@@ -1,4 +1,4 @@
-// Étape « Emplacement des données » de l'assistant (ADR 0078) : garder le dossier proposé ou
+// Étape « Emplacement des données » de l'assistant (ADR 0077) : garder le dossier proposé ou
 // en choisir un autre avant que les données grossissent. Un déplacement redémarre Estran ;
 // l'assistant reprend ensuite à l'étape suivante.
 

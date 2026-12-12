@@ -1,4 +1,4 @@
-// Emplacement des données (ADR 0078) : chemin affiché, dossier refusé puis accepté, demande de
+// Emplacement des données (ADR 0077) : chemin affiché, dossier refusé puis accepté, demande de
 // déplacement notée et annulée, le tout au clavier et sans violation axe-core.
 
 import AxeBuilder from "@axe-core/playwright";
@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 const REGLES = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
-test("ADR 0078 choisir un autre emplacement pour les données", async ({ page }) => {
+test("ADR 0077 choisir un autre emplacement pour les données", async ({ page }) => {
   const parent = mkdtempSync(join(tmpdir(), "estran-e2e-emplacement-"));
   const occupe = join(parent, "occupe");
   mkdirSync(occupe);

@@ -1,4 +1,4 @@
-"""Emplacement des données dans l'interface (ADR 0078).
+"""Emplacement des données dans l'interface (ADR 0077).
 
 Toutes sous ``/api/emplacement`` :
 

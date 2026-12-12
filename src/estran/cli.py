@@ -1262,7 +1262,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.commande == "demarrage":
         return _demarrage(args)
     if args.commande in {"interface", "assistant", SOUS_COMMANDE_SERVICE}:
-        # Avant d'ouvrir la moindre base : déplacement des données demandé (ADR 0078).
+        # Avant d'ouvrir la moindre base : déplacement des données demandé (ADR 0077).
         avant_lancement()
         if args.commande == SOUS_COMMANDE_SERVICE:
             return code_de_sortie(_commande_superviseur(args))

@@ -1,4 +1,4 @@
-"""Emplacement du dossier de données et déplacement (ADR 0078).
+"""Emplacement du dossier de données et déplacement (ADR 0077).
 
 - pointeur ``emplacement.txt`` du dossier par défaut, suivi par ``PlateformeLocale`` ;
 - déplacement complet et vérifié, ancien dossier réduit au pointeur, retour au défaut ;

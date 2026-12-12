@@ -1,4 +1,4 @@
-"""Emplacement des données dans l'interface (ADR 0078).
+"""Emplacement des données dans l'interface (ADR 0077).
 
 - lecture : chemin, taille, place libre, demande et dernier déplacement ;
 - vérification d'un dossier saisi ; déplacement demandé puis superviseur arrêté ;

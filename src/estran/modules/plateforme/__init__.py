@@ -73,7 +73,7 @@ class PlateformeLocale:
         return self._systeme
 
     def dossier_donnees(self) -> Path:
-        """Dossier de données : celui choisi par la personne (ADR 0078), sinon le défaut.
+        """Dossier de données : celui choisi par la personne (ADR 0077), sinon le défaut.
 
         Le choix est noté dans ``emplacement.txt`` du dossier par défaut ; il est suivi même
         si le dossier n'existe plus (disque débranché) : mieux vaut une erreur claire que

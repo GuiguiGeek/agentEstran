@@ -1,4 +1,4 @@
-"""Commande ``estran donnees emplacement`` et déplacements au lancement (ADR 0078).
+"""Commande ``estran donnees emplacement`` et déplacements au lancement (ADR 0077).
 
 - ``estran donnees emplacement`` : dossier actuel, dossier par défaut, demande en attente,
   dernier déplacement ;

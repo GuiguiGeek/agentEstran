@@ -65,7 +65,7 @@ def ajouter_analyseur(sous: Any) -> None:
 
 
 def _dossier_bureau() -> Path:
-    """Dossier de données ; erreur claire si l'emplacement choisi a disparu (ADR 0078)."""
+    """Dossier de données ; erreur claire si l'emplacement choisi a disparu (ADR 0077)."""
     plateforme = PlateformeLocale()
     dossier = plateforme.dossier_donnees()
     if dossier != plateforme.dossier_donnees_defaut() and not dossier.is_dir():

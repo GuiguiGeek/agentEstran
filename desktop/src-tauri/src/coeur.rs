@@ -31,10 +31,10 @@ const JOURNAL_MAX: u64 = 5_000_000;
 /// Exécutable du cœur à utiliser en développement. Le nom ne commence pas par `ESTRAN_` :
 /// ces variables surchargent la configuration du cœur.
 const VARIABLE_COEUR: &str = "CHEMIN_COEUR_ESTRAN";
-/// Posée sur le cœur que l'application lance : il sait qu'elle le relancera (ADR 0078).
+/// Posée sur le cœur que l'application lance : il sait qu'elle le relancera (ADR 0077).
 const VARIABLE_BUREAU: &str = "BUREAU_ESTRAN";
 /// Code de sortie du cœur qui demande une relance après `bureau preparer` : un déplacement
-/// des données attend (ADR 0078). Ce n'est pas un plantage.
+/// des données attend (ADR 0077). Ce n'est pas un plantage.
 pub const CODE_REDEMARRAGE: i32 = 75;
 
 /// Chemins de l'installation, donnés par `estran bureau preparer`.

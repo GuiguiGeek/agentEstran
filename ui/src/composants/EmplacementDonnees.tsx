@@ -1,4 +1,4 @@
-// Emplacement des données (ADR 0078) : où Estran range tout (configuration, bases, mémoire,
+// Emplacement des données (ADR 0077) : où Estran range tout (configuration, bases, mémoire,
 // sauvegardes, journaux), un bouton pour ouvrir ce dossier, et le déplacement vers un autre
 // dossier ou disque. Le déplacement se fait Estran arrêté : on vérifie le dossier choisi
 // (vide, accessible, assez de place), puis Estran s'arrête, copie, vérifie et redémarre.

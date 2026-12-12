@@ -1,4 +1,4 @@
-"""Emplacement du dossier de données et son déplacement (ADR 0078).
+"""Emplacement du dossier de données et son déplacement (ADR 0077).
 
 Le dossier de données par défaut (``%LOCALAPPDATA%\\Estran`` sous Windows…) peut être
 remplacé par un autre, par exemple ``D:\\Estran`` quand le disque système manque de place.

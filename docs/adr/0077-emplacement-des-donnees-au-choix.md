@@ -1,4 +1,4 @@
-# ADR 0078 : emplacement des données au choix, et leur déplacement
+# ADR 0077 : emplacement des données au choix, et leur déplacement
 
 - Statut : proposée
 - Date : 2026-12-12

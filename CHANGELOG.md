@@ -7,7 +7,7 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
-- Emplacement des données au choix (ADR 0078) : page « Emplacement des données » (chemin,
+- Emplacement des données au choix (ADR 0077) : page « Emplacement des données » (chemin,
   taille, place libre, « Ouvrir le dossier », déplacement vers un autre dossier ou disque avec
   vérification), étape de l'assistant de premier lancement, question de l'installateur
   Windows, commande `estran donnees emplacement`. Le choix est noté dans `emplacement.txt` du

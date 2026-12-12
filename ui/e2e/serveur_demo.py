@@ -579,7 +579,7 @@ def _servir_assistant(racine: Path, port: int) -> int:
 
 
 class PlateformeDemo:
-    """Dossier de données = dossier jetable de la démonstration (ADR 0078)."""
+    """Dossier de données = dossier jetable de la démonstration (ADR 0077)."""
 
     nom = "linux"
 

@@ -75,7 +75,7 @@ pub fn definir_dossier(dossier: PathBuf) {
     etat.fichier = Some(fichier);
 }
 
-/// Retour à la mise en attente des lignes (déplacement des données en cours, ADR 0078) :
+/// Retour à la mise en attente des lignes (déplacement des données en cours, ADR 0077) :
 /// plus aucune écriture dans l'ancien dossier jusqu'au prochain `definir_dossier`.
 pub fn suspendre() {
     let mut etat = ETAT.lock().unwrap_or_else(|e| e.into_inner());

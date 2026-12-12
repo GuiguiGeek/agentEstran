@@ -1,7 +1,7 @@
 ; Crochets de l'installateur NSIS d'Estran (EF-INS-08, ET-ACC-06 ; ADR 0045).
 ;
 ; L'installateur reste minimal : toute la configuration se fait ensuite dans l'assistant web
-; accessible. Seule question à l'installation (ADR 0078) : où ranger les données, quand le
+; accessible. Seule question à l'installation (ADR 0077) : où ranger les données, quand le
 ; dossier par défaut %LOCALAPPDATA%\Estran est sur un disque système qui manque de place. Le
 ; choix est écrit dans %LOCALAPPDATA%\Estran\emplacement.txt (une ligne, le chemin), que le
 ; cœur lit ensuite ; il se change plus tard dans « Paramètres et technique > Emplacement des
@@ -39,7 +39,7 @@
   estran_donnees_fin:
 !macroend
 
-; Emplacement des données (ADR 0078). Pas de question si l'installation est silencieuse, si
+; Emplacement des données (ADR 0077). Pas de question si l'installation est silencieuse, si
 ; c'est une mise à jour, ou si des données ou un emplacement existent déjà (réinstallation).
 !macro NSIS_HOOK_POSTINSTALL
   IfSilent estran_emplacement_fin

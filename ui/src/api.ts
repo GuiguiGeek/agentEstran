@@ -1300,7 +1300,7 @@ export const apiVoix = {
     }),
 };
 
-// --- Emplacement des données (ADR 0078) ------------------------------------------------------
+// --- Emplacement des données (ADR 0077) ------------------------------------------------------
 
 export type ResultatDeplacement = {
   ok: boolean;
