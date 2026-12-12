@@ -39,6 +39,12 @@ test("EF-INS-03 premier lancement de bout en bout, au clavier et accessible", as
   await page.getByLabel("Confirmation").fill(MOT);
   await page.getByRole("button", { name: "Créer le compte" }).click();
 
+  // ADR 0078 : emplacement des données, avant que quoi que ce soit ne s'y accumule.
+  await etape(page, "Emplacement des données");
+  await expect(page.getByRole("button", { name: "Ouvrir le dossier" })).toBeVisible();
+  await accessible(page);
+  await page.getByRole("button", { name: "Garder l'emplacement actuel" }).click();
+
   await expect(page.getByRole("heading", { level: 1, name: "Nouvelle installation ou restauration" })).toBeVisible();
   await accessible(page);
   await page.getByRole("button", { name: "Continuer" }).click();

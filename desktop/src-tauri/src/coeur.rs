@@ -31,6 +31,11 @@ const JOURNAL_MAX: u64 = 5_000_000;
 /// Exécutable du cœur à utiliser en développement. Le nom ne commence pas par `ESTRAN_` :
 /// ces variables surchargent la configuration du cœur.
 const VARIABLE_COEUR: &str = "CHEMIN_COEUR_ESTRAN";
+/// Posée sur le cœur que l'application lance : il sait qu'elle le relancera (ADR 0078).
+const VARIABLE_BUREAU: &str = "BUREAU_ESTRAN";
+/// Code de sortie du cœur qui demande une relance après `bureau preparer` : un déplacement
+/// des données attend (ADR 0078). Ce n'est pas un plantage.
+pub const CODE_REDEMARRAGE: i32 = 75;
 
 /// Chemins de l'installation, donnés par `estran bureau preparer`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -335,6 +340,7 @@ fn lancer(exe: &Path, chemins: &Chemins) -> Result<Child, String> {
     let _ = fs::remove_file(&chemins.interface);
     let enfant = commande(exe, Some(&chemins.dossier))
         .arg("superviseur")
+        .env(VARIABLE_BUREAU, "1")
         .stdout(fichier)
         .stderr(erreurs)
         .spawn()
@@ -422,7 +428,7 @@ fn surveiller(app: AppHandle) {
             }
         }
     };
-    let chemins = loop {
+    let mut chemins = loop {
         changer_statut(
             &app,
             Statut::Demarrage {
@@ -477,19 +483,44 @@ fn surveiller(app: AppHandle) {
                 Some(Ok(Some(code))) => {
                     interne.enfant = None;
                     Some(match code.code() {
-                        Some(n) => format!("code de sortie {n}"),
-                        None => "arrêt forcé par le système".to_string(),
+                        Some(n) => (format!("code de sortie {n}"), n == CODE_REDEMARRAGE),
+                        None => ("arrêt forcé par le système".to_string(), false),
                     })
                 }
                 Some(Err(e)) => {
                     interne.enfant = None;
-                    Some(format!("état du cœur illisible : {e}"))
+                    Some((format!("état du cœur illisible : {e}"), false))
                 }
                 _ => None,
             }
         };
-        if let Some(raison) = fin {
+        if let Some((raison, redemarrer)) = fin {
             if coeur.interne.lock().unwrap().arret_demande {
+                continue;
+            }
+            if redemarrer {
+                // Déplacement des données demandé : `bureau preparer` le fait, cœur arrêté,
+                // puis donne les nouveaux chemins. Pas un plantage : relance immédiate.
+                journal::info("Cœur arrêté pour déplacer les données");
+                changer_statut(
+                    &app,
+                    Statut::Demarrage {
+                        message: "Déplacement des données… (cela peut prendre quelques minutes)"
+                            .into(),
+                    },
+                );
+                journal::suspendre();
+                match preparer(&exe) {
+                    Ok(nouveaux) => {
+                        chemins = nouveaux;
+                        coeur.interne.lock().unwrap().chemins = Some(chemins.clone());
+                        prochain_lancement = Instant::now();
+                    }
+                    Err(message) => programmer_relance(&app, &mut prochain_lancement, message),
+                }
+                journal::definir_dossier(chemins.racine.join("journaux"));
+                lance_le = None;
+                dernier_ok = None;
                 continue;
             }
             programmer_relance(&app, &mut prochain_lancement, raison);

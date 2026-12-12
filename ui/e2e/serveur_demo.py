@@ -570,11 +570,27 @@ def _servir_assistant(racine: Path, port: int) -> int:
         acces=GardienAcces(racine),
         depot_etat=ConfigDepotEtat(),
         assistant=assistant,
+        plateforme=PlateformeDemo(racine),
     )
     serveur = ServeurApi(creer_application(contexte), ouvrir_socket("127.0.0.1", port))
     print(f"Assistant de démonstration : {serveur.url} (données dans {racine})", flush=True)
     asyncio.run(serveur.servir())
     return 0
+
+
+class PlateformeDemo:
+    """Dossier de données = dossier jetable de la démonstration (ADR 0078)."""
+
+    nom = "linux"
+
+    def __init__(self, racine: Path) -> None:
+        self.racine = racine
+
+    def dossier_donnees(self) -> Path:
+        return self.racine
+
+    def dossier_donnees_defaut(self) -> Path:
+        return self.racine
 
 
 class RepartiteurDemo:
@@ -711,6 +727,7 @@ def main() -> int:
         depot_etat=ConfigDepotEtat(),
         dossier_config=dossier_config,
         repartition=lambda: RepartiteurDemo(),
+        plateforme=PlateformeDemo(racine),
     )
     moteur_rag = _rag_demo(racine)
     contexte.moteur_rag = lambda agent: moteur_rag

@@ -42,6 +42,7 @@ const PAGES = [
   { chemin: "/debogage/niveaux", titre: "Débogage : Niveaux" },
   { chemin: "/debogage/fichiers", titre: "Débogage : Fichiers" },
   { chemin: "/sauvegardes", titre: "Sauvegardes" },
+  { chemin: "/emplacement", titre: "Emplacement des données" },
   { chemin: "/apparence", titre: "Apparence" },
   { chemin: "/configuration", titre: "Configuration" },
   { chemin: "/configuration/budgets", titre: "Configuration : Budgets" },

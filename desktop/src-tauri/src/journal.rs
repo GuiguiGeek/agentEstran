@@ -75,6 +75,13 @@ pub fn definir_dossier(dossier: PathBuf) {
     etat.fichier = Some(fichier);
 }
 
+/// Retour à la mise en attente des lignes (déplacement des données en cours, ADR 0078) :
+/// plus aucune écriture dans l'ancien dossier jusqu'au prochain `definir_dossier`.
+pub fn suspendre() {
+    let mut etat = ETAT.lock().unwrap_or_else(|e| e.into_inner());
+    etat.fichier = None;
+}
+
 /// Écrit une ligne au niveau donné (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`).
 pub fn ecrire(niveau: &str, message: &str) {
     let ligne = format!(

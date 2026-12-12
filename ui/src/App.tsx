@@ -23,6 +23,7 @@ import { PageJournal } from "./pages/Journal";
 import { PageKanban } from "./pages/Kanban";
 import { PagePlanification, titrePlanification } from "./pages/Planification";
 import { PagePropositions } from "./pages/Propositions";
+import { PageEmplacement } from "./pages/Emplacement";
 import { PageSauvegardes } from "./pages/Sauvegardes";
 import { PageTableauDeBord } from "./pages/TableauDeBord";
 import { titreObservation, TITRES_VUES } from "./pages/observation/titres";
@@ -72,6 +73,7 @@ const PAGES: Page[] = [
   { chemin: "/parametres", titre: "Paramètres et technique", contenu: () => <PageParametres /> },
   { chemin: "/apparence", titre: "Apparence", contenu: () => <PageApparence /> },
   { chemin: "/sauvegardes", titre: "Sauvegardes", contenu: () => <PageSauvegardes /> },
+  { chemin: "/emplacement", titre: "Emplacement des données", contenu: () => <PageEmplacement /> },
   { chemin: "/tableau-de-bord", titre: "Tableau de bord", contenu: () => <PageTableauDeBord /> },
   { chemin: "/couts", titre: "Coûts", contenu: () => <PageCouts /> },
   { chemin: "/machine", titre: "Machine", contenu: () => <PageMachine /> },
@@ -127,6 +129,7 @@ export const GROUPES_PARAMETRES: { id: string; titre: string; liens: Lien[] }[] 
     id: "donnees",
     titre: "Données",
     liens: [
+      { chemin: "/emplacement", titre: "Emplacement des données", aide: "Où tout est rangé ; ouvrir le dossier, le déplacer sur un autre disque." },
       { chemin: "/sauvegardes", titre: "Sauvegardes", aide: "Points de sauvegarde, dépôt distant, migration." },
       { chemin: "/configuration/sources", titre: tc("sources"), aide: "Dossiers et dépôts indexés." },
     ],

@@ -245,6 +245,10 @@ def test_ef_ins_03_parcours_complet_avec_une_seule_cle(
         ).status_code
         == 422
     )
+    # Juste après le compte : l'emplacement des données (ADR 0078), avant d'y ranger quoi que ce
+    # soit ; on garde celui proposé.
+    assert client.get("/api/assistant").json()["courante"] == "donnees"
+    client.put("/api/assistant/etapes/donnees", json={"statut": "faite"}, headers=ECRITURE)
     assert client.get("/api/assistant").json()["courante"] == "depart"
     # Après le mot de passe, l'apparence redevient protégée.
     assert (

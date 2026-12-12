@@ -33,6 +33,7 @@ uv run estran config verifier             # valide config/estran.yaml (+ .env s'
 uv run estran modules                     # implémentations et plugins installés
 uv run estran donnees initialiser --agent principal   # dossier de données et bases à jour
 uv run estran donnees etat                # révision de schéma de chaque base
+uv run estran donnees emplacement --deplacer /mnt/disque/estran   # déplacer toutes les données (ADR 0078)
 uv run estran modeles verifier            # valide config/modeles.yaml et config/roles.yaml
 uv run estran modeles lister              # modèles du registre et affectations
 uv run estran modeles tester <nom>        # connexion, tokens, latence, capacités

@@ -63,6 +63,7 @@ class Etape:
 ETAPES: tuple[Etape, ...] = (
     Etape("accueil", "Affichage et langue"),
     Etape("compte", "Compte propriétaire", passable=False),
+    Etape("donnees", "Emplacement des données"),
     Etape("depart", "Nouvelle installation ou restauration"),
     Etape("machine", "Machine et profil"),
     Etape("modeles", "Modèles de langage"),

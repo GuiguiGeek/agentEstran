@@ -53,6 +53,8 @@ from estran.cli_bureau import ajouter_analyseur as ajouter_analyseur_bureau
 from estran.cli_competences import ajouter_commandes as ajouter_commandes_competences
 from estran.cli_competences import executer as executer_competences
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
+from estran.cli_emplacement import ajouter_options as ajouter_options_emplacement
+from estran.cli_emplacement import avant_lancement, code_de_sortie, commande_emplacement
 from estran.cli_journaux import ajouter_analyseur as ajouter_analyseur_journaux
 from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
@@ -191,6 +193,7 @@ def _analyseur() -> argparse.ArgumentParser:
     for commande in (init, etat):
         commande.add_argument("--racine", type=Path, help="Dossier de données (sinon config)")
         commande.add_argument("--fichier", type=Path, default=Path("config/estran.yaml"))
+    ajouter_options_emplacement(sous_donnees)
 
     sauvegarde = sous.add_parser(
         "sauvegarde", help="Points de sauvegarde du dépôt d'état (exporter, restaurer)"
@@ -1179,6 +1182,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.commande == "theme":
         return _commande_theme(args)
+    if args.commande == "donnees" and args.action == "emplacement":
+        return commande_emplacement(args)
     if args.commande == "donnees":
         try:
             dossier = _dossier_donnees(args)
@@ -1256,9 +1261,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.commande == "demarrage":
         return _demarrage(args)
-    if args.commande in {"interface", "assistant"}:
-        return _commande_interface(args)
-    if args.commande in (SOUS_COMMANDE_SERVICE, "agent", "sous-agent"):
+    if args.commande in {"interface", "assistant", SOUS_COMMANDE_SERVICE}:
+        # Avant d'ouvrir la moindre base : déplacement des données demandé (ADR 0078).
+        avant_lancement()
+        if args.commande == SOUS_COMMANDE_SERVICE:
+            return code_de_sortie(_commande_superviseur(args))
+        return code_de_sortie(_commande_interface(args))
+    if args.commande in ("agent", "sous-agent"):
         return _commande_superviseur(args)
 
     _analyseur().print_help()

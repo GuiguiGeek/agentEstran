@@ -7,6 +7,13 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Emplacement des données au choix (ADR 0078) : page « Emplacement des données » (chemin,
+  taille, place libre, « Ouvrir le dossier », déplacement vers un autre dossier ou disque avec
+  vérification), étape de l'assistant de premier lancement, question de l'installateur
+  Windows, commande `estran donnees emplacement`. Le choix est noté dans `emplacement.txt` du
+  dossier par défaut ; le déplacement se fait Estran arrêté, copie vérifiée avant de supprimer
+  l'ancien dossier ; l'application de bureau relance le cœur d'elle-même (code de sortie 75).
+
 - Barre latérale (ADR 0064, complément) : liste « Récents » des cinq dernières demandes et
   jauge « Ce mois » de la dépense face au plafond mensuel ; route `GET /api/menu`.
 - Dialogue vocal (ADR 0074) : bouton « Dicter » dans la zone de demande (transcription par
