@@ -331,6 +331,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Corrigé
 
+- Workflow « Installateurs » : la version brouillon échouait quand une seule cible était
+  construite (download-artifact extrait alors l'artefact sans dossier `estran-<cible>`) ; les
+  artefacts gardent maintenant leur sous-dossier de cible. Publication refusée si une seule des
+  deux clés de mise à jour (variable `TAURI_UPDATER_PUBKEY`, secret `TAURI_SIGNING_PRIVATE_KEY`)
+  est lisible.
 - Réponses coupées par la limite de sortie (ADR 0076) : un serveur local reçoit sa
   `sortie_max` sans plafond ; une réponse tronquée est poursuivie (`boucle.continuations_max`)
   au lieu d'exécuter un appel d'outil incomplet et de tout recommencer ; arguments d'outil
