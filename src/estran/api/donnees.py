@@ -135,6 +135,8 @@ class ContexteApi:
     repartition: Callable[[], Any] | None = None
     #: Dossier de la configuration (``sources.yaml``…) ; par défaut celui d'``interface.yaml``.
     dossier_config: Path | None = None
+    #: Plateforme qui situe le dossier de données (ADR 0077) ; par défaut, ``PlateformeLocale``.
+    plateforme: Any | None = None
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
     _magasins: dict[tuple[str, str], Any] = field(default_factory=dict, repr=False)
     _moteurs_rag: dict[str, Any] = field(default_factory=dict, repr=False)

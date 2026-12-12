@@ -23,6 +23,7 @@ from estran.modules.plateforme.demarrage import (
     planifier_installation,
     planifier_retrait,
 )
+from estran.modules.plateforme.emplacement import lire_pointeur
 
 __all__ = ["PlateformeLocale"]
 
@@ -72,6 +73,16 @@ class PlateformeLocale:
         return self._systeme
 
     def dossier_donnees(self) -> Path:
+        """Dossier de données : celui choisi par la personne (ADR 0077), sinon le défaut.
+
+        Le choix est noté dans ``emplacement.txt`` du dossier par défaut ; il est suivi même
+        si le dossier n'existe plus (disque débranché) : mieux vaut une erreur claire que
+        repartir sans rien dans un dossier vide.
+        """
+        defaut = self.dossier_donnees_defaut()
+        return lire_pointeur(defaut) or defaut
+
+    def dossier_donnees_defaut(self) -> Path:
         """Dossier de données par défaut (spécifications techniques, section 11.1)."""
         accueil = Path(self._env.get("HOME") or self._env.get("USERPROFILE") or Path.home())
         if self._systeme == "windows":

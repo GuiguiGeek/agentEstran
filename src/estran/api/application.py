@@ -86,6 +86,7 @@ from estran.api.donnees import (
     carte_vers_dict,
     projets_de_la_bible,
 )
+from estran.api.emplacement import ajouter_routes_emplacement
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
 from estran.api.pilotage import ajouter_routes_pilotage
 from estran.api.taches import ajouter_routes_taches
@@ -405,6 +406,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     ajouter_routes_pilotage(app, contexte, ajouter_routes_demandes(app, contexte))
     ajouter_routes_taches(app, contexte)
     ajouter_routes_voix(app, contexte)
+    ajouter_routes_emplacement(app, contexte)
 
     def agent_connu(agent: str) -> str:
         try:
