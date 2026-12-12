@@ -105,11 +105,13 @@ test("journal filtré sur les erreurs", async ({ page }) => {
 test("barre latérale : conversations récentes, recherche et budget du mois (ADR 0064, 0078)", async ({ page }) => {
   await page.goto("/#/");
   const recentes = page.getByRole("navigation", { name: "Conversations récentes" });
-  await expect(recentes.getByRole("link").first()).toBeVisible();
+  // Un lien de conversation (la liste se charge après « Toutes les conversations »).
+  const premiere = recentes.getByRole("listitem").first().getByRole("link");
+  await expect(premiere).toBeVisible();
   // Les propositions de la veille restent dans « Propositions », pas dans les conversations.
   await expect(recentes.getByRole("link", { name: /Ancienne idée/ })).toHaveCount(0);
   await expect(page.getByRole("meter", { name: "Ce mois" })).toBeVisible();
-  await recentes.getByRole("link").first().click();
+  await premiere.click();
   await expect(page.getByRole("list", { name: "Échanges" })).toBeVisible();
   await recentes.getByRole("searchbox", { name: "Rechercher dans les conversations" }).fill("factures");
   await recentes.getByRole("searchbox", { name: "Rechercher dans les conversations" }).press("Enter");

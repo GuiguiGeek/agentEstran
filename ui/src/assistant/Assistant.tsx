@@ -12,6 +12,7 @@ import type { EtatAssistant, StatutEtape } from "../api";
 import { ChampTexte, Choix } from "../composants/Champs";
 import { ActionsEtape, Erreur } from "./communs";
 import { EtapeAccueil, EtapeAgent, EtapeCompte, EtapeMachine, EtapeModeles, EtapeSource, EtapeTelegram } from "./Etapes";
+import { EtapeDonnees } from "./EtapeDonnees";
 import { Restauration } from "./Restauration";
 
 const LIBELLES_STATUTS: Record<StatutEtape, string> = {
@@ -245,6 +246,7 @@ export function Assistant({
     );
   } else if (etape === "accueil") contenu = <EtapeAccueil suite={suite} />;
   else if (etape === "compte") contenu = <EtapeCompte apres={actualiser} />;
+  else if (etape === "donnees") contenu = <EtapeDonnees suite={suite} />;
   else if (etape === "depart") contenu = <EtapeDepart suite={suite} restaurer={() => setRestauration(true)} />;
   else if (etape === "machine") contenu = <EtapeMachine suite={suite} />;
   else if (etape === "modeles") contenu = <EtapeModeles suite={suite} />;
