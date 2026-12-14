@@ -332,3 +332,88 @@ def test_simultanees_une_carte_active_ne_passe_pas_inactif_ni_proactif() -> None
     etats, lancements = asyncio.run(scenario())
     assert "actif" in etats
     assert lancements == 0
+
+
+def test_agent_mutualise_embedder_et_moteur_rag(
+    tmp_path: Any, monkeypatch: Any
+) -> None:
+    """Un seul Embedder et un seul MoteurRag partagés dans assembler(), fermés dans fermer()."""
+    from pathlib import Path
+
+    from estran.core.config import ConfigEstran
+    from estran.core.registre_modeles import charger_config_modeles
+    from estran.modules.rag import pipeline as mod_pipeline
+    from estran.modules.superviseur import agent as mod_agent
+    from estran.persistance import DossierDonnees, initialiser
+
+    racine = Path(__file__).resolve().parents[2]
+    dossier = DossierDonnees(tmp_path)
+    initialiser(dossier, ["principal"])
+
+    embedders_crees: list[Any] = []
+    moteurs_crees: list[Any] = []
+    bases_fermees: list[bool] = []
+
+    class FauxEmbedder:
+        identifiant = "faux"
+        dimension = 4
+
+        def __init__(self) -> None:
+            self.charges = 0
+
+        def charger(self) -> None:
+            self.charges += 1
+
+        async def vectoriser(self, textes: Any, *, requete: bool = False) -> list[list[float]]:
+            return [[0.0, 0.0, 0.0, 1.0] for _ in textes]
+
+    class FausseBase:
+        def fermer(self) -> None:
+            bases_fermees.append(True)
+
+    class FauxMoteurRag:
+        def __init__(self, chemin: Path, embedder: Any) -> None:
+            self.chemin = chemin
+            self.embedder = embedder
+            self.base = FausseBase()
+            moteurs_crees.append(self)
+
+        async def rechercher(self, *args: Any, **kwargs: Any) -> list[Any]:
+            return []
+
+        async def contexte(self, *args: Any, **kwargs: Any) -> str:
+            return ""
+
+        async def indexer(self, *args: Any, **kwargs: Any) -> Any:
+            return None
+
+    def faux_embedder(_dossier: DossierDonnees) -> FauxEmbedder:
+        e = FauxEmbedder()
+        embedders_crees.append(e)
+        return e
+
+    monkeypatch.setattr(mod_agent, "_embedder", faux_embedder)
+    monkeypatch.setattr(mod_pipeline, "MoteurRag", FauxMoteurRag)
+
+    assemble = mod_agent.assembler(
+        "principal",
+        dossier,
+        ConfigEstran(),
+        charger_config_modeles(racine / "config/modeles.yaml", racine / "config/roles.yaml"),
+        bacs_disponibles=["restreint"],
+    )
+    try:
+        # Un seul EmbedderONNX créé, et chercher_documents inscrit même sans rag.db existant.
+        assert len(embedders_crees) == 1
+        assert "chercher_documents" in assemble.boucle.noms_outils()
+        assert assemble.rag is not None
+        # Ouvrir le RAG via la fabrique ou surveillance_sources réutilise la même instance.
+        m1 = assemble.rag()
+        surv = mod_agent.surveillance_sources(
+            dossier, "principal", tmp_path, ouvrir_rag=assemble.rag
+        )
+        m2 = surv.moteur()
+        assert m1 is m2 and len(moteurs_crees) == 1
+    finally:
+        assemble.fermer()
+    assert bases_fermees == [True]

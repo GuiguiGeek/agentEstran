@@ -279,6 +279,8 @@ class AgentAssemble:
     proactif: RechercheProactive | None = None
     #: Résumés périodiques des salons du forum (EF-FOR-05, ADR 0029).
     resumeur: ResumeurForum | None = None
+    #: Fabrique partagée du moteur RAG de l'agent (EF-RAG-03).
+    rag: Callable[[], Any] | None = None
 
     def fermer(self) -> None:
         for f in reversed(self.a_fermer):
@@ -325,13 +327,46 @@ def assembler(
     # Niveaux de roles.yaml (EF-ROUT-01) : routage.yaml ne peut citer que ceux-là.
     exiger_niveaux(routage, config_modeles.roles.ordre_niveaux)
     base = dossier.agent_db(agent)
+    dossier_agent = dossier.dossier_agent(agent)
+    # Multi-agents (lot 6) : bus, délégations et kanban partagé dans commun.db.
+    agents_actuels = [config_agents or ConfigAgents()]
+    # Ressources partagées de la machine (EF-AGT-04, ADR 0040) : modèle local, CPU, embedding.
+    files = FileRessourcesSQLite(dossier.commun_db, lambda: agents_actuels[0])
+
+    def tour(ressource: str) -> Callable[[], AbstractAsyncContextManager[None]]:
+        return lambda: files.utiliser(ressource, agent)
+
+    # Un seul EmbedderONNX et un seul MoteurRag partagés dans le processus (mémoire + caches).
+    onnx = _embedder(dossier)
+    embedder_partage: Embedder | None = None
+    if onnx is not None:
+        from estran.modules.rag.file_embedding import FileEmbedding
+
+        embedder_partage = FileEmbedding.pour_racine(onnx, dossier.racine, tour(EMBEDDING))
+
+    moteur_rag: list[Any] = []
+    ouvrir_rag: Callable[[], SourceRag] | None = None
+    if embedder_partage is not None:
+        base_rag = dossier_agent / "rag.db"
+
+        def _ouvrir_rag() -> SourceRag:
+            if not moteur_rag:
+                from estran.modules.rag.pipeline import MoteurRag
+
+                if onnx is not None and hasattr(onnx, "charger"):
+                    onnx.charger()
+                moteur_rag.append(MoteurRag(base_rag, embedder_partage))
+            return moteur_rag[0]  # type: ignore[no-any-return]
+
+        ouvrir_rag = _ouvrir_rag
+
     kanban_reel = KanbanSQLite(
         base,
         niveaux=config_modeles.roles.ordre_niveaux,
         plafond_escalades=routage.plafond_escalades,
     )
     journal_reel = JournalBoucleSQLite(base, dossier.objets)
-    memoire_reelle = MemoireSQLite(base, embedder=_embedder(dossier))
+    memoire_reelle = MemoireSQLite(base, embedder=embedder_partage)
     bible_reelle = BibleSQLite(base)
     curation_reelle = JournalCurationSQLite(base)
     memoire = instrumenter(memoire_reelle, Memoire)
@@ -350,14 +385,6 @@ def assembler(
         notifier=canal.envoyer if canal is not None else None,
     )
     generateur = GenerateurBudgete(appel, budgets, agent)
-
-    # Multi-agents (lot 6) : bus, délégations et kanban partagé dans commun.db.
-    agents_actuels = [config_agents or ConfigAgents()]
-    # Ressources partagées de la machine (EF-AGT-04, ADR 0040) : modèle local, CPU, embedding.
-    files = FileRessourcesSQLite(dossier.commun_db, lambda: agents_actuels[0])
-
-    def tour(ressource: str) -> Callable[[], AbstractAsyncContextManager[None]]:
-        return lambda: files.utiliser(ressource, agent)
 
     appel.tour = lambda entree: (
         files.utiliser(MODELE_LOCAL, agent)
@@ -425,7 +452,6 @@ def assembler(
     )
 
     boite_outils = BoiteConfigOutils(config_outils or ConfigOutils())
-    dossier_agent = dossier.dossier_agent(agent)
     systeme = detecter_systeme()
     bac = creer_bac_a_sable(
         boite_outils.config.bac_a_sable, dossier_agent, systeme, bacs_disponibles
@@ -439,7 +465,7 @@ def assembler(
         bac=instrumenter(bac, BacASable),
         kanban=kanban,
         canal=canal,
-        rag=_source_rag(dossier, agent, tour(EMBEDDING)),
+        rag=ouvrir_rag,
         file_cpu=tour(CPU),
         lire_secret=secret_depuis_environnement,
     )
@@ -489,7 +515,7 @@ def assembler(
     boucles.append(boucle)
     resumeur = ResumeurForum(
         agent, bus_agent, generateur, dossier.racine, lambda: agents_actuels[0],
-        indexer=_indexeur_forum(dossier, agent, tour(EMBEDDING)),
+        indexer=_indexeur_forum_depuis(ouvrir_rag),
         bloque=lambda: budgets.motif_blocage(agent, None),
     )  # fmt: skip
     # Recherche proactive en lecture seule quand aucune carte n'attend (étape 4.7).
@@ -504,9 +530,10 @@ def assembler(
         [kanban_reel.fermer, journal_reel.fermer, approbations.fermer, consommation.fermer,
          memoire_reelle.fermer, bible_reelle.fermer, curation_reelle.fermer,
          competences_reelles.fermer, bus_agent.fermer, registre_coordination.fermer, files.fermer,
-         sessions_reelles.fermer],
+         sessions_reelles.fermer,
+         lambda: moteur_rag[0].base.fermer() if moteur_rag else None],
         politique, budgets, routeur, kanban_reel, boite_outils, coordinateur, agents_actuels,
-        proactif, resumeur,
+        proactif, resumeur, ouvrir_rag,
     )  # fmt: skip
 
 
@@ -551,12 +578,19 @@ def surveillance_sources(
     agent: str,
     dossier_config: Path,
     file: Callable[[], AbstractAsyncContextManager[Any]] | None = None,
+    *,
+    ouvrir_rag: Callable[[], Any] | None = None,
 ) -> Any:
     """Surveillance des sources RAG de l'agent (EF-RAG-03) si l'embedding local est là."""
-    if _embedder(dossier) is None:
-        return None
     from estran.modules.rag.surveillance import SurveillanceSources
 
+    if ouvrir_rag is not None:
+        return SurveillanceSources(
+            agent, dossier.dossier_agent(agent), dossier_config, ouvrir_rag,
+            lire_secret=secret_depuis_environnement,
+        )  # fmt: skip
+    if _embedder(dossier) is None:
+        return None
     moteur: list[Any] = []
 
     def ouvrir() -> Any:
@@ -575,6 +609,21 @@ def surveillance_sources(
         agent, dossier.dossier_agent(agent), dossier_config, ouvrir,
         lire_secret=secret_depuis_environnement,
     )  # fmt: skip
+
+
+def _indexeur_forum_depuis(
+    ouvrir_rag: Callable[[], Any] | None,
+) -> Callable[[str, Path], Awaitable[None]] | None:
+    """Indexe les résumés du forum via la fabrique partagée du moteur RAG."""
+    if ouvrir_rag is None:
+        return None
+
+    async def indexer(nom: str, chemin: Path) -> None:
+        from estran.modules.rag.connecteurs import ConnecteurDossier
+
+        await ouvrir_rag().indexer(nom, ConnecteurDossier(chemin, exclure=("*.tmp",)))
+
+    return indexer
 
 
 def _indexeur_forum(
@@ -722,7 +771,9 @@ def executer_agent(
         coordination: asyncio.Task[None] | None = None
         resumes: asyncio.Task[None] | None = None
         sources: asyncio.Task[None] | None = None
-        surveillance = surveillance_sources(dossier, agent, fichiers.estran.parent)
+        surveillance = surveillance_sources(
+            dossier, agent, fichiers.estran.parent, ouvrir_rag=assemble.rag
+        )
         if surveillance is not None:
             sources = asyncio.create_task(
                 surveillance.executer(arret), name="estran-surveillance-sources"
