@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 from collections.abc import Iterator, Sequence
@@ -12,11 +13,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from estran.api import ContexteApi, creer_application
+from estran.api.pilotage import ETATS, Refus, _poser, preferer
 from estran.core.appel_modeles import ResultatAppel
 from estran.core.pilotage import lire_pilotage
 from estran.core.planification import charger_planification
 from estran.core.registre_modeles import Role
-from estran.interfaces.types import MessageModele, ReponseModele
+from estran.core.repartition import Candidat, CarteProposee, PropositionRepartition
+from estran.interfaces.types import Acteur, Carte, EtatCarte, MessageModele, ReponseModele
 from estran.persistance import DossierDonnees, initialiser
 
 BASE = "http://127.0.0.1:8765"
@@ -171,3 +174,61 @@ def test_lecture_robuste() -> None:
         '{"actions": [{"action": "a", "parametres": {}}, {"action": "b"}, 3]}', ["a"]
     )
     assert lu is not None and [a.action for a in lu.actions] == ["a"]
+
+
+def test_etats_et_agent_proprietaire_dans_resume_etat(
+    tmp_path: Path, config: Path, faux: Faux
+) -> None:
+    assert "en_attente_approbation" in ETATS and "en_validation" in ETATS
+    d = DossierDonnees(tmp_path / "donnees")
+    initialiser(d, ["principal", "codeur"])
+    ctx = ContexteApi(d, config / "interface.yaml", repartition=lambda: faux)
+    try:
+        kanban = ctx.kanban("codeur")
+
+        async def preparer_cartes() -> None:
+            id2 = await kanban.creer(Carte(projet="p", titre="Carte approbation"))
+            await kanban.prendre_prochaine("codeur", bail_s=60)
+            await kanban.transitionner(
+                id2, EtatCarte.EN_ATTENTE_APPROBATION, acteur=Acteur.AGENT, agent="codeur"
+            )
+            id3 = await kanban.creer(Carte(projet="p", titre="Carte validation"))
+            await kanban.prendre_prochaine("codeur", bail_s=60)
+            await kanban.transitionner(
+                id3, EtatCarte.EN_VALIDATION, acteur=Acteur.AGENT, agent="codeur"
+            )
+            await kanban.creer(Carte(projet="p", titre="Carte à faire"))
+
+        asyncio.run(preparer_cartes())
+        client = TestClient(creer_application(ctx), base_url=BASE)
+        faux.reponse = {"reponse": "OK", "actions": []}
+        _demander(client, "État ?")
+        assert "(codeur, À faire) : Carte à faire" in faux.consignes
+        assert "En attente d'approbation) : Carte approbation" in faux.consignes
+        assert "En validation) : Carte validation" in faux.consignes
+        assert "(?, " not in faux.consignes
+        assert ", None)" not in faux.consignes
+    finally:
+        ctx.fermer()
+
+
+def test_mention_ignore_adresse_email() -> None:
+    candidats = [Candidat(nom="principal"), Candidat(nom="dev")]
+    prop = PropositionRepartition(
+        agent="principal",
+        decideur="modele",
+        motif="m",
+        confiance=0.8,
+        carte=CarteProposee(projet="p", titre="t", description="d"),
+        candidats=candidats,
+    )
+    # contact@dev.fr n'est pas une mention @dev : preferer() doit donc s'appliquer.
+    preferer(prop, "Écris à contact@dev.fr", candidats, "dev", impose=True)
+    assert prop.agent == "dev" and prop.decideur == "impose"
+
+
+def test_poser_indice_hors_bornes_leve_refus() -> None:
+    with pytest.raises(Refus, match="hors bornes"):
+        _poser({"items": ["a"]}, "items.5", "b")
+    with pytest.raises(Refus, match="hors bornes"):
+        _poser({"items": [{"nom": "a"}]}, "items.3.nom", "b")

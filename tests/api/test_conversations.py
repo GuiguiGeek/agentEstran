@@ -27,15 +27,17 @@ CONFIG = Path(__file__).resolve().parents[2] / "config"
 
 
 class Faux:
-    """Modèle de pilotage simulé : rend la réponse préparée."""
+    """Modèle de pilotage simulé : rend la réponse préparée et mémorise les messages reçus."""
 
     def __init__(self) -> None:
         self.reponse: dict[str, Any] = {}
+        self.appels: list[list[MessageModele]] = []
 
     async def generer_pour_role(
         self, role: Role, messages: Sequence[MessageModele], outils: Sequence[dict[str, Any]] = (),
         parametres: dict[str, Any] | None = None, agent: str | None = None,
     ) -> ResultatAppel:  # fmt: skip
+        self.appels.append(list(messages))
         return ResultatAppel(
             reponse=ReponseModele(contenu=json.dumps(self.reponse), cout=0.0), modele="m"
         )
@@ -152,19 +154,40 @@ def test_suite_apres_la_fin_cree_une_tache_avec_le_contexte(
     faux.reponse = _confier("codeur", "Synthèse")
     d = _ouvrir(client, "Synthèse des issues")
     ident = d["conversation"]["id"]
-    # Le modèle propose maintenant « principal » : la suite reste à « codeur ».
+    # Le modèle reçoit l'historique et l'agent précédent, et peut choisir un autre agent.
     faux.reponse = _confier("principal", "Estimer l'effort")
     r = client.post(
         f"/api/conversations/{ident}/messages", json={"texte": "Estime l'effort"},
         headers=ECRITURE,
     )  # fmt: skip
     assert r.status_code == 200, r.text
+    dernier_user = faux.appels[-1][1].contenu
+    assert isinstance(dernier_user, str)
+    assert "<historique>" in dernier_user and "Propriétaire : Synthèse des issues" in dernier_user
+    assert "<agent_precedent>codeur</agent_precedent>" in dernier_user
     tache = r.json()["echanges"][-1]
-    assert tache["nature"] == "tache" and tache["agent"] == "codeur"
-    assert tache["donnees"]["decideur"] == "suite"
+    assert tache["nature"] == "tache" and tache["agent"] == "principal"
+    assert tache["donnees"]["decideur"] == "modele"
     carte = tache["tache"]["carte"]
     assert carte["description"].startswith("Estime l'effort")
-    assert "Le propriétaire : Synthèse des issues" in carte["description"]
+    assert "Propriétaire : Synthèse des issues" in carte["description"]
+    # Forçage explicite d'agent : preferer() impose l'agent choisi.
+    faux.reponse = _confier("principal", "Corriger")
+    r = client.post(
+        f"/api/conversations/{ident}/messages",
+        json={"texte": "Corrige le bug", "agent": "codeur"},
+        headers=ECRITURE,
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    tache_forcee = r.json()["echanges"][-1]
+    assert tache_forcee["agent"] == "codeur" and tache_forcee["donnees"]["decideur"] == "impose"
+    # En repli sans modèle exploitable, l'agent précédent est conservé.
+    faux.reponse = {}
+    r = client.post(
+        f"/api/conversations/{ident}/messages", json={"texte": "Continue"}, headers=ECRITURE
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["echanges"][-1]["agent"] == "codeur"
     # @nom l'emporte sur la suite.
     faux.reponse = _confier("principal", "Relire")
     r = client.post(
@@ -276,9 +299,66 @@ def test_contexte_de_conversation() -> None:
                 texte="Synthèse", cree_le=le),
         Echange(id="2", conversation="c", rang=2, auteur="estran", nature="tache", agent="codeur",
                 carte="K", donnees={"titre": "Synthèse"}, cree_le=le),
+        Echange(id="3", conversation="c", rang=3, auteur="estran", nature="tache", agent="codeur",
+                carte="K2", donnees={"titre": "Autre"}, cree_le=le),
+        Echange(id="4", conversation="c", rang=4, auteur="estran", nature="bilan",
+                texte="1 action faite sur 1.", cree_le=le),
     ]  # fmt: skip
     texte = contexte_conversation(conv, echanges, {"K": "Trois issues hautes."})
     assert "« Issues »" in texte
-    assert "- Le propriétaire : Synthèse" in texte
+    assert "- Propriétaire : Synthèse" in texte
     assert "Résultat de « Synthèse » (codeur) :\nTrois issues hautes." in texte
+    assert "- Tâche confiée à codeur : « Autre » (sans livrable final)" in texte
+    assert "- Actions exécutées : 1 action faite sur 1." in texte
+    # Plafond longueur_max : conserve les échanges les plus récents.
+    borne = contexte_conversation(conv, echanges, {"K": "Trois issues hautes."}, longueur_max=140)
+    assert "Actions exécutées" in borne and "Trois issues hautes." not in borne
     assert contexte_conversation(conv, [], {}) == ""
+
+
+def test_agent_inconnu_ne_cree_pas_de_conversation_orpheline(client: TestClient) -> None:
+    r = client.post(
+        "/api/conversations",
+        json={"texte": "Bonjour", "agent": "fantome"},
+        headers=ECRITURE,
+    )
+    assert r.status_code == 404
+    assert client.get("/api/conversations").json()["conversations"] == []
+
+
+def test_actions_refuse_action_non_proposee(client: TestClient, faux: Faux) -> None:
+    faux.reponse = {
+        "reponse": "Je note.",
+        "actions": [
+            {
+                "action": "noter_bible",
+                "parametres": {
+                    "agent": "principal",
+                    "projet": "estran",
+                    "enonce": "On garde SQLite.",
+                },
+            }
+        ],
+    }
+    d = _ouvrir(client, "Note qu'on garde SQLite")
+    reponse = d["echanges"][-1]
+    ident = d["conversation"]["id"]
+    # Action modifiée ou étrangère refusée avec 422.
+    r = client.post(
+        f"/api/conversations/{ident}/actions",
+        json={
+            "echange": reponse["id"],
+            "actions": [
+                {
+                    "action": "noter_bible",
+                    "parametres": {
+                        "agent": "principal",
+                        "projet": "estran",
+                        "enonce": "Paramètre forgé",
+                    },
+                }
+            ],
+        },
+        headers=ECRITURE,
+    )
+    assert r.status_code == 422

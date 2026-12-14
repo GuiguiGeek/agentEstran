@@ -33,6 +33,7 @@ from estran.core.evenements import signaler
 from estran.core.pilotage import ActionDemandee, Outil, consignes_pilotage, lire_pilotage
 from estran.core.registre_modeles import Role
 from estran.core.repartition import (
+    _MENTION,
     CarteProposee,
     PropositionRepartition,
     Repartiteur,
@@ -369,15 +370,21 @@ def _poser(donnees: dict[str, Any], chemin: str, valeur: Any) -> Any:
     noeud: Any = donnees
     for cle in cles[:-1]:
         if isinstance(noeud, list) and cle.isdigit():
-            noeud = noeud[int(cle)]
+            idx = int(cle)
+            if not (0 <= idx < len(noeud)):
+                raise Refus(f"Indice hors bornes dans « {chemin} » : {idx}.")
+            noeud = noeud[idx]
             continue
         if not isinstance(noeud, dict):
             raise Refus(f"Chemin « {chemin} » introuvable.")
         noeud = noeud.setdefault(cle, {})
     derniere = cles[-1]
     if isinstance(noeud, list) and derniere.isdigit():
-        ancien = noeud[int(derniere)]
-        noeud[int(derniere)] = valeur
+        idx = int(derniere)
+        if not (0 <= idx < len(noeud)):
+            raise Refus(f"Indice hors bornes dans « {chemin} » : {idx}.")
+        ancien = noeud[idx]
+        noeud[idx] = valeur
         return ancien
     if not isinstance(noeud, dict):
         raise Refus(f"Chemin « {chemin} » introuvable.")
@@ -461,8 +468,15 @@ async def _deplacer(ctx: Any, p: PDeplacer, essai: bool) -> str:
     return f"Carte « {carte.titre} » déplacée."
 
 
-ETATS = {"a_faire": "À faire", "en_cours": "En cours", "bloque": "Bloqué", "termine": "Terminé",
-         "annule": "Annulé"}  # fmt: skip
+ETATS = {
+    "a_faire": "À faire",
+    "en_cours": "En cours",
+    "en_attente_approbation": "En attente d'approbation",
+    "en_validation": "En validation",
+    "bloque": "Bloqué",
+    "termine": "Terminé",
+    "annule": "Annulé",
+}
 
 CATALOGUE: dict[str, TypeAction] = {
     t.nom: t
@@ -688,11 +702,18 @@ async def resume_etat(ctx: Any, service: ServiceDemandes) -> str:
         + (", ".join(f"{s.nom} ({s.type}, {s.agent})" for s in sources) or "aucune")
     )
     noms = [a["nom"] for a in etat["agents"]]
-    cartes = [c for c in await service.cartes(noms) if c.etat.value not in ("termine", "annule")]
-    lignes.append("Projets : " + (", ".join(sorted({c.projet for c in cartes})) or "aucun"))
-    lignes.append("Cartes ouvertes :" if cartes else "Cartes ouvertes : aucune")
-    for c in cartes[:20]:
-        lignes.append(f"- {c.id} ({c.agent or '?'}, {ETATS.get(c.etat.value)}) : {c.titre}")
+    cartes_agent: list[tuple[str, Any]] = []
+    for nom_agent in noms:
+        for c in await service.cartes([nom_agent]):
+            if c.etat.value not in ("termine", "annule"):
+                cartes_agent.append((nom_agent, c))
+    lignes.append(
+        "Projets : " + (", ".join(sorted({c.projet for _, c in cartes_agent})) or "aucun")
+    )
+    lignes.append("Cartes ouvertes :" if cartes_agent else "Cartes ouvertes : aucune")
+    for nom_agent, c in cartes_agent[:20]:
+        etat_libelle = ETATS.get(c.etat.value, c.etat.value)
+        lignes.append(f"- {c.id} ({c.agent or nom_agent}, {etat_libelle}) : {c.titre}")
     lignes.append(
         "Fichiers de configuration : "
         + ", ".join(f"{f.nom} ({f.titre})" for f in configuration.FICHIERS.values())
@@ -730,17 +751,30 @@ async def preparer(ctx: Any, action: ActionDemandee) -> dict[str, Any]:
     return sortie
 
 
+def _contient_mention(texte: str, noms: set[str]) -> bool:
+    return any(m.group(1) in noms for m in _MENTION.finditer(texte))
+
+
 def preferer(
-    p: PropositionRepartition, texte: str, candidats: list[Any], agent: str | None
+    p: PropositionRepartition,
+    texte: str,
+    candidats: list[Any],
+    agent: str | None,
+    *,
+    impose: bool = False,
 ) -> None:
-    """Suite d'une conversation : l'agent de la tâche précédente garde la main, sauf @nom."""
+    """Impose ou privilégie un agent (sauf mention @nom explicite dans le texte)."""
     if not agent or agent == p.agent or not any(c.nom == agent for c in candidats):
         return
-    if any(f"@{c.nom}" in texte for c in candidats):
+    if _contient_mention(texte, {c.nom for c in candidats}):
         return
     p.agent = agent
-    p.decideur = "suite"
-    p.motif = "Suite de la conversation : même agent que la tâche précédente."
+    p.decideur = "impose" if impose else "suite"
+    p.motif = (
+        "Agent choisi explicitement par le propriétaire."
+        if impose
+        else "Suite de la conversation : même agent que la tâche précédente."
+    )
     p.confiance = 1.0
 
 
@@ -755,18 +789,27 @@ class Pilotage:
 def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemandes) -> Pilotage:
     outils = [t.outil() for t in CATALOGUE.values()]
 
-    async def comprendre(texte: str) -> tuple[Any, Any]:
+    async def comprendre(
+        texte: str, *, historique: str = "", agent_precedent: str | None = None
+    ) -> tuple[Any, Any]:
         """Lecture du modèle (ou ``None``) et appel brut, pour le coût."""
         generateur = service.generateur()
         if generateur is None:
             return None, None
         consignes = consignes_pilotage(outils, await resume_etat(contexte, service))
+        blocs: list[str] = []
+        if historique:
+            blocs.append(f"<historique>\n{historique}\n</historique>")
+        if agent_precedent:
+            blocs.append(f"<agent_precedent>{agent_precedent}</agent_precedent>")
+        blocs.append(f"<demande>\n{texte}\n</demande>")
+        contenu_utilisateur = "\n\n".join(blocs)
         try:
             appel = await generateur.generer_pour_role(
                 Role.REPARTITION,
                 [
                     MessageModele(role="system", contenu=consignes),
-                    MessageModele(role="user", contenu=f"<demande>\n{texte}\n</demande>"),
+                    MessageModele(role="user", contenu=contenu_utilisateur),
                 ],
                 parametres={"temperature": 0},
             )
@@ -782,7 +825,7 @@ def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemande
         projets = await service.projets(noms)
         lu = lire_repartition(json.dumps(confier.parametres), noms) if confier else None
         # Agent cité (@nom) ou réponse inutilisable : le répartiteur sans modèle décide.
-        if lu is None or any(f"@{n}" in texte for n in noms):
+        if lu is None or _contient_mention(texte, set(noms)):
             p = await Repartiteur().proposer(texte, candidats, projets)
             if lu is not None:
                 p.carte.titre = lu["titre"] or p.carte.titre
@@ -804,16 +847,31 @@ def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemande
     async def demander(demande: Demande) -> dict[str, Any]:
         return await analyser(demande.texte)
 
-    async def analyser(texte: str, *, agent_prefere: str | None = None) -> dict[str, Any]:
+    async def analyser(
+        texte: str,
+        *,
+        historique: str = "",
+        agent_force: str | None = None,
+        agent_precedent: str | None = None,
+        agent_prefere: str | None = None,
+    ) -> dict[str, Any]:
         """Réponse, carte proposée et actions pour une demande ; rien n'est écrit.
 
-        ``agent_prefere`` : agent à proposer sans consulter le répartiteur (suite d'une
-        conversation dont la tâche précédente lui était confiée, ADR 0078)."""
+        ``agent_force`` : agent imposé explicitement par le propriétaire.
+        ``agent_precedent`` : agent de la tâche précédente dans la conversation (transmis au
+        modèle à titre indicatif et utilisé en repli si le modèle est indisponible).
+        ``agent_prefere`` : alias rétrocompatible de ``agent_precedent``."""
         texte = texte.strip()
         if not texte:
             raise HTTPException(422, "La demande est vide.")
+        force = agent_force
+        precedent = (
+            agent_precedent
+            if agent_precedent is not None
+            else (agent_prefere if agent_force is None else None)
+        )
         candidats = service.candidats()
-        lecture, appel = await comprendre(texte)
+        lecture, appel = await comprendre(texte, historique=historique, agent_precedent=precedent)
         if lecture is not None and not lecture.actions and not lecture.reponse:
             lecture = None
         if lecture is None:
@@ -822,7 +880,10 @@ def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemande
                 raise HTTPException(409, "Aucun agent disponible : créez ou reprenez un agent.")
             seule = await Repartiteur().proposer(texte, candidats, await service.projets(
                 [c.nom for c in candidats]))  # fmt: skip
-            preferer(seule, texte, candidats, agent_prefere)
+            if force:
+                preferer(seule, texte, candidats, force, impose=True)
+            elif precedent:
+                preferer(seule, texte, candidats, precedent)
             if appel is not None:
                 seule.motif += " (réponse du modèle illisible)"
                 await service.imputer(
@@ -833,8 +894,8 @@ def ajouter_routes_pilotage(app: FastAPI, contexte: Any, service: ServiceDemande
         confier = next((a for a in lecture.actions if a.action == "confier"), None)
         autres = [a for a in lecture.actions if a.action != "confier"]
         p = await proposition(texte, confier, candidats) if confier and candidats else None
-        if p is not None:
-            preferer(p, texte, candidats, agent_prefere)
+        if p is not None and force:
+            preferer(p, texte, candidats, force, impose=True)
         reponse = appel.reponse
         await service.imputer(
             p.agent if p else "proprietaire", p.carte.projet if p else None, appel.modele,
