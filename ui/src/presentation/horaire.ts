@@ -83,7 +83,8 @@ function plages(jours: Jour[]): string {
 }
 
 export function ecrireCron(h: HoraireSimple): string {
-  const jours = h.jours.length === 7 || h.jours.length === 0 ? "*" : plages(h.jours);
+  const selection = h.jours.length === 0 ? (["mon"] as Jour[]) : h.jours;
+  const jours = selection.length === 7 ? "*" : plages(selection);
   return `${h.minute} ${h.heure} * * ${jours}`;
 }
 
@@ -93,14 +94,19 @@ function heureLisible(heure: number, minute: number): string {
 
 function joursLisibles(jours: Jour[]): string {
   const ens = new Set(jours);
+  if (ens.size === 0) return "Aucun jour";
   if (ens.size === 7) return "Tous les jours";
   const ouvres: Jour[] = ["mon", "tue", "wed", "thu", "fri"];
   if (ens.size === 5 && ouvres.every((j) => ens.has(j))) return "Du lundi au vendredi";
   if (ens.size === 2 && ens.has("sat") && ens.has("sun")) return "Le samedi et le dimanche";
+  const ordonnes = ORDRE.filter((j) => ens.has(j));
   const noms = JOURS.filter((j) => ens.has(j.id)).map((j) => j.long);
   // Plage continue d'au moins trois jours : « du mardi au jeudi ».
-  const idx = noms.length >= 3 ? ORDRE.indexOf(jours[0]!) : -1;
-  if (idx >= 0 && ORDRE.slice(idx, idx + noms.length).every((j) => ens.has(j))) return `Du ${noms[0]} au ${noms.at(-1)}`;
+  const idx = noms.length >= 3 ? ORDRE.indexOf(ordonnes[0]!) : -1;
+  const tranche = idx >= 0 ? ORDRE.slice(idx, idx + noms.length) : [];
+  if (tranche.length === noms.length && tranche.every((j) => ens.has(j))) {
+    return `Du ${noms[0]} au ${noms.at(-1)}`;
+  }
   if (noms.length === 1) return `Le ${noms[0]}`;
   const debut = noms.slice(0, -1).map((n, i) => (i ? `le ${n}` : `Le ${n}`)).join(", ");
   return `${debut} et le ${noms.at(-1)}`;
@@ -120,12 +126,21 @@ export function fuseauLisible(fuseau: string): string {
   return ville ? `heure de ${ville}` : fuseau;
 }
 
-/** « 6h », « 30m », « 2j » -> phrase ; l'entrée telle quelle sinon. */
+/** « 6h », « 30m », « 2j », « 1sem » -> phrase ; l'entrée telle quelle sinon. */
 export function decrireDuree(duree: string): string {
-  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(s|m|min|h|j|d)\s*$/i.exec(duree);
+  const m = /^\s*(\d+)\s*(s|m|h|j|d|sem|w)\s*$/i.exec(duree);
   if (!m) return duree;
-  const n = Number(m[1]!.replace(",", "."));
+  const n = Number(m[1]!);
   const unite = m[2]!.toLowerCase();
-  const nom = unite === "s" ? "seconde" : unite.startsWith("m") ? "minute" : unite === "h" ? "heure" : "jour";
-  return `${String(n).replace(".", ",")} ${nom}${n > 1 ? "s" : ""}`;
+  const nom =
+    unite === "s"
+      ? "seconde"
+      : unite === "m"
+        ? "minute"
+        : unite === "h"
+          ? "heure"
+          : unite === "sem" || unite === "w"
+            ? "semaine"
+            : "jour";
+  return `${n} ${nom}${n > 1 ? "s" : ""}`;
 }

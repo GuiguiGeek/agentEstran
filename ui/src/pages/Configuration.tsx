@@ -270,7 +270,11 @@ function EditeurConfiguration({ nom }: { nom: string }) {
           setErreurs(r.erreurs);
           setValidation("a-jour");
         })
-        .catch((e: Error) => setMessage({ texte: e.message, erreur: true }));
+        .catch((e: Error) => {
+          if (numero !== tour.current) return;
+          setValidation("a-jour");
+          setMessage({ texte: e.message, erreur: true });
+        });
     }, 300);
     return () => window.clearTimeout(minuterie);
   }, [nom, valeur, modifie]);
@@ -285,6 +289,7 @@ function EditeurConfiguration({ nom }: { nom: string }) {
   const enregistrer = async () => {
     try {
       const r = await api.enregistrerConfiguration(nom, valeur);
+      setInitial(valeur);
       setModifie(false);
       const texte = r.redemarrage_requis
         ? `${description.fichier} enregistré. Redémarrez le superviseur pour l'appliquer.`

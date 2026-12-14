@@ -194,11 +194,15 @@ const MODELES: PresentationFichier = {
     "modeles.*.parametres.budget_thinking": "Budget de réflexion (tokens)",
     "modeles.*.parametres.supplementaires": "Paramètres supplémentaires (JSON)",
     "modeles.*.limites": "Limites de débit",
+    "modeles.*.profil": "Profil de consignes",
+    "modeles.*.consignes": "Consignes propres au modèle",
   },
   aides: {
     "modeles.*.nom": "Celui que citent les rôles et le routage.",
     "modeles.*.secret": "Seul le nom est enregistré ici ; la valeur reste dans le coffre.",
     "modeles.*.point_acces": "Seulement pour un serveur compatible OpenAI (Ollama, llama.cpp, vLLM) ou un mandataire.",
+    "modeles.*.profil": "Façon de guider le modèle : « Guidé » est appliqué par défaut pour un modèle local, « Standard » sinon.",
+    "modeles.*.consignes": "Instructions ajoutées au prompt système uniquement pour ce modèle.",
   },
   options: {
     "modeles.*.capacites": {
@@ -210,11 +214,17 @@ const MODELES: PresentationFichier = {
     },
     "modeles.*.tokenizer": { api: "Par l'API", estimation: "Estimation locale" },
     "modeles.*.fournisseur": { anthropic: "Anthropic", google: "Google", openai: "OpenAI", "compatible-openai": "Serveur compatible OpenAI (local)" },
+    "modeles.*.profil": {
+      guide: "Guidé (recommandé pour les modèles locaux)",
+      standard: "Standard",
+      autonome: "Autonome (sans consignes supplémentaires)",
+    },
   },
+  controles: { "modeles.*.consignes": "texte-long" },
   listes: { "modeles.*.repli": "modeles" },
   ordre: { "modeles.*": ["nom", "fournisseur", "identifiant", "secret", "point_acces", "repli", "capacites", "fenetre", "sortie_max", "prix"] },
   essentiels: ["modeles.*.secret", "modeles.*.repli", "modeles.*.capacites", "modeles.*.point_acces"],
-  avances: ["modeles.*.tokenizer", "modeles.*.parametres", "modeles.*.limites"],
+  avances: ["modeles.*.tokenizer", "modeles.*.parametres", "modeles.*.limites", "modeles.*.profil", "modeles.*.consignes"],
   largeurs: {
     "modeles.*.nom": 4,
     "modeles.*.fournisseur": 4,
