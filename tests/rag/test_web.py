@@ -198,9 +198,7 @@ def test_anti_ssrf_et_redirection_hors_perimetre(serveur: str) -> None:
             200, {"Content-Type": "text/html"}, b"<h1>Autre</h1>", "https://ailleurs.ex/page"
         )
 
-    c = ConnecteurWeb(
-        ["https://doc.ex/"], delai=0, respecter_robots=False, recuperer=redirige
-    )
+    c = ConnecteurWeb(["https://doc.ex/"], delai=0, respecter_robots=False, recuperer=redirige)
     assert tout(c.detecter_changements()) == []
 
 

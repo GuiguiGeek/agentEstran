@@ -356,9 +356,7 @@ class MoteurRag:
             bilan.portions_nouvelles += len(en_attente)
             if bilan.portions_supprimees or bilan.portions_nouvelles:
                 await self.base.en_fond(self.voisins.oublier_absents)
-            await self.base.en_fond(
-                partial(self._sauver_etat, nom, _etat_connecteur(connecteur))
-            )
+            await self.base.en_fond(partial(self._sauver_etat, nom, _etat_connecteur(connecteur)))
             suivi.definir(
                 documents=bilan.documents, nouvelles=bilan.portions_nouvelles,
                 supprimees=bilan.portions_supprimees,

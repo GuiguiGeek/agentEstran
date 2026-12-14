@@ -148,18 +148,14 @@ class ChercherWeb(_OutilWeb):
             async with self._client(config) as client:
                 if config.moteur == "searxng":
                     if not config.searxng_url:
-                        raise ErreurPermanente(
-                            "SearXNG choisi sans « searxng_url » (outils.yaml)."
-                        )
+                        raise ErreurPermanente("SearXNG choisi sans « searxng_url » (outils.yaml).")
                     url = httpx.URL(
                         config.searxng_url.rstrip("/") + "/search",
                         params={"q": requete, "format": "json"},
                     )
                     reponse = await client.get(url)
                     if reponse.status_code != 200:
-                        raise ErreurTemporaire(
-                            f"Moteur de recherche : HTTP {reponse.status_code}."
-                        )
+                        raise ErreurTemporaire(f"Moteur de recherche : HTTP {reponse.status_code}.")
                     resultats = [
                         {"titre": r.get("title", ""), "url": r.get("url", ""),
                          "extrait": r.get("content", "")}
@@ -170,9 +166,7 @@ class ChercherWeb(_OutilWeb):
                         "https://html.duckduckgo.com/html/", data={"q": requete, "kl": "fr-fr"}
                     )
                     if reponse.status_code != 200:
-                        raise ErreurTemporaire(
-                            f"Moteur de recherche : HTTP {reponse.status_code}."
-                        )
+                        raise ErreurTemporaire(f"Moteur de recherche : HTTP {reponse.status_code}.")
                     resultats = lire_resultats_duckduckgo(reponse.text)
         except httpx.HTTPError as exc:
             raise ErreurTemporaire(f"Moteur de recherche injoignable : {exc}") from exc
