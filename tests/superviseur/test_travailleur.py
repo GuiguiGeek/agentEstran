@@ -281,3 +281,54 @@ def test_ef_pla_04_reveil_relance_la_recherche() -> None:
         return boucle.appels
 
     assert asyncio.run(scenario()) >= 2
+
+
+def test_simultanees_une_carte_active_ne_passe_pas_inactif_ni_proactif() -> None:
+    """Avec simultanees=2 et 1 seule carte, le 2e fil libre ne passe pas en INACTIF ni proactif."""
+
+    class BoucleUneCarte(FausseBoucle):
+        def __init__(self) -> None:
+            super().__init__()
+            self.en_cours = asyncio.Event()
+            self.liberer = asyncio.Event()
+
+        async def executer_une_carte(self, projet: str | None = None) -> ResultatBoucle | None:
+            self.appels += 1
+            if self.appels == 1:
+                self.en_cours.set()
+                await self.liberer.wait()
+                return resultat(StatutBoucle.TERMINEE)
+            return None
+
+    class FauxProactif:
+        def __init__(self) -> None:
+            self.lancements = 0
+
+        async def lancer(self, interruption: asyncio.Event | None = None) -> object | None:
+            self.lancements += 1
+            return object()
+
+        async def carte_eligible(self) -> bool:
+            return False
+
+    async def scenario() -> tuple[list[str], int]:
+        boucle = BoucleUneCarte()
+        proactif = FauxProactif()
+        envois = Envois()
+        t = TravailleurAgent(boucle, envois, RAPIDE, simultanees=2, proactif=proactif)
+        tache = asyncio.create_task(t.executer())
+        await asyncio.wait_for(boucle.en_cours.wait(), 2)
+        await jusqu_a(lambda: boucle.appels >= 3)
+        etats_pendant = [
+            m["etat"] for m in envois.de_type(TypeMessage.BATTEMENT) if boucle.appels >= 2
+        ]
+        lancements_pendant = proactif.lancements
+        assert t.etat_publie is EtatAgent.ACTIF
+        boucle.liberer.set()
+        t.arreter()
+        await asyncio.wait_for(tache, 2)
+        return etats_pendant, lancements_pendant
+
+    etats, lancements = asyncio.run(scenario())
+    assert "actif" in etats
+    assert lancements == 0

@@ -364,11 +364,31 @@ def assembler(
         if entree.fournisseur is Fournisseur.COMPATIBLE_OPENAI
         else None
     )
+    async def lire_resultat_carte(id_carte: str) -> str | None:
+        def _lire() -> str | None:
+            from sqlalchemy import select
+
+            from estran.interfaces.types import Recu
+            from estran.persistance.schema.agent import Boucle
+
+            with journal_reel._sessions() as session:
+                empreinte = session.scalar(
+                    select(Boucle.recu)
+                    .where(Boucle.carte_id == id_carte, Boucle.recu.is_not(None))
+                    .order_by(Boucle.id.desc())
+                    .limit(1)
+                )
+                donnees = journal_reel._lire_json(empreinte)
+                return None if donnees is None else (Recu.model_validate(donnees).resultat or None)
+
+        return await asyncio.to_thread(_lire)
+
     bus_agent = BusSQLite(dossier.commun_db, agent, lambda: agents_actuels[0])
     registre_coordination = RegistreCoordinationSQLite(dossier.commun_db)
     coordinateur = Coordinateur(
         agent, bus_agent, registre_coordination, instrumenter(kanban_reel, Kanban),
         lambda: agents_actuels[0], bible=bible, budgets=budgets, bail_s=config.boucle.bail_s,
+        lire_resultat=lire_resultat_carte,
     )  # fmt: skip
     generateur.imputation = coordinateur.imputation
     politique = PolitiqueConfigurable(
@@ -712,6 +732,7 @@ def executer_agent(
                 assemble.resumeur.executer(arret), name="estran-resumes-forum"
             )
         if assemble.coordinateur is not None:
+            await assemble.coordinateur.charger_imputations()
             assemble.coordinateur.definir_reveil(travailleur.reveiller)
             coordination = asyncio.create_task(
                 assemble.coordinateur.executer(arret), name="estran-coordination"
