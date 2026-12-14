@@ -132,6 +132,24 @@ def test_inactif_ne_cree_rien(monde: Monde) -> None:
     assert monde.cartes() == []
 
 
+def test_issue_longue_conservee_sans_troncature_ni_duplication(monde: Monde) -> None:
+    texte_long = "Cahier des charges détaillé.\n" + ("ligne de spécification 0123456789\n" * 80)
+    assert len(texte_long) > 2500
+    titre_long = "Titre très long " + ("x" * 250)
+    source = FauxGitHub([issue(74, titre=titre_long, texte=texte_long)])
+    run(planificateur(monde, source).tic())
+    (carte,) = monde.cartes()
+    # Le texte intégral est présent une seule fois (pas tronqué à 500 ni dupliqué dans le JSON).
+    assert texte_long.rstrip() in carte.description
+    assert carte.description.count(texte_long.rstrip()) == 1
+    bloc_json = json.loads(carte.description.split("```json\n", 1)[1].split("\n```", 1)[0])
+    assert "texte" not in bloc_json
+    assert bloc_json["numero"] == 74
+    # Le titre reste borné.
+    assert len(carte.titre) <= 200
+    assert len(carte.titre) < len(titre_long)
+
+
 def test_configuration() -> None:
     ConfigPlanification.model_validate({"declencheurs": {"i": declencheur()}})
     for manque in ("auteurs", "secret", "depot"):
