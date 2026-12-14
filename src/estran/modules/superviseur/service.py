@@ -380,6 +380,12 @@ def _serveur_api(
         gestion=(lambda: gestion) if gestion is not None else None,
         points=points,
     )
+    from estran.core.multi_agents import charger_agents
+    from estran.modules.ressources import FileRessourcesSQLite
+
+    files_repartition = FileRessourcesSQLite(
+        lancement.dossier.commun_db, lambda: charger_agents(lancement.fichiers.agents)
+    )
     contexte = ContexteApi(
         lancement.dossier,
         lancement.fichiers.fichier_interface,
@@ -399,8 +405,10 @@ def _serveur_api(
             lancement.fichiers.charger_modeles,
             lancement.dossier.commun_db,
             lancement.fichiers.agents,
+            files=files_repartition,
         ),
     )
+    contexte.inscrire_fermeture(files_repartition.fermer)
     serveur = ServeurApi(
         creer_application(contexte),
         sock,

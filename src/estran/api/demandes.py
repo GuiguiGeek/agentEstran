@@ -39,7 +39,11 @@ class DemandeLibre(BaseModel):
 
 
 def generateur_depuis_config(
-    charger: Callable[[], Any], commun_db: Path, fichier_agents: Path
+    charger: Callable[[], Any],
+    commun_db: Path,
+    fichier_agents: Path,
+    *,
+    files: Any | None = None,
 ) -> Any:
     """Appel des modèles pour le répartiteur, configuration relue à chaque demande.
 
@@ -54,9 +58,13 @@ def generateur_depuis_config(
     from estran.modules.ressources import FileRessourcesSQLite
 
     appel = AppelModeles(charger(), fabrique_modeles())
-    files = FileRessourcesSQLite(commun_db, lambda: charger_agents(fichier_agents))
+    file_partagee = (
+        files
+        if files is not None
+        else FileRessourcesSQLite(commun_db, lambda: charger_agents(fichier_agents))
+    )
     appel.tour = lambda entree: (
-        files.utiliser(MODELE_LOCAL, AGENT_FILE)
+        file_partagee.utiliser(MODELE_LOCAL, AGENT_FILE)
         if entree.fournisseur is Fournisseur.COMPATIBLE_OPENAI
         else None
     )
@@ -69,6 +77,20 @@ class ServiceDemandes:
     def __init__(self, contexte: Any) -> None:
         self.contexte = contexte
         self.fichier_agents = contexte.config / "agents.yaml"
+        self._files: Any | None = None
+
+    def _file_ressources(self) -> Any:
+        if self._files is None:
+            from estran.core.multi_agents import charger_agents
+            from estran.modules.ressources import FileRessourcesSQLite
+
+            self._files = FileRessourcesSQLite(
+                self.contexte.dossier.commun_db, lambda: charger_agents(self.fichier_agents)
+            )
+            inscrire = getattr(self.contexte, "inscrire_fermeture", None)
+            if callable(inscrire):
+                inscrire(self._files.fermer)
+        return self._files
 
     def generateur(self) -> Any | None:
         """Le générateur fourni par le superviseur, sinon la configuration à côté
@@ -86,6 +108,7 @@ class ServiceDemandes:
                 lambda: charger_config_modeles(modeles, roles),
                 contexte.dossier.commun_db,
                 self.fichier_agents,
+                files=self._file_ressources(),
             )
         except (ErreurConfiguration, OSError, ValueError) as exc:
             journal.warning("Répartition sans modèle : %s", exc)
@@ -141,8 +164,9 @@ class ServiceDemandes:
             return
         from estran.modules.controle import RegistreConsommationSQLite
 
+        registre = RegistreConsommationSQLite(self.contexte.dossier.commun_db)
         try:
-            await RegistreConsommationSQLite(self.contexte.dossier.commun_db).enregistrer(
+            await registre.enregistrer(
                 Consommation(
                     agent=agent, projet=projet, modele=modele, cout=cout,
                     tokens_entree=tokens_entree, tokens_sortie=tokens_sortie,
@@ -150,6 +174,8 @@ class ServiceDemandes:
             )  # fmt: skip
         except Exception:
             journal.warning("Coût de la répartition non enregistré", exc_info=True)
+        finally:
+            registre.fermer()
 
 
 def ajouter_routes_demandes(app: FastAPI, contexte: Any) -> ServiceDemandes:

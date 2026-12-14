@@ -283,8 +283,9 @@ class GardienAcces:
     def _nouveau_defi(self, nature: str) -> str:
         defi = b64(secrets.token_bytes(32))
         maintenant = self._horloge()
-        self._defis = {d: v for d, v in self._defis.items() if v[0] > maintenant}
-        self._defis[defi] = (maintenant + DUREE_DEFI_S, nature)
+        with self._verrou:
+            self._defis = {d: v for d, v in self._defis.items() if v[0] > maintenant}
+            self._defis[defi] = (maintenant + DUREE_DEFI_S, nature)
         return defi
 
     def _consommer_defi(self, reponse: dict[str, object], nature: str) -> str:
