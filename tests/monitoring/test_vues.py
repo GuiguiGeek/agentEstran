@@ -426,15 +426,41 @@ def test_vue_inter_agents_filtre_destinataires_exact_et_dates_sans_microsecondes
 ) -> None:
     # Un filtre agent="ia" ne doit pas matcher ["specialiste-ia"].
     _inserer(
-        dossier.commun_db, "message", auteur="principal", espace="direct", canal="c1",
-        destinataires=["specialiste-ia"], fil="F1", type="information", contenu="x",
-        rang=1, version=1, priorite=3, references=[], mots_cles=[], meta={}, epingle=False,
+        dossier.commun_db,
+        "message",
+        auteur="principal",
+        espace="direct",
+        canal="c1",
+        destinataires=["specialiste-ia"],
+        fil="F1",
+        type="information",
+        contenu="x",
+        rang=1,
+        version=1,
+        priorite=3,
+        references=[],
+        mots_cles=[],
+        meta={},
+        epingle=False,
         version_schema=7,
     )
     _inserer(
-        dossier.commun_db, "message", auteur="principal", espace="direct", canal="c2",
-        destinataires=["ia"], fil="F2", type="information", contenu="y",
-        rang=2, version=1, priorite=3, references=[], mots_cles=[], meta={}, epingle=False,
+        dossier.commun_db,
+        "message",
+        auteur="principal",
+        espace="direct",
+        canal="c2",
+        destinataires=["ia"],
+        fil="F2",
+        type="information",
+        contenu="y",
+        rang=2,
+        version=1,
+        priorite=3,
+        references=[],
+        mots_cles=[],
+        meta={},
+        epingle=False,
         version_schema=7,
     )
     vue_ia = vues.vue_inter_agents(dossier.commun_db, _f(minutes=180, agent="ia"))
@@ -446,8 +472,19 @@ def test_vue_inter_agents_filtre_destinataires_exact_et_dates_sans_microsecondes
         cnx.execute(
             "INSERT INTO span (id_span, id_trace, id_parent, module, nom, debut, fin, "
             "duree_ms, statut, agent, attributs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            ("s1", "t1", None, "boucle", "boucle.tour", sans_us, sans_us, 1.0, "ok",
-             "principal", "{}"),
+            (
+                "s1",
+                "t1",
+                None,
+                "boucle",
+                "boucle.tour",
+                sans_us,
+                sans_us,
+                1.0,
+                "ok",
+                "principal",
+                "{}",
+            ),
         )
     carte = vues.carte_composants(dossier.telemetrie_db, {"principal": {"etat": "actif"}}, _f())
     assert any(n["module"] == "boucle" and n["etat"] == "actif" for n in carte["modules"])

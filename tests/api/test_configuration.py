@@ -150,9 +150,6 @@ def test_fichier_absent_cree_avec_le_lien_vers_son_schema(
 
 
 def test_yaml_ecriture_filtre_yaml_language_dans_aide() -> None:
-    texte = (
-        "# yaml-language-server: $schema=./schemas/budgets.schema.json\n"
-        "seuil_alerte: 0.8\n"
-    )
+    texte = "# yaml-language-server: $schema=./schemas/budgets.schema.json\nseuil_alerte: 0.8\n"
     aide = relever_commentaires(texte)
     assert aide.aide(("seuil_alerte",)) == ""

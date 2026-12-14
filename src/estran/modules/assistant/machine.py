@@ -261,11 +261,7 @@ def _gpus_amd_windows(noms_existants: set[str]) -> list[Gpu]:
     with contextlib.suppress(ValueError):
         donnees = json.loads(sortie)
         elements = (
-            [donnees]
-            if isinstance(donnees, dict)
-            else donnees
-            if isinstance(donnees, list)
-            else []
+            [donnees] if isinstance(donnees, dict) else donnees if isinstance(donnees, list) else []
         )
         for item in elements:
             if not isinstance(item, dict):
@@ -283,8 +279,10 @@ def _gpus_amd_windows(noms_existants: set[str]) -> list[Gpu]:
             go = round(int(ram) / GO, 1) if isinstance(ram, (int, float)) and ram > 0 else None
             if go is not None and go < 2.0:
                 continue
-            if go is None and "graphics" in nom.lower() and not any(
-                m in nom.lower() for m in _MARQUEURS_AMD_DEDIES
+            if (
+                go is None
+                and "graphics" in nom.lower()
+                and not any(m in nom.lower() for m in _MARQUEURS_AMD_DEDIES)
             ):
                 continue
             trouves.append(Gpu(nom, go, "dediee"))

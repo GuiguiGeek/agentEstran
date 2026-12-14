@@ -600,12 +600,14 @@ def test_machine_detection_gpu_amd(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     from estran.modules.assistant import machine
 
     # 1. Linux via rocm-smi JSON
-    rocm_json = json.dumps({
-        "card0": {
-            "Card Series": "AMD Radeon RX 7900 XTX",
-            "VRAM Total Memory (B)": str(24 * machine.GO),
+    rocm_json = json.dumps(
+        {
+            "card0": {
+                "Card Series": "AMD Radeon RX 7900 XTX",
+                "VRAM Total Memory (B)": str(24 * machine.GO),
+            }
         }
-    })
+    )
     monkeypatch.setattr(
         machine,
         "_commande",
@@ -634,23 +636,25 @@ def test_machine_detection_gpu_amd(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert [(g.nom, g.memoire_go) for g in gpus_drm] == [("Radeon RX 7800 XT", 16.0)]
 
     # 3. Windows via PowerShell Get-CimInstance (exclut virtuels et iGPU faibles)
-    cim_json = json.dumps([
-        {
-            "Name": "Microsoft Basic Display Adapter",
-            "AdapterRAM": 4 * machine.GO,
-            "AdapterCompatibility": "Microsoft",
-        },
-        {
-            "Name": "AMD Radeon(TM) Graphics",
-            "AdapterRAM": 512 * 1024**2,
-            "AdapterCompatibility": "Advanced Micro Devices, Inc.",
-        },
-        {
-            "Name": "AMD Radeon RX 6800 XT",
-            "AdapterRAM": 4293918720,
-            "AdapterCompatibility": "Advanced Micro Devices, Inc.",
-        },
-    ])
+    cim_json = json.dumps(
+        [
+            {
+                "Name": "Microsoft Basic Display Adapter",
+                "AdapterRAM": 4 * machine.GO,
+                "AdapterCompatibility": "Microsoft",
+            },
+            {
+                "Name": "AMD Radeon(TM) Graphics",
+                "AdapterRAM": 512 * 1024**2,
+                "AdapterCompatibility": "Advanced Micro Devices, Inc.",
+            },
+            {
+                "Name": "AMD Radeon RX 6800 XT",
+                "AdapterRAM": 4293918720,
+                "AdapterCompatibility": "Advanced Micro Devices, Inc.",
+            },
+        ]
+    )
     monkeypatch.setattr(
         machine,
         "_commande",
