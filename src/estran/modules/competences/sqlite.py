@@ -34,8 +34,9 @@ def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
     connexion_dbapi.isolation_level = None
 
 
-def _debut_immediat(connexion: Any) -> None:
-    connexion.exec_driver_sql("BEGIN IMMEDIATE")
+def _debut_transaction(connexion: Any) -> None:
+    mode = "IMMEDIATE" if connexion.info.get("immediat") else "DEFERRED"
+    connexion.exec_driver_sql(f"BEGIN {mode}")
 
 
 def _modele(ligne: Ligne) -> Competence:
@@ -64,7 +65,7 @@ class CompetencesSQLite:
     def __init__(self, chemin: Path, *, horloge: Callable[[], datetime] = maintenant) -> None:
         self._moteur: Engine = creer_moteur(chemin)
         event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_immediat)
+        event.listen(self._moteur, "begin", _debut_transaction)
         self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
         self._horloge = horloge
 
@@ -72,16 +73,26 @@ class CompetencesSQLite:
         self._moteur.dispose()
 
     @contextmanager
-    def _transaction(self) -> Iterator[Session]:
-        with self._sessions.begin() as session:
-            yield session
+    def _transaction(self, *, ecriture: bool = True) -> Iterator[Session]:
+        with self._moteur.connect() as connexion:
+            connexion.info["immediat"] = ecriture
+            try:
+                with self._sessions(bind=connexion) as session, session.begin():
+                    yield session
+            finally:
+                connexion.info["immediat"] = False
 
-    def _dans_transaction(self, operation: Callable[..., R], *args: Any) -> R:
-        with self._transaction() as session:
+    def _dans_transaction(
+        self, operation: Callable[..., R], *args: Any, ecriture: bool = True
+    ) -> R:
+        with self._transaction(ecriture=ecriture) as session:
             return operation(session, *args)
 
     async def _executer(self, operation: Callable[..., R], *args: Any) -> R:
-        return await asyncio.to_thread(self._dans_transaction, operation, *args)
+        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=True)
+
+    async def _executer_lecture(self, operation: Callable[..., R], *args: Any) -> R:
+        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=False)
 
     # --- Contrat ---------------------------------------------------------------------------
 
@@ -89,7 +100,7 @@ class CompetencesSQLite:
         return await self._executer(self._enregistrer, competence)
 
     async def lire(self, nom: str, version: int | None = None) -> Competence | None:
-        return await self._executer(self._lire, nom, version)
+        return await self._executer_lecture(self._lire, nom, version)
 
     async def lister(
         self,
@@ -97,10 +108,10 @@ class CompetencesSQLite:
         statuts: Sequence[StatutCompetence] | None = (StatutCompetence.ACTIVE,),
         avec_partagees: bool = True,
     ) -> list[Competence]:
-        return await self._executer(self._lister, agent, statuts, avec_partagees)
+        return await self._executer_lecture(self._lister, agent, statuts, avec_partagees)
 
     async def historique(self, nom: str) -> list[Competence]:
-        return await self._executer(self._historique, nom)
+        return await self._executer_lecture(self._historique, nom)
 
     async def modifier(self, nom: str, changements: dict[str, Any]) -> Competence:
         return await self._executer(self._modifier, nom, changements)

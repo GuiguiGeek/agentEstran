@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, ClassVar, TypeVar
 
 from sqlalchemy import Engine, select
+from sqlalchemy.dialects.sqlite import insert as insert_sqlite
 from sqlalchemy.orm import Session, sessionmaker
 
 from estran.interfaces.erreurs import ErreurPermanente
@@ -144,9 +145,11 @@ class JournalBoucleSQLite:
     def _deposer(self, session: Session, donnees: bytes, nature: str, media: str) -> str:
         """Range ``donnees`` dans le magasin et l'inscrit dans la table ``objet``."""
         e = self._magasin.deposer(donnees)
-        if session.scalar(select(Objet.id).where(Objet.empreinte == e)) is None:
-            session.add(Objet(empreinte=e, taille=len(donnees), nature=nature, type_media=media))
-            session.flush()
+        session.execute(
+            insert_sqlite(Objet)
+            .values(empreinte=e, taille=len(donnees), nature=nature, type_media=media)
+            .prefix_with("OR IGNORE")
+        )
         return e
 
     def _lire_json(self, e: str | None) -> Any:

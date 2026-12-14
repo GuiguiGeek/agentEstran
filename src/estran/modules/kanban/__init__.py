@@ -80,8 +80,9 @@ def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
     connexion_dbapi.isolation_level = None
 
 
-def _debut_immediat(connexion: Any) -> None:
-    connexion.exec_driver_sql("BEGIN IMMEDIATE")
+def _debut_transaction(connexion: Any) -> None:
+    mode = "IMMEDIATE" if connexion.info.get("immediat") else "DEFERRED"
+    connexion.exec_driver_sql(f"BEGIN {mode}")
 
 
 class KanbanSQLite:
@@ -100,7 +101,7 @@ class KanbanSQLite:
     ) -> None:
         self._moteur: Engine = creer_moteur(chemin)
         event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_immediat)
+        event.listen(self._moteur, "begin", _debut_transaction)
         self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
         self._niveaux = tuple(niveaux)
         self._plafond = plafond_escalades
@@ -124,10 +125,10 @@ class KanbanSQLite:
         return await asyncio.to_thread(self._dans_transaction, self._creer, carte)
 
     async def lire(self, id_carte: str) -> Carte:
-        return await asyncio.to_thread(self._dans_transaction, self._lire, id_carte)
+        return await asyncio.to_thread(self._dans_lecture, self._lire, id_carte)
 
     async def lister(self, projet: str | None = None, etat: EtatCarte | None = None) -> list[Carte]:
-        return await asyncio.to_thread(self._dans_transaction, self._lister, projet, etat)
+        return await asyncio.to_thread(self._dans_lecture, self._lister, projet, etat)
 
     async def modifier(
         self, id_carte: str, champs: dict[str, Any], *, acteur: Acteur = Acteur.PROPRIETAIRE,
@@ -179,7 +180,7 @@ class KanbanSQLite:
         await asyncio.to_thread(self._dans_transaction, self._liberer, id_carte, agent)
 
     async def eligible(self, agent: str, projet: str | None = None) -> bool:
-        return await asyncio.to_thread(self._dans_transaction, self._eligible, agent, projet)
+        return await asyncio.to_thread(self._dans_lecture, self._eligible, agent, projet)
 
     async def consigner(self, carte: Carte, agent: str) -> str:
         return await asyncio.to_thread(self._dans_transaction, self._consigner, carte, agent)
@@ -187,12 +188,21 @@ class KanbanSQLite:
     # --- Outils internes ------------------------------------------------------------------
 
     @contextmanager
-    def _transaction(self) -> Iterator[Session]:
-        with self._sessions.begin() as session:
-            yield session
+    def _transaction(self, *, ecriture: bool = True) -> Iterator[Session]:
+        with self._moteur.connect() as connexion:
+            connexion.info["immediat"] = ecriture
+            try:
+                with self._sessions(bind=connexion) as session, session.begin():
+                    yield session
+            finally:
+                connexion.info["immediat"] = False
 
     def _dans_transaction(self, operation: Callable[..., Any], *args: Any) -> Any:
-        with self._transaction() as session:
+        with self._transaction(ecriture=True) as session:
+            return operation(session, *args)
+
+    def _dans_lecture(self, operation: Callable[..., Any], *args: Any) -> Any:
+        with self._transaction(ecriture=False) as session:
             return operation(session, *args)
 
     @staticmethod
