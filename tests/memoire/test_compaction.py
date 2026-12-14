@@ -13,9 +13,11 @@ import pytest
 
 from estran.core.compaction import (
     BALISE_COMPACTION,
+    RESUME_MAX_CARACTERES,
     ArchiveMemoire,
     CompacteurModele,
     Compaction,
+    _fusionner_resumes,
     debut_variable,
     estimer_messages,
     grouper,
@@ -302,3 +304,62 @@ def test_sans_compacteur_ni_archive(puits: PuitsMemoire) -> None:
     resultat = run(c.reduire(contexte(6, taille=600), REGLES))
     assert len(resultat) < len(contexte(6))
     assert any(e.nom == "compaction.archive" for e in puits.evenements)
+
+
+def test_compaction_protege_thinkings_sans_bloquer_outils_volumineux(
+    memoire: MemoireSQLite,
+) -> None:
+    """Moins de 10 tours avec thinkings_conserves=10 : les outils volumineux sont compactés
+    sans toucher aux raisonnements assistant ni envoyer de groupes totalement protégés."""
+    reponse = json.dumps(
+        {
+            "resume": "Premiers résultats archivés.",
+            "elements": [
+                {"numero": 1, "decision": "retirer"},
+                {"numero": 2, "decision": "resumer", "resume": "Résumé outil 1."},
+            ],
+        }
+    )
+    generateur = FauxGenerateur(reponse)
+    compacteur = CompacteurModele(generateur, ArchiveMemoire(memoire))
+    # 4 tours < thinkings_conserves=10, avec gros résultats d'outils (600 caractères).
+    messages = contexte(4, taille=600)
+    regles = {**REGLES, "tours_recents": 2, "thinkings_conserves": 10}
+    r = run(compacteur.compacter(messages, regles))
+    # Les 4 raisonnements assistant restent, mais les 2 premiers résultats d'outils sont archivés.
+    assert [m.contenu for m in r.messages if m.role == "assistant"] == [
+        f"Raisonnement {i}" for i in range(4)
+    ]
+    outils = [str(m.contenu) for m in r.messages if m.role == "tool"]
+    assert outils[0].startswith("[résultat archivé")
+    assert outils[1].startswith("[résultat archivé") and "Résumé outil 1." in outils[1]
+    assert not outils[2].startswith("[résultat archivé")
+    assert r.retires == 2 and len(r.archives) == 2
+    assert estimer_messages(r.messages) < estimer_messages(messages)
+    # Une seconde passe n'envoie plus les groupes déjà archivés et protégés au modèle.
+    r2 = run(compacteur.compacter(r.messages, regles))
+    assert len(generateur.recus) == 1 and r2.messages == r.messages
+
+
+def test_fusionner_resumes_reste_borne() -> None:
+    corps = "ancien résumé détaillé\n" * 300
+    ancien = [msg("user", f"{BALISE_COMPACTION}\n{corps}</compaction>")]
+    fusionne = _fusionner_resumes([ancien], "Dernier point important.", ["[archive:A1]"])
+    contenu = str(fusionne.contenu)
+    assert "Dernier point important." in contenu
+    assert len(contenu) <= RESUME_MAX_CARACTERES + 300
+
+
+def test_tronquer_dichotomique_reduit_les_appels_compter(memoire: MemoireSQLite) -> None:
+    appels = 0
+
+    async def compter(ms: Sequence[MessageModele]) -> int:
+        nonlocal appels
+        appels += 1
+        return estimer_messages(ms)
+
+    messages = contexte(30, taille=300)
+    r = run(tronquer(messages, 1_500, compter, ArchiveMemoire(memoire), REGLES))
+    assert estimer_messages(r.messages) <= 1_500
+    assert r.retires > 0
+    assert appels <= 7  # O(log2(30)) au lieu de ~30 appels linéaires
