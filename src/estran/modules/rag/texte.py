@@ -101,30 +101,58 @@ class IndexTexteSQLite:
             self._vocabulaire = [ligne[0] for ligne in lignes]
         return self._vocabulaire
 
-    def _portions_des_termes(self, marques: list[str]) -> list[tuple[str, str]]:
+    def _portions_des_termes(
+        self, marques: list[str], source: str | None = None
+    ) -> list[tuple[str, str]]:
         def requete(c: sqlite3.Connection) -> list[tuple[str, str]]:
+            place = ",".join("?" * len(marques))
+            if source is not None:
+                return c.execute(
+                    "SELECT t.terme, t.portion_id FROM texte_terme t "
+                    f"JOIN rag_portion p ON p.id = t.portion_id "
+                    f"WHERE t.terme IN ({place}) AND p.source = ?",
+                    [*marques, source],
+                ).fetchall()
             return c.execute(
-                "SELECT terme, portion_id FROM texte_terme WHERE terme IN "
-                f"({','.join('?' * len(marques))})",
+                f"SELECT terme, portion_id FROM texte_terme WHERE terme IN ({place})",
                 marques,
             ).fetchall()
 
         return self.base.lire(requete)
 
-    def chercher_sync(self, requete: str, k: int, tolerance: int = 2) -> list[ResultatRecherche]:
+    def chercher_sync(
+        self,
+        requete: str,
+        k: int,
+        tolerance: int = 2,
+        *,
+        source: str | None = None,
+    ) -> list[ResultatRecherche]:
         liste = list(dict.fromkeys(termes(requete)))
         if not liste or k <= 0:
             return []
         scores: dict[str, float] = {}
 
         # Passe 1 : trigrammes, classés par bm25 ; sert aussi de départage.
-        lignes = self.base.lire(
-            lambda c: c.execute(
-                "SELECT portion_id FROM texte_fts WHERE texte_fts MATCH ? "
-                "ORDER BY bm25(texte_fts) LIMIT ?",
-                (_expression_fts(liste), CANDIDATS_FTS),
-            ).fetchall()
-        )
+        expr = _expression_fts(liste)
+        if source is not None:
+            lignes = self.base.lire(
+                lambda c: c.execute(
+                    "SELECT f.portion_id FROM texte_fts f "
+                    "JOIN rag_portion p ON p.id = f.portion_id "
+                    "WHERE texte_fts MATCH ? AND p.source = ? "
+                    "ORDER BY bm25(texte_fts) LIMIT ?",
+                    (expr, source, CANDIDATS_FTS),
+                ).fetchall()
+            )
+        else:
+            lignes = self.base.lire(
+                lambda c: c.execute(
+                    "SELECT portion_id FROM texte_fts WHERE texte_fts MATCH ? "
+                    "ORDER BY bm25(texte_fts) LIMIT ?",
+                    (expr, CANDIDATS_FTS),
+                ).fetchall()
+            )
         for rang, (portion_id,) in enumerate(lignes):
             scores[portion_id] = 0.5 * (1 - rang / CANDIDATS_FTS)
 
@@ -144,7 +172,7 @@ class IndexTexteSQLite:
                 ):
                     qualite = 1.0 - distance / (permis + 1)
                     approches[voisin] = max(approches.get(voisin, 0.0), qualite)
-            trouves = self._portions_des_termes(list(approches))
+            trouves = self._portions_des_termes(list(approches), source=source)
             par_portion = meilleures.setdefault(terme, {})
             for voisin, portion_id in trouves:
                 par_portion[portion_id] = max(par_portion.get(portion_id, 0.0), approches[voisin])
@@ -155,8 +183,17 @@ class IndexTexteSQLite:
         classes = sorted(scores.items(), key=lambda e: (-e[1], e[0]))[:k]
         return [ResultatRecherche(portion_id=p, score=round(s, 6)) for p, s in classes]
 
-    async def chercher(self, requete: str, k: int, tolerance: int = 2) -> list[ResultatRecherche]:
-        return await self.base.en_fond(lambda: self.chercher_sync(requete, k, tolerance))
+    async def chercher(
+        self,
+        requete: str,
+        k: int,
+        tolerance: int = 2,
+        *,
+        source: str | None = None,
+    ) -> list[ResultatRecherche]:
+        return await self.base.en_fond(
+            lambda: self.chercher_sync(requete, k, tolerance, source=source)
+        )
 
     def nombre_portions(self) -> int:
         return int(

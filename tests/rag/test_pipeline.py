@@ -151,3 +151,34 @@ def test_cli_sans_modele(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
 def test_jeu_de_reference_livre() -> None:
     jeu = charger_jeu(Path(__file__).resolve().parents[2] / "evals/rag/questions-estran.yaml")
     assert jeu.k == 10 and len(jeu.questions) >= 8
+
+
+def test_filtrage_par_source_retrouve_source_minoritaire(tmp_path: Path) -> None:
+    """50 documents très proches dans A et 2 dans B : rechercher(source='B') retrouve les 2."""
+    dossier_a = tmp_path / "source_a"
+    dossier_b = tmp_path / "source_b"
+    dossier_a.mkdir()
+    dossier_b.mkdir()
+    for i in range(50):
+        (dossier_a / f"doc_{i:02d}.md").write_text(
+            f"# Architecture Estran {i}\n\nArchitecture Estran SQLite kanban boucle {i}.\n",
+            encoding="utf-8",
+        )
+    (dossier_b / "guide_1.md").write_text(
+        "# Guide Estran B1\n\nArchitecture Estran SQLite spécifique à la source B (un).\n",
+        encoding="utf-8",
+    )
+    (dossier_b / "guide_2.md").write_text(
+        "# Guide Estran B2\n\nArchitecture Estran SQLite spécifique à la source B (deux).\n",
+        encoding="utf-8",
+    )
+    moteur = MoteurRag(tmp_path / "rag.db", FauxEmbedder())
+    try:
+        asyncio.run(moteur.indexer("A", ConnecteurDossier(dossier_a)))
+        asyncio.run(moteur.indexer("B", ConnecteurDossier(dossier_b)))
+        resultats = asyncio.run(moteur.rechercher("Architecture Estran SQLite", k=5, source="B"))
+        chemins = {r.portion.chemin for r in resultats}
+        assert chemins == {"guide_1.md", "guide_2.md"}
+        assert all(r.portion.source == "B" for r in resultats)
+    finally:
+        moteur.base.fermer()
