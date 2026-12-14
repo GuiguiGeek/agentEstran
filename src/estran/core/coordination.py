@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, Protocol
 
@@ -186,6 +186,7 @@ class Coordinateur:
         bail_s: int = 300,
         reveiller: Callable[[], None] | None = None,
         horloge: Callable[[], datetime] = _maintenant,
+        lire_resultat: Callable[[str], Awaitable[str | None]] | None = None,
     ) -> None:
         self.agent = agent
         self._bus = bus
@@ -197,6 +198,7 @@ class Coordinateur:
         self._bail_s = bail_s
         self._reveiller = reveiller
         self._horloge = horloge
+        self._lire_resultat = lire_resultat
         #: Carte déléguée → agent demandeur, pour imputer le coût (EF-COO-05).
         self._imputations: dict[str, str] = {}
         #: Dernier regard sur le kanban partagé (limité par ``intervalle_kanban_partage_s``).
@@ -212,6 +214,14 @@ class Coordinateur:
     def imputation(self, carte: str | None) -> str | None:
         """Agent à qui imputer le coût des appels faits pour ``carte`` (EF-COO-05)."""
         return self._imputations.get(carte) if carte else None
+
+    async def charger_imputations(self) -> None:
+        """Précharge les imputations des délégations en cours avant le démarrage des boucles."""
+        imputations: dict[str, str] = {}
+        for d in await self._registre.en_cours_pour(self.agent):
+            if d.carte_destinataire and d.demandeur != AUTEUR_PROPRIETAIRE:
+                imputations[d.carte_destinataire] = d.demandeur
+        self._imputations.update(imputations)
 
     # --- Cycle ----------------------------------------------------------------------------
 
@@ -399,7 +409,10 @@ class Coordinateur:
             except CarteIntrouvable:
                 continue
             if carte.etat in _ETATS_ISSUE:
-                await self._repondre(d, carte, carte.motif or "")
+                livrable = (
+                    await self._lire_resultat(carte.id) if self._lire_resultat is not None else None
+                )
+                await self._repondre(d, carte, livrable or carte.motif or "")
             elif d.demandeur != AUTEUR_PROPRIETAIRE:
                 imputations[carte.id] = d.demandeur
         self._imputations = imputations
@@ -409,7 +422,12 @@ class Coordinateur:
             except CarteIntrouvable:
                 continue
             if locale.etat in _ETATS_ISSUE:
-                await self._conclure_partagee(locale, locale.motif or "")
+                livrable = (
+                    await self._lire_resultat(locale.id)
+                    if self._lire_resultat is not None
+                    else None
+                )
+                await self._conclure_partagee(locale, livrable or locale.motif or "")
             else:
                 await self._registre.renouveler_carte(partagee.id, self.agent, self._bail_s)
 

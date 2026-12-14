@@ -82,17 +82,18 @@ class TravailleurAgent:
         self.config = config or ConfigSuperviseur()
         self.etat = EtatAgent.DEMARRAGE
         self._en_cours = 0
+        self._actifs = 0
         self.motif_suspension = ""
         self._envoyer = envoyer
         self._recharger = recharger
-        self._reveil = asyncio.Event()
+        self._generation_reveil = 0
+        self._reveils: set[asyncio.Event] = set()
         self._arret = asyncio.Event()
         self._delai_arret = self.config.delai_arret_s
         self._recharge_demandee = False
         self._suspendu = False
         self._attente = self.config.attente_min_s
         self.proactif = proactif
-        self._rien_a_faire = False
         self._interruption_proactive: asyncio.Event | None = None
         self._verification: asyncio.Future[None] | None = None
 
@@ -130,7 +131,7 @@ class TravailleurAgent:
         elif type_ == TypeMessage.REVEILLER:
             # Nouvelle carte probable : la recherche suivante repart du délai minimal.
             self._attente = self.config.attente_min_s
-        self._reveil.set()
+        self._signaler_reveil()
 
     def reveiller(self) -> None:
         """Nouvelle carte arrivée (délégation, kanban partagé) : chercher sans attendre."""
@@ -138,7 +139,12 @@ class TravailleurAgent:
         if self._interruption_proactive is not None:
             # Une session proactive en cours s'arrête si la carte est éligible (EF-PRO-03).
             self._verification = asyncio.ensure_future(self._verifier_proactif())
-        self._reveil.set()
+        self._signaler_reveil()
+
+    def _signaler_reveil(self) -> None:
+        self._generation_reveil += 1
+        for evenement in list(self._reveils):
+            evenement.set()
 
     def arreter(self, delai_s: float | None = None) -> None:
         """Arrêt propre demandé localement (signal, fin de l'entrée standard)."""
@@ -181,17 +187,24 @@ class TravailleurAgent:
             if self._recharge_demandee:  # une autre boucle finit sa carte : on l'attend
                 await self._patienter(self.config.attente_min_s)
                 continue
-            attente = await self._une_carte()
-            if attente > 0 and self._rien_a_faire and await self._session_proactive():
+            generation = self._generation_reveil
+            attente, rien_a_faire = await self._une_carte()
+            if (
+                attente > 0
+                and rien_a_faire
+                and self._actifs == 0
+                and await self._session_proactive()
+            ):
                 attente = 0
             if attente > 0:
-                await self._patienter(attente)
+                await self._patienter(attente, generation)
 
-    async def _une_carte(self) -> float:
-        """Traite au plus une carte ; rend l'attente avant la suivante."""
+    async def _une_carte(self) -> tuple[float, bool]:
+        """Traite au plus une carte ; rend ``(attente, rien_a_faire)``."""
         tache = asyncio.create_task(self.boucle.executer_une_carte())
         arret = asyncio.create_task(self._arret.wait())
         self._en_cours += 1
+        self._actifs += 1
         try:
             await asyncio.wait({tache, arret}, return_when=asyncio.FIRST_COMPLETED)
             if not tache.done():
@@ -203,23 +216,23 @@ class TravailleurAgent:
                     signaler("superviseur.interruption", delai_s=self._delai_arret)
                     with contextlib.suppress(asyncio.CancelledError, Exception):
                         await tache
-                    return 0
+                    return 0, False
         finally:
             arret.cancel()
             self._en_cours -= 1
+            self._actifs -= 1
         try:
             resultat = tache.result()
         except asyncio.CancelledError:
-            return 0
+            return 0, False
         except Exception as exc:  # une erreur imprévue ne doit pas tuer l'agent
-            self._rien_a_faire = False
             signaler("superviseur.erreur_boucle", statut=StatutEvenement.ERREUR, erreur=repr(exc))
-            return self._espacer()
-        return self._apres(resultat)
+            return self._espacer(), False
+        return self._apres(resultat), resultat is None
 
     async def _session_proactive(self) -> bool:
-        """Une session proactive si aucune n'est en cours ; vrai si elle a eu lieu."""
-        if self.proactif is None or self._interruption_proactive is not None:
+        """Une session proactive si aucune carte ni session n'est en cours ; vrai si menée."""
+        if self.proactif is None or self._interruption_proactive is not None or self._actifs > 0:
             return False
         if self._suspendu or self._arret.is_set() or self._recharge_demandee:
             return False
@@ -267,11 +280,12 @@ class TravailleurAgent:
             interruption.set()
 
     def _apres(self, resultat: ResultatBoucle | None) -> float:
-        self._rien_a_faire = resultat is None
         if resultat is None:
-            self._changer(EtatAgent.INACTIF)
+            if self._actifs == 0:
+                self._changer(EtatAgent.INACTIF)
             return self._espacer()
-        self._changer(EtatAgent.INACTIF)
+        if self._actifs == 0:
+            self._changer(EtatAgent.INACTIF)
         if resultat.statut is StatutBoucle.EN_COURS:
             # Modèles indisponibles ou conflit : la boucle reprendra de son dernier point.
             return self._espacer()
@@ -294,10 +308,18 @@ class TravailleurAgent:
         signaler("superviseur.suspension", statut=StatutEvenement.ERREUR, motif=motif)
         self._envoyer(TypeMessage.SUSPENDU, motif=motif)
 
-    async def _patienter(self, delai: float | None) -> None:
-        self._reveil.clear()
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(self._reveil.wait(), delai)
+    async def _patienter(self, delai: float | None, generation: int | None = None) -> None:
+        if self._arret.is_set():
+            return
+        if generation is not None and self._generation_reveil != generation:
+            return
+        evenement = asyncio.Event()
+        self._reveils.add(evenement)
+        try:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(evenement.wait(), delai)
+        finally:
+            self._reveils.discard(evenement)
 
     async def _appliquer_rechargement(self) -> None:
         self._recharge_demandee = False

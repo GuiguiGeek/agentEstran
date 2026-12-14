@@ -19,7 +19,7 @@ import json
 import shutil
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -27,6 +27,7 @@ from typing import Any
 from estran.core.appel_modeles import AppelModeles, ResultatAppel
 from estran.core.boucle import BoucleAgentique, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete
+from estran.core.compaction import CompacteurModele, Compaction
 from estran.core.config import ConfigEstran
 from estran.core.evenements import bus_du_processus, definir_bus, instrumenter
 from estran.core.multi_agents import ConfigAgents
@@ -42,9 +43,10 @@ from estran.core.sous_agents import (
     restreindre_outils,
 )
 from estran.interfaces.erreurs import ErreurConfiguration
+from estran.interfaces.modeles import Compacteur
 from estran.interfaces.outils import BacASable
 from estran.interfaces.stockage import JournalBoucle, Kanban, RegistreConsommation
-from estran.interfaces.types import Carte, EtatCarte, Recu, StatutBoucle
+from estran.interfaces.types import Carte, EtatCarte, MessageModele, Recu, StatutBoucle
 from estran.modules.bac_a_sable import creer_bac_a_sable
 from estran.modules.controle import RegistreConsommationSQLite
 from estran.modules.journal_boucle import JournalBoucleSQLite
@@ -146,14 +148,26 @@ async def executer_mission(
         systeme = detecter_systeme()
         dossier_parent = dossier.dossier_agent(mission.parent)
         bac = creer_bac_a_sable(config_outils.bac_a_sable, dossier_parent, systeme, None)
-        from estran.modules.superviseur.agent import _source_rag
+        from estran.modules.superviseur.agent import _source_rag, profil_modele
+
+        source_rag = _source_rag(
+            dossier, mission.parent, lambda: files.utiliser(EMBEDDING, mission.parent)
+        )
+        moteur_rag: list[Any] = []
+
+        def ouvrir_rag() -> Any:
+            assert source_rag is not None
+            if not moteur_rag:
+                moteur_rag.append(source_rag())
+            return moteur_rag[0]
+
+        if source_rag is not None:
+            a_fermer.append(lambda: moteur_rag[0].base.fermer() if moteur_rag else None)
 
         ressources = RessourcesOutils(
             agent=mission.parent, dossier_agent=dossier_parent, config=lambda: config_outils,
             systeme=systeme, bac=instrumenter(bac, BacASable),
-            rag=_source_rag(
-                dossier, mission.parent, lambda: files.utiliser(EMBEDDING, mission.parent)
-            ),
+            rag=ouvrir_rag if source_rag is not None else None,
             file_cpu=lambda: files.utiliser(CPU, mission.parent),
         )  # fmt: skip
         catalogue = construire_catalogue(ressources)
@@ -167,6 +181,27 @@ async def executer_mission(
             ),
             noms,
         )
+        archives_locales: dict[str, str] = {}
+
+        async def archiver_local(texte: str, _regles: dict[str, Any]) -> str | None:
+            ref = f"sa-{len(archives_locales) + 1}"
+            archives_locales[ref] = texte
+            return ref
+
+        async def compter(
+            messages: Sequence[MessageModele], ctx: dict[str, Any]
+        ) -> tuple[int, int]:
+            niveau = str(ctx.get("niveau") or mission.niveau or "standard")
+            return await appel.compter_pour_niveau(niveau, messages, mission.parent)
+
+        compaction = Compaction(
+            instrumenter(
+                CompacteurModele(generateur, archiver_local, agent=mission.parent), Compacteur
+            ),
+            archiver_local,
+            config.compaction,
+            compteur=compter,
+        )
         capture = _Capture()
         kanban = instrumenter(kanban_reel, Kanban)
         boucle = BoucleAgentique(
@@ -177,9 +212,13 @@ async def executer_mission(
             validateur=ValidateurModele(generateur, mission.parent),
             outils=[o for o in outils_catalogue if o.decrire()["nom"] in set(noms)],
             config=config.boucle,
+            compaction=compaction,
             politique=politique,
             budgets=budgets,
             coordination=capture,
+            profil_modele=lambda niveau, force: profil_modele(
+                appel.config, mission.parent, niveau, force
+            ),
         )
         id_carte = await kanban.creer(
             Carte(

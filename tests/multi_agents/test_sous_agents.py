@@ -379,3 +379,70 @@ def test_agent_assemble_avec_l_outil_sous_agent(dossier: DossierDonnees) -> None
         assert not {"sous_agent", "deleguer", "rappel"} & set(herites)
     finally:
         assemble.fermer()
+
+
+def test_sous_agent_branche_compaction_profil_et_ferme_rag(
+    dossier: DossierDonnees, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from estran.core.boucle import BoucleAgentique
+    from estran.modules.superviseur import agent as mod_agent
+    from estran.modules.superviseur import sous_agent as mod_sa
+
+    boucles_creees: list[BoucleAgentique] = []
+    rag_ferme = False
+
+    class FausseBase:
+        def fermer(self) -> None:
+            nonlocal rag_ferme
+            rag_ferme = True
+
+    class FauxRag:
+        base = FausseBase()
+
+        async def rechercher(self, *args: Any, **kwargs: Any) -> list[Any]:
+            return []
+
+        async def contexte(self, *args: Any, **kwargs: Any) -> str:
+            return ""
+
+    def faux_source_rag(*args: Any, **kwargs: Any) -> Any:
+        return lambda: FauxRag()
+
+    original_init = BoucleAgentique.__init__
+
+    def spy_init(self: BoucleAgentique, *args: Any, **kwargs: Any) -> None:
+        original_init(self, *args, **kwargs)
+        boucles_creees.append(self)
+
+    monkeypatch.setattr(mod_agent, "_source_rag", faux_source_rag)
+    monkeypatch.setattr(mod_sa, "BoucleAgentique", BoucleAgentique)
+    monkeypatch.setattr(BoucleAgentique, "__init__", spy_init)
+
+    # Déclencher l'ouverture paresseuse du RAG pendant la mission.
+    class FournisseurOuvreRag(FournisseurValide):
+        async def generer(
+            self,
+            messages: Sequence[MessageModele],
+            outils: Sequence[dict[str, Any]] = (),
+            parametres: dict[str, Any] | None = None,
+        ) -> ReponseModele:
+            if boucles_creees:
+                outil_rag = boucles_creees[0]._outils.get("chercher_documents")
+                if outil_rag is not None:
+                    await outil_rag.executer({"requete": "test"}, {"projet": "p"})
+            return await super().generer(messages, outils, parametres)
+
+    m = mission(outils=["chercher_documents"])
+    episode = run(
+        executer_mission(
+            m, dossier, ConfigEstran(),
+            charger_config_modeles(RACINE / "config/modeles.yaml", RACINE / "config/roles.yaml"),
+            ConfigPolitique(), ConfigBudgets(), ConfigOutils(), fournisseur=FournisseurOuvreRag,
+        )
+    )  # fmt: skip
+    assert episode.statut is StatutEpisode.REUSSI, episode.motif
+    assert len(boucles_creees) == 1
+    assert boucles_creees[0]._compaction is not None
+    assert boucles_creees[0]._profil_modele is not None
+    assert rag_ferme is True
+    assert not dossier_mission(dossier, "alpha", m.id).exists()

@@ -185,5 +185,25 @@ def test_agent_assemble_avec_le_catalogue_et_les_outils_mcp(tmp_path: Any) -> No
         permis = set(assemble.proactif.outils_permis("site"))
         assert {"mcp_calc_jeton", "lire_fichier"} <= permis
         assert "executer_commande" not in permis and "creer_carte" not in permis
+        assert assemble.boucle._descriptions["mcp_calc_jeton"]["origine"] == "mcp:calc"
     finally:
         assemble.fermer()
+
+
+def test_mcp_http_cree_et_ferme_client() -> None:
+    import httpx2
+
+    config = ServeurMcp(
+        transport="http", url="https://exemple.invalid/mcp", outils_exposes=["*"], delai_s=5
+    )
+    connexion = ConnexionMcp("distant", config, lambda _nom: None)
+    cible = connexion._cible()
+    assert cible is not None
+    client_http = connexion._client_http
+    assert isinstance(client_http, httpx2.AsyncClient)
+    assert not client_http.is_closed
+
+    # Simule une fin de _vivre (cible invalide) : le client HTTP doit être fermé et remis à None.
+    run(connexion._vivre(object()))
+    assert connexion._client_http is None
+    assert client_http.is_closed

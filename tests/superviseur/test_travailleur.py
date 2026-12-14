@@ -281,3 +281,137 @@ def test_ef_pla_04_reveil_relance_la_recherche() -> None:
         return boucle.appels
 
     assert asyncio.run(scenario()) >= 2
+
+
+def test_simultanees_une_carte_active_ne_passe_pas_inactif_ni_proactif() -> None:
+    """Avec simultanees=2 et 1 seule carte, le 2e fil libre ne passe pas en INACTIF ni proactif."""
+
+    class BoucleUneCarte(FausseBoucle):
+        def __init__(self) -> None:
+            super().__init__()
+            self.en_cours = asyncio.Event()
+            self.liberer = asyncio.Event()
+
+        async def executer_une_carte(self, projet: str | None = None) -> ResultatBoucle | None:
+            self.appels += 1
+            if self.appels == 1:
+                self.en_cours.set()
+                await self.liberer.wait()
+                return resultat(StatutBoucle.TERMINEE)
+            return None
+
+    class FauxProactif:
+        def __init__(self) -> None:
+            self.lancements = 0
+
+        async def lancer(self, interruption: asyncio.Event | None = None) -> object | None:
+            self.lancements += 1
+            return object()
+
+        async def carte_eligible(self) -> bool:
+            return False
+
+    async def scenario() -> tuple[list[str], int]:
+        boucle = BoucleUneCarte()
+        proactif = FauxProactif()
+        envois = Envois()
+        t = TravailleurAgent(boucle, envois, RAPIDE, simultanees=2, proactif=proactif)
+        tache = asyncio.create_task(t.executer())
+        await asyncio.wait_for(boucle.en_cours.wait(), 2)
+        await jusqu_a(lambda: boucle.appels >= 3)
+        etats_pendant = [
+            m["etat"] for m in envois.de_type(TypeMessage.BATTEMENT) if boucle.appels >= 2
+        ]
+        lancements_pendant = proactif.lancements
+        assert t.etat_publie is EtatAgent.ACTIF
+        boucle.liberer.set()
+        t.arreter()
+        await asyncio.wait_for(tache, 2)
+        return etats_pendant, lancements_pendant
+
+    etats, lancements = asyncio.run(scenario())
+    assert "actif" in etats
+    assert lancements == 0
+
+
+def test_agent_mutualise_embedder_et_moteur_rag(tmp_path: Any, monkeypatch: Any) -> None:
+    """Un seul Embedder et un seul MoteurRag partagés dans assembler(), fermés dans fermer()."""
+    from pathlib import Path
+
+    from estran.core.config import ConfigEstran
+    from estran.core.registre_modeles import charger_config_modeles
+    from estran.modules.rag import pipeline as mod_pipeline
+    from estran.modules.superviseur import agent as mod_agent
+    from estran.persistance import DossierDonnees, initialiser
+
+    racine = Path(__file__).resolve().parents[2]
+    dossier = DossierDonnees(tmp_path)
+    initialiser(dossier, ["principal"])
+
+    embedders_crees: list[Any] = []
+    moteurs_crees: list[Any] = []
+    bases_fermees: list[bool] = []
+
+    class FauxEmbedder:
+        identifiant = "faux"
+        dimension = 4
+
+        def __init__(self) -> None:
+            self.charges = 0
+
+        def charger(self) -> None:
+            self.charges += 1
+
+        async def vectoriser(self, textes: Any, *, requete: bool = False) -> list[list[float]]:
+            return [[0.0, 0.0, 0.0, 1.0] for _ in textes]
+
+    class FausseBase:
+        def fermer(self) -> None:
+            bases_fermees.append(True)
+
+    class FauxMoteurRag:
+        def __init__(self, chemin: Path, embedder: Any) -> None:
+            self.chemin = chemin
+            self.embedder = embedder
+            self.base = FausseBase()
+            moteurs_crees.append(self)
+
+        async def rechercher(self, *args: Any, **kwargs: Any) -> list[Any]:
+            return []
+
+        async def contexte(self, *args: Any, **kwargs: Any) -> str:
+            return ""
+
+        async def indexer(self, *args: Any, **kwargs: Any) -> Any:
+            return None
+
+    def faux_embedder(_dossier: DossierDonnees) -> FauxEmbedder:
+        e = FauxEmbedder()
+        embedders_crees.append(e)
+        return e
+
+    monkeypatch.setattr(mod_agent, "_embedder", faux_embedder)
+    monkeypatch.setattr(mod_pipeline, "MoteurRag", FauxMoteurRag)
+
+    assemble = mod_agent.assembler(
+        "principal",
+        dossier,
+        ConfigEstran(),
+        charger_config_modeles(racine / "config/modeles.yaml", racine / "config/roles.yaml"),
+        bacs_disponibles=["restreint"],
+    )
+    try:
+        # Un seul EmbedderONNX créé, et chercher_documents inscrit même sans rag.db existant.
+        assert len(embedders_crees) == 1
+        assert "chercher_documents" in assemble.boucle.noms_outils()
+        assert assemble.rag is not None
+        # Ouvrir le RAG via la fabrique ou surveillance_sources réutilise la même instance.
+        m1 = assemble.rag()
+        surv = mod_agent.surveillance_sources(
+            dossier, "principal", tmp_path, ouvrir_rag=assemble.rag
+        )
+        m2 = surv.moteur()
+        assert m1 is m2 and len(moteurs_crees) == 1
+    finally:
+        assemble.fermer()
+    assert bases_fermees == [True]

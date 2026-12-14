@@ -414,3 +414,30 @@ def test_le_kanban_partage_est_regarde_au_plus_une_fois_par_periode(monde: Monde
     monde.horloge.t += timedelta(seconds=periode + 1)
     run(beta.cycle())
     assert len(regards) == 2
+
+
+def test_reconciliation_delegation_apres_crash_renvoie_livrable_et_precharge_imputation(
+    monde: Monde,
+) -> None:
+    alpha = monde.agent("alpha")
+    beta = monde.agent("beta")
+    d = run(alpha.deleguer("beta", "Rapport", "Écrire le rapport"))
+    run(beta.relever())
+    assert d.requete is not None
+
+    # Nouveau coordinateur après redémarrage : charger_imputations() retrouve aussitôt le demandeur.
+    async def lire_livrable(id_carte: str) -> str | None:
+        return "Rapport complet produit par beta." if id_carte == d.requete else None
+
+    beta_reprise = monde.agent("beta")
+    beta_reprise._lire_resultat = lire_livrable
+    run(beta_reprise.charger_imputations())
+    assert beta_reprise.imputation(d.requete) == "alpha"
+
+    # Crash entre validation (TERMINE) et apres_cloture() : reconcilier() renvoie le vrai livrable.
+    monde.terminer("beta", d.requete)
+    run(beta_reprise.reconcilier())
+    run(alpha.relever())
+    lue = run(monde.registre.lire(d.requete))
+    assert lue is not None
+    assert lue.resultat == "Rapport complet produit par beta."
