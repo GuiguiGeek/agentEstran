@@ -18,6 +18,24 @@ function jeton(nom: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(`--estran-${nom}`).trim();
 }
 
+function useVersionTheme(): number {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const suivante = () => setVersion((v) => v + 1);
+    const lien = document.getElementById("feuille-theme");
+    lien?.addEventListener("load", suivante);
+    window.addEventListener("estran:theme", suivante);
+    const schema = window.matchMedia("(prefers-color-scheme: dark)");
+    schema.addEventListener("change", suivante);
+    return () => {
+      lien?.removeEventListener("load", suivante);
+      window.removeEventListener("estran:theme", suivante);
+      schema.removeEventListener("change", suivante);
+    };
+  }, []);
+  return version;
+}
+
 export const duree = (ms: number) =>
   ms >= 1000 ? `${(ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s` : `${Math.round(ms)} ms`;
 
@@ -51,12 +69,14 @@ export function VueChronologie() {
 function Couloirs({ spans, debut, fin }: { spans: SpanChrono[]; debut: string; fin: string }) {
   const toile = useRef<HTMLCanvasElement>(null);
   const [largeur, setLargeur] = useState(800);
+  const versionTheme = useVersionTheme();
   const couloirs = useMemo(
     () => [...new Set(spans.map((s) => `${s.agent || "superviseur"} · ${s.module}`))].sort(),
     [spans],
   );
   const t0 = new Date(debut).getTime();
   const t1 = new Date(fin).getTime();
+  const plage = Math.max(1, t1 - t0);
   const hauteur = couloirs.length * HAUTEUR_COULOIR + 24;
 
   useEffect(() => {
@@ -96,8 +116,8 @@ function Couloirs({ spans, debut, fin }: { spans: SpanChrono[]; debut: string; f
     const rang = new Map(couloirs.map((c, i) => [c, i]));
     for (const s of spans) {
       const i = rang.get(`${s.agent || "superviseur"} · ${s.module}`) ?? 0;
-      const x = MARGE_GAUCHE + ((new Date(s.debut).getTime() - t0) / (t1 - t0)) * utile;
-      const l = Math.max(2, (s.duree_ms / (t1 - t0)) * utile);
+      const x = MARGE_GAUCHE + ((new Date(s.debut).getTime() - t0) / plage) * utile;
+      const l = Math.max(2, (s.duree_ms / plage) * utile);
       const y = i * HAUTEUR_COULOIR + 4;
       if (s.statut === "erreur") {
         // Erreur : contour épais et barre creuse, lisible sans la couleur.
@@ -114,7 +134,7 @@ function Couloirs({ spans, debut, fin }: { spans: SpanChrono[]; debut: string; f
     ctx.fillText(dateLisible(debut), MARGE_GAUCHE, hauteur - 10);
     const fin_ = dateLisible(fin);
     ctx.fillText(fin_, largeur - ctx.measureText(fin_).width - 4, hauteur - 10);
-  }, [spans, couloirs, largeur, hauteur, t0, t1, debut, fin]);
+  }, [spans, couloirs, largeur, hauteur, t0, plage, debut, fin, versionTheme]);
 
   const ouvrir = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -123,8 +143,8 @@ function Couloirs({ spans, debut, fin }: { spans: SpanChrono[]; debut: string; f
     const couloir = couloirs[i];
     if (!couloir || x < MARGE_GAUCHE) return;
     const utile = largeur - MARGE_GAUCHE - 8;
-    const instant = t0 + ((x - MARGE_GAUCHE) / utile) * (t1 - t0);
-    const tolerance = (6 / utile) * (t1 - t0);
+    const instant = t0 + ((x - MARGE_GAUCHE) / utile) * plage;
+    const tolerance = (6 / utile) * plage;
     const touche = spans.find((s) => {
       if (`${s.agent || "superviseur"} · ${s.module}` !== couloir) return false;
       const d = new Date(s.debut).getTime();

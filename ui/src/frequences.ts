@@ -15,6 +15,7 @@ export const FREQUENCES_DEFAUT: Actualisation = {
 };
 
 let courantes: Actualisation = FREQUENCES_DEFAUT;
+let charge = false;
 let chargement: Promise<Actualisation> | null = null;
 const abonnes = new Set<(f: Actualisation) => void>();
 
@@ -25,13 +26,31 @@ export function chargerFrequences(): Promise<Actualisation> {
       publierFrequences(r.config.actualisation ?? FREQUENCES_DEFAUT);
       return courantes;
     })
-    .catch(() => courantes);
+    .catch(() => {
+      charge = true;
+      return courantes;
+    });
   return chargement;
 }
 
 export function publierFrequences(f: Actualisation): void {
   courantes = { ...FREQUENCES_DEFAUT, ...f };
+  charge = true;
   abonnes.forEach((x) => x(courantes));
+}
+
+/** Intervalle du flux SSE en secondes (null tant que le premier chargement n'a pas abouti). */
+export function useFluxS(): number | null {
+  const [fluxS, setFluxS] = useState<number | null>(() => (charge ? courantes.flux_s : null));
+  useEffect(() => {
+    const maj = (f: Actualisation) => setFluxS(f.flux_s);
+    abonnes.add(maj);
+    void chargerFrequences().then((f) => setFluxS(f.flux_s));
+    return () => {
+      abonnes.delete(maj);
+    };
+  }, []);
+  return fluxS;
 }
 
 /** Période d'actualisation d'une page, en millisecondes. */

@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { ReactNode } from "react";
 import { api } from "./api";
 import type { Etat, Span } from "./api";
-import { chargerFrequences } from "./frequences";
+import { useFluxS } from "./frequences";
 
 type Ecouteur = {
   journal?: (spans: Span[]) => void;
@@ -36,6 +36,7 @@ export function FournisseurDirect({ children }: { children: ReactNode }) {
   const [connecte, setConnecte] = useState(false);
   const [alertesOuvertes, setAlertesOuvertes] = useState(0);
   const [annonce, setAnnonce] = useState("");
+  const fluxS = useFluxS();
   const ecouteurs = useRef(new Set<Ecouteur>());
   const enAttente = useRef<string[]>([]);
   const minuterie = useRef<number | undefined>(undefined);
@@ -67,40 +68,34 @@ export function FournisseurDirect({ children }: { children: ReactNode }) {
       .alertes()
       .then((r) => setAlertesOuvertes(r.actives.length))
       .catch(() => undefined);
-    let source: EventSource | null = null;
-    let ferme = false;
-    void chargerFrequences().then((f) => {
-      if (ferme) return;
-      source = ouvrirFlux(f.flux_s);
-    });
-    const ouvrirFlux = (intervalle: number): EventSource => {
-      const source = new EventSource(`/api/flux?intervalle=${encodeURIComponent(intervalle)}`);
-      source.onopen = () => setConnecte(true);
-      source.onerror = () => setConnecte(false);
-      source.addEventListener("etat", (e) => {
-        setEtat(JSON.parse((e as MessageEvent<string>).data) as Etat);
-        setErreurEtat(null);
-      });
-      source.addEventListener("journal", (e) => {
-        const { spans } = JSON.parse((e as MessageEvent<string>).data) as { spans: Span[] };
-        ecouteurs.current.forEach((x) => x.journal?.(spans));
-      });
-      source.addEventListener("kanban", (e) => {
-        const { agent } = JSON.parse((e as MessageEvent<string>).data) as { agent: string };
-        ecouteurs.current.forEach((x) => x.kanban?.(agent));
-      });
-      source.addEventListener("alertes", (e) => {
-        const { actives } = JSON.parse((e as MessageEvent<string>).data) as { actives: number };
-        setAlertesOuvertes(actives);
-        ecouteurs.current.forEach((x) => x.alertes?.());
-      });
-      return source;
-    };
-    return () => {
-      ferme = true;
-      source?.close();
-    };
   }, []);
+
+  useEffect(() => {
+    if (fluxS === null) return undefined;
+    const source = new EventSource(`/api/flux?intervalle=${encodeURIComponent(fluxS)}`);
+    source.onopen = () => setConnecte(true);
+    source.onerror = () => setConnecte(false);
+    source.addEventListener("etat", (e) => {
+      setEtat(JSON.parse((e as MessageEvent<string>).data) as Etat);
+      setErreurEtat(null);
+    });
+    source.addEventListener("journal", (e) => {
+      const { spans } = JSON.parse((e as MessageEvent<string>).data) as { spans: Span[] };
+      ecouteurs.current.forEach((x) => x.journal?.(spans));
+    });
+    source.addEventListener("kanban", (e) => {
+      const { agent } = JSON.parse((e as MessageEvent<string>).data) as { agent: string };
+      ecouteurs.current.forEach((x) => x.kanban?.(agent));
+    });
+    source.addEventListener("alertes", (e) => {
+      const { actives } = JSON.parse((e as MessageEvent<string>).data) as { actives: number };
+      setAlertesOuvertes(actives);
+      ecouteurs.current.forEach((x) => x.alertes?.());
+    });
+    return () => {
+      source.close();
+    };
+  }, [fluxS]);
 
   return (
     <ContexteDirect.Provider value={{ etat, erreurEtat, connecte, alertesOuvertes, ecouter, annoncer }}>

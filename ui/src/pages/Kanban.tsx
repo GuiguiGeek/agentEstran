@@ -81,7 +81,10 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
             label="Agent"
             options={agents.map((a) => ({ id: a, libelle: a }))}
             valeur={courant}
-            onChange={setAgent}
+            onChange={(v) => {
+              setAgent(v);
+              setProjet(TOUS);
+            }}
           />
         ) : null}
         <Liste
