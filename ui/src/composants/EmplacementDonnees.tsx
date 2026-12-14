@@ -87,8 +87,8 @@ export function EmplacementDonnees({
     setEnCours(true);
     setErreur(null);
     try {
-      if (apresChoix) await apresChoix();
       const r = await emplacement.deplacer(verification.cible);
+      if (apresChoix) await apresChoix();
       setRedemarrage(r.redemarrage);
       onDemande?.();
       if (r.redemarrage !== "manuel") attendreRedemarrage();
