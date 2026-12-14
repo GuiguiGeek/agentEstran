@@ -358,3 +358,10 @@ def test_cli_alertes_noms_regles_couvre_sauvegarde() -> None:
 
     assert "sauvegarde" in NOMS_REGLES
     assert set(type(ConfigAlertes().regles).model_fields) <= set(NOMS_REGLES)
+
+
+def test_taux_erreurs_chemin_avec_diese(tmp_path: Path) -> None:
+    dossier = DossierDonnees(tmp_path / "donnees #1")
+    initialiser(dossier, [])
+    debut = datetime.now(UTC)
+    assert taux_erreurs(dossier.telemetrie_db, debut - timedelta(minutes=5)) == []
