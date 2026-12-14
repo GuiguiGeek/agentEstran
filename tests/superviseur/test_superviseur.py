@@ -377,8 +377,7 @@ def test_reconcilier_arrete_agents_en_parallele() -> None:
         tache = demarrer(sup)
         await jusqu_a(
             lambda: all(
-                sup.etat.agents.get(n) is not None
-                and sup.etat.agents[n].etat is EtatAgent.INACTIF
+                sup.etat.agents.get(n) is not None and sup.etat.agents[n].etat is EtatAgent.INACTIF
                 for n in ("a1", "a2", "a3")
             )
         )
