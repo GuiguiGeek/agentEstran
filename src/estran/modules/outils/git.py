@@ -285,6 +285,8 @@ class GitPreparer(_OutilGit):
             git.dossier_git.mkdir(parents=True, exist_ok=True)
             await git("init", "-q", f"--initial-branch={branche}")
             await git("remote", "add", "origin", depot.url)
+        else:
+            await git("remote", "set-url", "origin", depot.url)
         await git(
             "fetch", "-q", "--no-tags", "origin", f"+refs/heads/{base}:refs/remotes/origin/{base}",
             delai=DELAI_RESEAU_S,
@@ -350,8 +352,16 @@ class GitEtat(_OutilGit):
         if fichier:
             if fichier.startswith(("-", "/")) or ".." in Path(fichier).parts:
                 raise ErreurPermanente(f"Chemin invalide : « {fichier} ».")
-            await git("add", "-N", "--", fichier, verifier=False)
-            _, diff, _ = await git("diff", "HEAD", "--", fichier)
+            suivi = (await git("ls-files", "--error-unmatch", "--", fichier, verifier=False))[0]
+            if suivi != 0:
+                cible = (git.arbre / fichier).resolve()
+                if not cible.is_relative_to(git.arbre.resolve()) or not cible.is_file():
+                    return baliser("diff_git", "(aucun changement)", fichier=fichier)
+                contenu = cible.read_text(encoding="utf-8", errors="replace")
+                lignes = "\n".join(f"+{ligne}" for ligne in contenu.splitlines())
+                diff = f"--- /dev/null\n+++ b/{fichier}\n{lignes}"
+            else:
+                _, diff, _ = await git("diff", "HEAD", "--", fichier)
             return baliser("diff_git", _tronquer(diff) or "(aucun changement)", fichier=fichier)
         branche = await self._branche(git)
         _, statut, _ = await git("status", "--porcelain=v1", "--untracked-files=all")

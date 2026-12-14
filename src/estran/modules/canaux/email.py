@@ -166,12 +166,14 @@ class CanalEmail:
                 boite.select("INBOX")
                 _, donnees = boite.search(None, "UNSEEN")
                 for numero in (donnees[0] or b"").split():
-                    _, brut = boite.fetch(numero.decode(), "(RFC822)")
+                    ident = numero.decode()
+                    _, brut = boite.fetch(ident, "(BODY.PEEK[])")
                     contenu = brut[0][1] if brut and isinstance(brut[0], tuple) else None
                     if isinstance(contenu, bytes):
                         message = email.message_from_bytes(contenu, policy=email.policy.default)
                         entrant = self._lire(message)
                         if entrant is not None:
+                            boite.store(ident, "+FLAGS", "\\Seen")
                             recus.append(entrant)
         except imaplib.IMAP4.error as exc:
             raise ErreurConfiguration(f"E-mail : relève IMAP refusée ({exc}).") from exc
@@ -184,7 +186,7 @@ class CanalEmail:
         domaine = expediteur.rpartition("@")[2]
         entetes = [str(e) for e in message.get_all("Authentication-Results") or []]
         if expediteur not in self._autorisees or (
-            self._exiger_authentification and not authentifie(entetes, domaine)
+            self._exiger_authentification and not authentifie(entetes[:1], domaine)
         ):
             signaler(
                 "canal.refuse", canal=self.nom, auteur=expediteur, statut=StatutEvenement.ERREUR

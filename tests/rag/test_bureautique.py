@@ -91,3 +91,24 @@ def test_extraire_et_types() -> None:
     assert extraire(docx(), "docx")[1] == "markdown"  # type: ignore[index]
     assert extraire("é".encode(), "texte") == ("é", "texte")
     assert extraire(b"\x00\x01", "texte") is None
+
+
+def test_tableau_odf_borne_colonnes_et_repete_lignes_non_vides() -> None:
+    import xml.etree.ElementTree as ET
+
+    from estran.modules.rag.bureautique import COLONNES_MAX, _tableau_odf
+
+    xml = (
+        '<table:table xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+        'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+        '<table:table-row table:number-rows-repeated="3">'
+        '<table:table-cell table:number-columns-repeated="999999">'
+        "<text:p>A</text:p></table:table-cell>"
+        "</table:table-row>"
+        "</table:table>"
+    )
+    rendu = _tableau_odf(ET.fromstring(xml))
+    lignes = [ligne for ligne in rendu.splitlines() if ligne.startswith("|")]
+    # En-tête + séparateur + 2 lignes répétées restantes = 4 lignes (3 lignes de données).
+    assert len(lignes) == 4
+    assert lignes[0].count("A") == COLONNES_MAX

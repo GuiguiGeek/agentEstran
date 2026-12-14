@@ -218,3 +218,45 @@ def test_catalogue(ressources: RessourcesOutils, tmp_path: Path) -> None:
     )
     noms = {o.decrire()["nom"] for o in construire_catalogue(sans_depot).outils()}
     assert not any(n.startswith("git_") for n in noms)
+
+
+def test_git_etat_sans_mutation_index_et_mise_a_jour_origin(
+    distant: Path, ressources: RessourcesOutils, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ctx = {"carte": "C85", "projet": "p"}
+    run(GitPreparer(ressources).executer({"depot": "projet"}, ctx))
+    arbre = GitPreparer(ressources)._git("projet", ressources.config().depots["projet"], ctx).arbre
+    (arbre / "nouveau.txt").write_text("ligne 1\nligne 2\n", encoding="utf-8")
+
+    # git_etat sur fichier non suivi ne doit pas modifier l'index (pas de git add -N).
+    diff = run(GitEtat(ressources).executer({"depot": "projet", "fichier": "nouveau.txt"}, ctx))
+    assert "+ligne 1" in diff
+    etat = run(GitEtat(ressources).executer({"depot": "projet"}, ctx))
+    assert "?? nouveau.txt" in etat
+
+    # Changer l'URL du dépôt dans la config et relancer GitPreparer met à jour origin.
+    nouvelle_url = "https://github.com/moi/projet-v2"
+    origine = module_git._Git._commande
+
+    def commande_v2(self: Any, arguments: tuple[str, ...]) -> list[str]:
+        ligne = origine(self, arguments)
+        return [
+            ligne[0], "-c", f"url.file://{distant}.insteadOf={nouvelle_url}", *ligne[1:]
+        ]  # fmt: skip
+
+    monkeypatch.setattr(module_git._Git, "_commande", commande_v2)
+    ancien_cfg = ressources.config()
+    depot_v2 = ancien_cfg.depots["projet"].model_copy(update={"url": nouvelle_url})
+    cfg2 = ancien_cfg.model_copy(update={"depots": {"projet": depot_v2}})
+    res2 = RessourcesOutils(
+        agent=ressources.agent,
+        dossier_agent=ressources.dossier_agent,
+        config=lambda: cfg2,
+        systeme=ressources.systeme,
+        lire_secret=ressources.lire_secret,
+    )
+    (arbre / "nouveau.txt").unlink()
+    run(GitPreparer(res2).executer({"depot": "projet"}, ctx))
+    git = GitPreparer(res2)._git("projet", depot_v2, ctx)
+    _, url_lue, _ = run(git("config", "--get", "remote.origin.url"))
+    assert url_lue.strip() == nouvelle_url

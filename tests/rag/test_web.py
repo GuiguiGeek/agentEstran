@@ -177,10 +177,55 @@ def serveur(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
 
 
 def test_vrai_serveur_http(serveur: str) -> None:
-    c = ConnecteurWeb([serveur + "index.html"], delai=0)
+    c = ConnecteurWeb([serveur + "index.html"], delai=0, bloquer_adresses_privees=False)
     assert sorted(u for u, _ in tout(c.detecter_changements())) == [
         serveur + "index.html", serveur + "page.html"
     ]  # fmt: skip
     # SimpleHTTPRequestHandler gère If-Modified-Since : deuxième passage sans changement.
     assert tout(c.detecter_changements()) == []
-    assert recuperer_http(serveur + "absente.html", {}).statut == 404
+    assert (
+        recuperer_http(serveur + "absente.html", {}, bloquer_adresses_privees=False).statut == 404
+    )
+
+
+def test_anti_ssrf_et_redirection_hors_perimetre(serveur: str) -> None:
+    with pytest.raises(OSError, match="privée"):
+        recuperer_http(serveur + "index.html", {})
+
+    # Redirection vers un autre domaine ignorée par ConnecteurWeb.
+    def redirige(url: str, entetes: object) -> ReponseWeb:
+        return ReponseWeb(
+            200, {"Content-Type": "text/html"}, b"<h1>Autre</h1>", "https://ailleurs.ex/page"
+        )
+
+    c = ConnecteurWeb(["https://doc.ex/"], delai=0, respecter_robots=False, recuperer=redirige)
+    assert tout(c.detecter_changements()) == []
+
+
+def test_chercher_web_capture_erreurs_http_en_erreur_temporaire(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    from estran.core.outils import ConfigOutils, ConfigWeb
+    from estran.interfaces.erreurs import ErreurTemporaire
+    from estran.modules.outils.base import RessourcesOutils
+    from estran.modules.outils.web import ChercherWeb
+
+    def repondre_503(requete: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, text="indisponible")
+
+    def repondre_erreur(requete: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refusé", request=requete)
+
+    for transport in (httpx.MockTransport(repondre_503), httpx.MockTransport(repondre_erreur)):
+        cfg = ConfigOutils(web=ConfigWeb(moteur="searxng", searxng_url="https://search.ex"))
+        res = RessourcesOutils(
+            agent="a", dossier_agent=tmp_path, config=lambda c=cfg: c, systeme="linux"
+        )
+        outil = ChercherWeb(res)
+        monkeypatch.setattr(
+            outil, "_client", lambda _c, t=transport: httpx.AsyncClient(transport=t)
+        )
+        with pytest.raises(ErreurTemporaire):
+            asyncio.run(outil.executer({"requete": "estran"}, {}))

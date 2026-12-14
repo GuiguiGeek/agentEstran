@@ -250,20 +250,31 @@ def _blocs_odf(element: ET.Element) -> Iterator[str]:
             yield from _blocs_odf(enfant)
 
 
-def _tableau_odf(table: ET.Element, lignes_max: int = 2000) -> str:
+COLONNES_MAX = 200
+
+
+def _tableau_odf(
+    table: ET.Element, lignes_max: int = 2000, colonnes_max: int = COLONNES_MAX
+) -> str:
     lignes: list[list[str]] = []
     for ligne in table.iter(TABLE + "table-row"):
-        repetition = min(int(ligne.get(TABLE + "number-rows-repeated", "1")), 1)
         cellules: list[str] = []
         for cellule in ligne:
             if cellule.tag not in (TABLE + "table-cell", TABLE + "covered-table-cell"):
                 continue
+            restantes = colonnes_max - len(cellules)
+            if restantes <= 0:
+                break
             texte = "\n".join(_texte_odf(p) for p in cellule.iter(TEXT + "p"))
-            # Les cellules vides répétées (jusqu'à la fin de la feuille) sont ignorées.
-            fois = int(cellule.get(TABLE + "number-columns-repeated", "1"))
-            cellules.extend([texte] * (fois if texte else min(fois, 1)))
+            # Les cellules vides répétées (jusqu'à la fin de la feuille) sont ignorées,
+            # et les cellules non vides répétées sont bornées (anti-OOM).
+            fois = max(1, int(cellule.get(TABLE + "number-columns-repeated", "1")))
+            nb = min(fois, restantes) if texte else min(fois, 1, restantes)
+            cellules.extend([texte] * nb)
         while cellules and not cellules[-1].strip():
             cellules.pop()
+        rep_brute = max(1, int(ligne.get(TABLE + "number-rows-repeated", "1")))
+        repetition = min(rep_brute, max(0, lignes_max - len(lignes))) if cellules else 1
         lignes.extend([cellules] * repetition)
         if len(lignes) >= lignes_max:
             break

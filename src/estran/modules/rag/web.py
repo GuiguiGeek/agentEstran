@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -28,6 +29,7 @@ from typing import Any, ClassVar
 from urllib.parse import urldefrag, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
+from estran.modules.bac_a_sable.mandataire import adresse_publique
 from estran.modules.rag.connecteurs import CREE, MODIFIE, SUPPRIME
 from estran.modules.rag.extraction import TAILLE_MAX_BUREAUTIQUE
 
@@ -68,11 +70,53 @@ class ReponseWeb:
 Recuperer = Callable[[str, Mapping[str, str]], ReponseWeb]
 
 
-def recuperer_http(url: str, entetes: Mapping[str, str], delai_max: float = 30) -> ReponseWeb:
+def _verifier_hote_public(url: str) -> None:
+    """Refuse toute URL pointant vers une adresse privée, locale ou non résolue (anti-SSRF)."""
+    morceaux = urlsplit(url)
+    hote = morceaux.hostname
+    if not hote:
+        raise OSError(f"URL sans hôte : {url}")
+    port = morceaux.port or (443 if morceaux.scheme == "https" else 80)
+    infos = socket.getaddrinfo(hote, port, type=socket.SOCK_STREAM)
+    adresses = [str(info[4][0]) for info in infos]
+    if not adresses or not all(adresse_publique(a) for a in adresses):
+        raise OSError(f"Adresse privée ou non publique refusée : {hote}")
+
+
+class _RedirectionPublique(urllib.request.HTTPRedirectHandler):
+    """Vérifie chaque saut de redirection avant de le suivre (anti-SSRF)."""
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        _verifier_hote_public(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def recuperer_http(
+    url: str,
+    entetes: Mapping[str, str],
+    delai_max: float = 30,
+    *,
+    bloquer_adresses_privees: bool = True,
+) -> ReponseWeb:
     """GET par urllib (proxy du système respecté) ; 304 et erreurs HTTP rendues en statut."""
+    if bloquer_adresses_privees:
+        _verifier_hote_public(url)
     requete = urllib.request.Request(url, headers=dict(entetes))
+    ouvreur = (
+        urllib.request.build_opener(_RedirectionPublique())
+        if bloquer_adresses_privees
+        else urllib.request.build_opener()
+    )
     try:
-        with urllib.request.urlopen(requete, timeout=delai_max) as reponse:
+        with ouvreur.open(requete, timeout=delai_max) as reponse:
             contenu = reponse.read(TAILLE_MAX_BUREAUTIQUE + 1)
             return ReponseWeb(reponse.status, dict(reponse.headers), contenu, reponse.url)
     except urllib.error.HTTPError as erreur:
@@ -132,6 +176,7 @@ class ConnecteurWeb:
     pages_max: int = 200
     delai: float = 1.0
     respecter_robots: bool = True
+    bloquer_adresses_privees: bool = True
     recuperer: Recuperer = recuperer_http
     attendre: Callable[[float], None] = time.sleep
     etat: dict[str, Any] = field(default_factory=dict)
@@ -152,7 +197,12 @@ class ConnecteurWeb:
         if attente > 0:
             self.attendre(attente)
         self._derniere = time.monotonic()
-        return self.recuperer(url, {"User-Agent": AGENT_UTILISATEUR, **(entetes or {})})
+        tous_entetes = {"User-Agent": AGENT_UTILISATEUR, **(entetes or {})}
+        if self.recuperer is recuperer_http:
+            return recuperer_http(
+                url, tous_entetes, bloquer_adresses_privees=self.bloquer_adresses_privees
+            )
+        return self.recuperer(url, tous_entetes)
 
     def _autorise_par_robots(self, url: str) -> bool:
         if not self.respecter_robots:
@@ -208,6 +258,8 @@ class ConnecteurWeb:
             except OSError:
                 en_erreur.add(url)
                 continue
+            if reponse.url and not self.dans_le_perimetre(reponse.url):
+                continue
             if reponse.statut == 304 and connu:
                 liens = connu.get("liens", [])
             elif reponse.statut == 200:
@@ -260,6 +312,8 @@ class ConnecteurWeb:
         if url in self._contenus:
             return self._contenus[url]
         reponse = self._get(url)
+        if reponse.url and not self.dans_le_perimetre(reponse.url):
+            raise OSError(f"Redirection hors périmètre : {reponse.url}")
         if reponse.statut != 200:
             raise OSError(f"HTTP {reponse.statut} pour {url}")
         return reponse.contenu

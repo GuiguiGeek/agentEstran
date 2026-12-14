@@ -260,6 +260,8 @@ class IndexHashtags:
         hashtags: Sequence[str],
         k: int,
         supplementaires: Mapping[str, float] | None = None,
+        *,
+        source: str | None = None,
     ) -> list[ResultatRecherche]:
         """``supplementaires`` : hashtags voisins (sémantiques) et leur poids, de 0 à 1."""
         vocabulaire = self.vocabulaire()
@@ -288,13 +290,24 @@ class IndexHashtags:
         if not cibles:
             return []
         marques = list(cibles)
-        lignes = self.base.lire(
-            lambda c: c.execute(
-                "SELECT hashtag, portion_id, rang FROM hashtag_portion WHERE hashtag IN "
-                f"({','.join('?' * len(marques))})",
-                marques,
-            ).fetchall()
-        )
+        place = ",".join("?" * len(marques))
+        if source is not None:
+            lignes = self.base.lire(
+                lambda c: c.execute(
+                    "SELECT hp.hashtag, hp.portion_id, hp.rang FROM hashtag_portion hp "
+                    "JOIN rag_portion p ON p.id = hp.portion_id "
+                    f"WHERE hp.hashtag IN ({place}) AND p.source = ?",
+                    [*marques, source],
+                ).fetchall()
+            )
+        else:
+            lignes = self.base.lire(
+                lambda c: c.execute(
+                    f"SELECT hashtag, portion_id, rang FROM hashtag_portion "
+                    f"WHERE hashtag IN ({place})",
+                    marques,
+                ).fetchall()
+            )
         scores: dict[str, float] = {}
         for hashtag, portion_id, rang in lignes:
             idf = math.log(1 + total / vocabulaire[hashtag])
@@ -309,5 +322,9 @@ class IndexHashtags:
         hashtags: Sequence[str],
         k: int,
         supplementaires: Mapping[str, float] | None = None,
+        *,
+        source: str | None = None,
     ) -> list[ResultatRecherche]:
-        return await self.base.en_fond(lambda: self.chercher_sync(hashtags, k, supplementaires))
+        return await self.base.en_fond(
+            lambda: self.chercher_sync(hashtags, k, supplementaires, source=source)
+        )

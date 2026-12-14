@@ -29,10 +29,18 @@ class CanalSecours:
 
     __contrats_implementes__: ClassVar[dict[str, str]] = {"Canal": "0.2.0"}
 
-    def __init__(self, canaux: Sequence[Canal]) -> None:
+    def __init__(
+        self,
+        canaux: Sequence[Canal],
+        *,
+        delai_reconnexion_s: float = 2.0,
+        delai_reconnexion_max_s: float = 60.0,
+    ) -> None:
         if not canaux:
             raise ValueError("Au moins un canal est nécessaire.")
         self.canaux = list(canaux)
+        self._delai_reconnexion_s = delai_reconnexion_s
+        self._delai_reconnexion_max_s = delai_reconnexion_max_s
 
     @property
     def nom(self) -> str:
@@ -63,8 +71,23 @@ class CanalSecours:
         file: asyncio.Queue[MessageEntrant] = asyncio.Queue()
 
         async def relayer(canal: Canal) -> None:
-            async for message in canal.recevoir():
-                await file.put(message)
+            delai = self._delai_reconnexion_s
+            while True:
+                try:
+                    async for message in canal.recevoir():
+                        delai = self._delai_reconnexion_s
+                        await file.put(message)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    signaler(
+                        "canal.recevoir",
+                        canal=canal.nom,
+                        statut=StatutEvenement.ERREUR,
+                        erreur=str(exc),
+                    )
+                await asyncio.sleep(delai)
+                delai = min(delai * 2, self._delai_reconnexion_max_s)
 
         taches = [asyncio.create_task(relayer(c)) for c in self.canaux]
         try:

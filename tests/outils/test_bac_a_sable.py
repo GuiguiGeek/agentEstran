@@ -233,7 +233,7 @@ def test_mandataire_jeton_liste_blanche_et_tunnel(monkeypatch: pytest.MonkeyPatc
 
         serveur = await asyncio.start_server(echo, "127.0.0.1", 0)
         port_echo = serveur.sockets[0].getsockname()[1]
-        mandataire = MandataireFiltrant(["autorise.test"])
+        mandataire = MandataireFiltrant(["autorise.test"], ports_autorises={80, 443, port_echo})
         await mandataire.demarrer()
 
         async def resoudre(hote: str, port: int) -> str | None:
@@ -266,3 +266,61 @@ def test_mandataire_jeton_liste_blanche_et_tunnel(monkeypatch: pytest.MonkeyPatc
 
 def test_mandataire_refuse_les_adresses_privees() -> None:
     assert run(MandataireFiltrant._resoudre("localhost", 80)) is None
+
+
+def test_mandataire_analyse_connect_et_filtre_les_ports(monkeypatch: pytest.MonkeyPatch) -> None:
+    from estran.modules.bac_a_sable.mandataire import _analyser_connect
+
+    assert _analyser_connect("exemple.org") == ("exemple.org", 443)
+    assert _analyser_connect("exemple.org:8443") == ("exemple.org", 8443)
+    assert _analyser_connect("[2001:db8::1]:443") == ("2001:db8::1", 443)
+    assert _analyser_connect("[2001:db8::1]") == ("2001:db8::1", 443)
+    assert _analyser_connect("") is None
+
+    async def scenario() -> bytes:
+        mandataire = MandataireFiltrant(["autorise.test"])
+        await mandataire.demarrer()
+        jeton = base64.b64encode(f"estran:{mandataire.jeton}".encode()).decode()
+        auth = f"Proxy-Authorization: Basic {jeton}\r\n"
+        try:
+            return await _demande(
+                mandataire.port, f"CONNECT autorise.test:22 HTTP/1.1\r\n{auth}\r\n"
+            )
+        finally:
+            await mandataire.arreter()
+
+    assert run(scenario()).startswith(b"HTTP/1.1 403")
+
+
+def test_relais_half_close_et_python_gele(monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+    import sys
+
+    from estran.modules.bac_a_sable.mecanismes import RELAIS, _python_relais
+
+    assert "SHUT_WR" in RELAIS and "SHUT_RDWR" not in RELAIS
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(shutil, "which", lambda _nom: None)
+    with pytest.raises(ErreurConfiguration, match="Python"):
+        _python_relais()
+
+
+def test_processus_conserve_tampon_sur_timeout_vidange(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from estran.modules.bac_a_sable import processus as mod_proc
+
+    async def scenario() -> Any:
+        lecteur = asyncio.StreamReader()
+        lecteur.feed_data(b"debut utile\n")
+        tampon = bytearray()
+        tache = asyncio.create_task(mod_proc._lire(lecteur, 1024, tampon))
+        await asyncio.sleep(0.02)
+        tache.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await tache
+        return bytes(tampon)
+
+    import contextlib
+
+    assert run(scenario()) == b"debut utile\n"

@@ -57,9 +57,8 @@ def pomper(a, b):
     except OSError:
         pass
     finally:
-        for s in (a, b):
-            try: s.shutdown(socket.SHUT_RDWR)
-            except OSError: pass
+        try: b.shutdown(socket.SHUT_WR)
+        except OSError: pass
 def servir(ecoute):
     while True:
         client, _ = ecoute.accept()
@@ -433,6 +432,18 @@ def _est_lien_usr(nom: str) -> bool:
     return chemin.is_symlink() and str(chemin.readlink()).lstrip("/").startswith("usr/")
 
 
+def _python_relais() -> Path:
+    """Interpréteur Python utilisable par le relais réseau Bubblewrap (y compris en mode gelé)."""
+    if getattr(sys, "frozen", False):
+        trouve = shutil.which("python3") or shutil.which("python")
+        if not trouve:
+            raise ErreurConfiguration(
+                "Aucun interpréteur Python système trouvé pour le relais réseau Bubblewrap."
+            )
+        return Path(trouve).resolve()
+    return Path(sys.executable).resolve()
+
+
 class BacBubblewrap(BacBase):
     """Espaces de noms Linux sans privilèges (repli Linux et Raspberry Pi)."""
 
@@ -456,10 +467,12 @@ class BacBubblewrap(BacBase):
 
     async def _lancement(self, bac: _Bac, commande: list[str]) -> _Lancement:
         avec_relais = bac.socket_unix is not None
-        args = _arguments_bubblewrap(bac, python=Path(sys.executable) if avec_relais else None)
+        python = _python_relais() if avec_relais else None
+        args = _arguments_bubblewrap(bac, python=python)
         if bac.socket_unix is not None:
+            assert python is not None
             args += ["--bind", str(bac.socket_unix), "/run/estran/mandataire.sock"]
-            commande = [str(Path(sys.executable).resolve()), "-I", "-c", RELAIS, *commande]
+            commande = [str(python), "-I", "-c", RELAIS, *commande]
         return _Lancement(
             [self.executable, *args, "--", *commande],
             _env_minimal(),

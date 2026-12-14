@@ -306,12 +306,15 @@ class MoteurRag:
         """Indexe les changements d'une source depuis le dernier passage."""
         bilan = BilanIndexation()
         with span("rag.indexer", source=nom) as suivi:
-            _restaurer_connecteur(connecteur, self._charger_etat(nom))
+            etat_initial = await self.base.en_fond(partial(self._charger_etat, nom))
+            _restaurer_connecteur(connecteur, etat_initial)
             en_attente: list[Portion] = []
             doublons: dict[str, str | None] = {}
             async for chemin, nature in connecteur.detecter_changements():
                 bilan.documents += 1
-                anciennes = self._portions_du_document(nom, chemin)
+                anciennes = await self.base.en_fond(
+                    partial(self._portions_du_document, nom, chemin)
+                )
                 if nature == SUPPRIME:
                     await self._supprimer_en_fond(list(anciennes))
                     bilan.portions_supprimees += len(anciennes)
@@ -340,7 +343,9 @@ class MoteurRag:
                     if anciennes.get(portion.id) == portion.empreinte:
                         bilan.portions_inchangees += 1
                         continue
-                    doublons[portion.id] = self._doublon_de(portion)
+                    doublons[portion.id] = await self.base.en_fond(
+                        partial(self._doublon_de, portion)
+                    )
                     bilan.doublons += doublons[portion.id] is not None
                     en_attente.append(portion)
                     if len(en_attente) >= LOT_INDEXATION:
@@ -351,7 +356,7 @@ class MoteurRag:
             bilan.portions_nouvelles += len(en_attente)
             if bilan.portions_supprimees or bilan.portions_nouvelles:
                 await self.base.en_fond(self.voisins.oublier_absents)
-            self._sauver_etat(nom, _etat_connecteur(connecteur))
+            await self.base.en_fond(partial(self._sauver_etat, nom, _etat_connecteur(connecteur)))
             suivi.definir(
                 documents=bilan.documents, nouvelles=bilan.portions_nouvelles,
                 supprimees=bilan.portions_supprimees,
@@ -445,28 +450,37 @@ class MoteurRag:
                 # Un seul appel au modèle : la requête et ses hashtags candidats ensemble.
                 textes = [requete, *(h.replace("-", " ") for h in analyse.hashtags)]
                 vecteurs = await self.embedder.vectoriser(textes, requete=True)
-                voisins = self.voisins.voisins_de_vecteurs(analyse.hashtags, vecteurs[1:])
+                voisins = await self.base.en_fond(
+                    partial(self.voisins.voisins_de_vecteurs, analyse.hashtags, vecteurs[1:])
+                )
                 return await asyncio.gather(
                     self._chercher_vectoriel(requete, vecteurs[0], filtres),
-                    self.hashtags.chercher(analyse.hashtags, CANDIDATS, voisins),
+                    self.hashtags.chercher(analyse.hashtags, CANDIDATS, voisins, source=source),
                 )
 
             (vectoriels, par_hashtags), plein_texte = await asyncio.gather(
-                semantique(), self.texte.chercher(requete, CANDIDATS)
+                semantique(), self.texte.chercher(requete, CANDIDATS, source=source)
             )
             listes = {VECTORIEL: vectoriels, HASHTAGS: par_hashtags, TEXTE: plein_texte}
             fusion = self.fusion.fusionner(listes, dict(poids or {}))
-            trouvees = self.portions([r.portion_id for r in fusion[: k * 3]])
+            taille_lot = max(k * 3, 1)
             resultats: list[ResultatRag] = []
-            for r in fusion:
-                portion = trouvees.get(r.portion_id)
-                if portion is None or (source and portion.source != source):
-                    continue
-                niveaux = tuple(
-                    n for n, liste in listes.items()
-                    if any(x.portion_id == r.portion_id for x in liste)
-                )  # fmt: skip
-                resultats.append(ResultatRag(portion, r.score, niveaux))
+            for debut in range(0, len(fusion), taille_lot):
+                lot = fusion[debut : debut + taille_lot]
+                trouvees = await self.base.en_fond(
+                    partial(self.portions, [r.portion_id for r in lot])
+                )
+                for r in lot:
+                    portion = trouvees.get(r.portion_id)
+                    if portion is None or (source and portion.source != source):
+                        continue
+                    niveaux = tuple(
+                        n for n, liste in listes.items()
+                        if any(x.portion_id == r.portion_id for x in liste)
+                    )  # fmt: skip
+                    resultats.append(ResultatRag(portion, r.score, niveaux))
+                    if len(resultats) >= k:
+                        break
                 if len(resultats) >= k:
                     break
             suivi.definir(**{f"candidats_{n}": len(v) for n, v in listes.items()})
@@ -487,7 +501,8 @@ class MoteurRag:
         """Portions pertinentes balisées comme données, prêtes pour un modèle."""
         resultats = await self.rechercher(requete, k)
         portions = [r.portion for r in resultats]
-        return mettre_en_forme(portions, budget_tokens, self.dates([p.id for p in portions]))
+        dates = await self.base.en_fond(partial(self.dates, [p.id for p in portions]))
+        return mettre_en_forme(portions, budget_tokens, dates)
 
     def statistiques(self) -> dict[str, int]:
         def compter(c: sqlite3.Connection) -> dict[str, int]:

@@ -144,28 +144,32 @@ class ChercherWeb(_OutilWeb):
         requete = self.texte(parametres, "requete")
         config = self.r.config().web
         maximum = self.entier(parametres, "resultats_max", config.resultats_max, 1, 20)
-        async with self._client(config) as client:
-            if config.moteur == "searxng":
-                if not config.searxng_url:
-                    raise ErreurPermanente("SearXNG choisi sans « searxng_url » (outils.yaml).")
-                url = httpx.URL(
-                    config.searxng_url.rstrip("/") + "/search",
-                    params={"q": requete, "format": "json"},
-                )
-                reponse = await client.get(url)
-                reponse.raise_for_status()
-                resultats = [
-                    {"titre": r.get("title", ""), "url": r.get("url", ""),
-                     "extrait": r.get("content", "")}
-                    for r in reponse.json().get("results", [])
-                ]  # fmt: skip
-            else:
-                reponse = await client.post(
-                    "https://html.duckduckgo.com/html/", data={"q": requete, "kl": "fr-fr"}
-                )
-                if reponse.status_code != 200:
-                    raise ErreurTemporaire(f"Moteur de recherche : HTTP {reponse.status_code}.")
-                resultats = lire_resultats_duckduckgo(reponse.text)
+        try:
+            async with self._client(config) as client:
+                if config.moteur == "searxng":
+                    if not config.searxng_url:
+                        raise ErreurPermanente("SearXNG choisi sans « searxng_url » (outils.yaml).")
+                    url = httpx.URL(
+                        config.searxng_url.rstrip("/") + "/search",
+                        params={"q": requete, "format": "json"},
+                    )
+                    reponse = await client.get(url)
+                    if reponse.status_code != 200:
+                        raise ErreurTemporaire(f"Moteur de recherche : HTTP {reponse.status_code}.")
+                    resultats = [
+                        {"titre": r.get("title", ""), "url": r.get("url", ""),
+                         "extrait": r.get("content", "")}
+                        for r in reponse.json().get("results", [])
+                    ]  # fmt: skip
+                else:
+                    reponse = await client.post(
+                        "https://html.duckduckgo.com/html/", data={"q": requete, "kl": "fr-fr"}
+                    )
+                    if reponse.status_code != 200:
+                        raise ErreurTemporaire(f"Moteur de recherche : HTTP {reponse.status_code}.")
+                    resultats = lire_resultats_duckduckgo(reponse.text)
+        except httpx.HTTPError as exc:
+            raise ErreurTemporaire(f"Moteur de recherche injoignable : {exc}") from exc
         lignes = [
             f"{i}. {r['titre']}\n   {r['url']}\n   {r['extrait']}"
             for i, r in enumerate(resultats[:maximum], 1)
