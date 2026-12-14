@@ -223,6 +223,8 @@ class FournisseurLiteLLM:
         for m in messages:
             texte = m.contenu if isinstance(m.contenu, str) else json.dumps(m.contenu)
             total += estimer_tokens(texte) + 4  # surcoût par message (rôle, séparateurs)
+            if m.appels_outils:
+                total += estimer_tokens(json.dumps(m.appels_outils, ensure_ascii=False))
         return total
 
     # Lecture de la réponse ---------------------------------------------------------------
@@ -341,9 +343,12 @@ def _sans_raisonnement(texte: str) -> str:
     if "think>" not in texte:
         return texte
     texte = _RAISONNEMENT.sub("", texte)
-    # Raisonnement ouvert sans fermeture : tout ce qui précède </think> est à jeter.
+    # Balise </think> orpheline : tout ce qui précède </think> est à jeter.
     if "</think>" in texte:
         texte = texte.split("</think>", 1)[1]
+    # Raisonnement coupé avant </think> (ex. max_tokens) : tout depuis <think> est à jeter.
+    if "<think>" in texte:
+        texte = texte.split("<think>", 1)[0]
     return texte.strip()
 
 
