@@ -29,16 +29,23 @@ export function PageJournal() {
   const [erreur, setErreur] = useState<string | null>(null);
 
   useEffect(() => {
+    let actif = true;
     api
       .journal({
         agent: agent === TOUS ? undefined : agent,
         statut: statut === TOUS ? undefined : statut,
       })
       .then((r) => {
+        if (!actif) return;
         setSpans(r.spans);
         setErreur(null);
       })
-      .catch((e: Error) => setErreur(e.message));
+      .catch((e: Error) => {
+        if (actif) setErreur(e.message);
+      });
+    return () => {
+      actif = false;
+    };
   }, [agent, statut]);
 
   useEffect(() => {
@@ -49,7 +56,11 @@ export function PageJournal() {
           (s) => (agent === TOUS || s.agent === agent) && (statut === TOUS || s.statut === statut),
         );
         if (retenus.length === 0) return;
-        setSpans((avant) => [...retenus, ...(avant ?? [])].slice(0, MAXIMUM));
+        setSpans((avant) => {
+          const deja = new Set((avant ?? []).map((s) => s.id));
+          const uniques = retenus.filter((s) => !deja.has(s.id));
+          return uniques.length ? [...uniques, ...(avant ?? [])].slice(0, MAXIMUM) : (avant ?? []);
+        });
         const erreurs = retenus.filter((s) => s.statut === "erreur").length;
         if (erreurs > 0) annoncer(erreurs === 1 ? "Une nouvelle erreur au journal." : `${erreurs} nouvelles erreurs au journal.`);
       },

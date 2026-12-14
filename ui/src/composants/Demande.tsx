@@ -20,14 +20,16 @@ import {
   ModalOverlay,
   ToggleButton,
 } from "react-aria-components";
-import { api, apiDemandes, apiVoix, LIBELLES_ETATS_AGENT } from "../api";
+import { api, apiDemandes, LIBELLES_ETATS_AGENT } from "../api";
 import type { PropositionRepartition, ReglagesVoix, ReponseDemande, ResultatAction } from "../api";
 import {
+  abonnerReglagesVoix,
   arreterLecture,
+  chargerReglagesVoix,
   commencerDictee,
   lire,
+  lireReglagesVoixCourants,
   modeDictee,
-  REGLAGES_VOIX_DEFAUT,
   syntheseDisponible,
 } from "../voix";
 import type { Dictee } from "../voix";
@@ -49,7 +51,7 @@ export function ZoneDemande(props: { autoFocus?: boolean; titre?: string }) {
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [resultat, setResultat] = useState<ReponseDemande | null>(null);
-  const [voix, setVoix] = useState<ReglagesVoix>(REGLAGES_VOIX_DEFAUT);
+  const [voix, setVoix] = useState<ReglagesVoix>(lireReglagesVoixCourants);
   const [conversation, setConversationBrut] = useState(false);
   const conversationChoisie = useRef(false);
   const setConversation = (actif: boolean) => {
@@ -59,14 +61,16 @@ export function ZoneDemande(props: { autoFocus?: boolean; titre?: string }) {
   const titreResultat = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    apiVoix
-      .reglages()
-      .then((r) => {
-        setVoix(r);
-        if (!conversationChoisie.current) setConversationBrut(r.lecture_auto);
-      })
-      .catch(() => undefined);
-    return arreterLecture;
+    const appliquer = (r: ReglagesVoix) => {
+      setVoix(r);
+      if (!conversationChoisie.current) setConversationBrut(r.lecture_auto);
+    };
+    const desabonner = abonnerReglagesVoix(appliquer);
+    void chargerReglagesVoix().then(appliquer);
+    return () => {
+      desabonner();
+      arreterLecture();
+    };
   }, []);
 
   useEffect(() => {

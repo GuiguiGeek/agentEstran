@@ -240,7 +240,10 @@ export function EtapeMachine({ suite }: PropsEtape) {
         }))}
       />
       <Erreur message={erreur} />
-      <ActionsEtape enCours={envoi} passer={() => void suite("passee")} />
+      <ActionsEtape
+        enCours={envoi}
+        passer={() => void suite("passee").catch((e: Error) => setErreur(e.message))}
+      />
     </Form>
   );
 }
@@ -297,7 +300,12 @@ function CleFournisseur({ f, apres }: { f: FournisseurModeles; apres: () => void
         {f.configure ? (
           <Button
             className="bouton secondaire"
-            onPress={() => void assistant.oublierCle(f.id).then(apres)}
+            onPress={() =>
+              void assistant
+                .oublierCle(f.id)
+                .then(apres)
+                .catch((e: Error) => setResultat({ ok: false, message: e.message, aide: [], details: {} }))
+            }
             isDisabled={envoi}
           >
             Oublier la clé
@@ -411,7 +419,10 @@ export function EtapeModeles({ suite }: PropsEtape) {
           : "Aucun modèle utilisable pour l'instant."}
       </p>
       <Erreur message={erreur} />
-      <ActionsEtape enCours={envoi} passer={() => void suite("passee")} />
+      <ActionsEtape
+        enCours={envoi}
+        passer={() => void suite("passee").catch((e: Error) => setErreur(e.message))}
+      />
     </Form>
   );
 }
@@ -481,7 +492,7 @@ export function EtapeAgent({ suite }: PropsEtape) {
       <ActionsEtape
         libelle={agents.length ? "Continuer" : "Créer l'agent"}
         enCours={envoi}
-        passer={() => void suite("passee")}
+        passer={() => void suite("passee").catch((e: Error) => setErreur(e.message))}
       />
     </Form>
   );
@@ -505,7 +516,9 @@ export function EtapeTelegram({ suite }: PropsEtape) {
     setEnvoi(true);
     setBot(null);
     try {
-      setBot(await assistant.verifierTelegram(jeton));
+      const r = await assistant.verifierTelegram(jeton);
+      setBot(r);
+      if (r.ok) setJeton("");
     } catch (exc) {
       setBot({ ok: false, message: (exc as Error).message, aide: [], details: {} });
     } finally {
@@ -577,7 +590,10 @@ export function EtapeTelegram({ suite }: PropsEtape) {
             <Choix
               label="Compte autorisé"
               valeur={choisi}
-              onChange={setChoisi}
+              onChange={(v) => {
+                setChoisi(v);
+                setManuel("");
+              }}
               options={personnes.map((p) => ({
                 id: String(p.id),
                 libelle: `${p.nom}${p.pseudo ? ` (@${p.pseudo})` : ""}`,
@@ -588,13 +604,21 @@ export function EtapeTelegram({ suite }: PropsEtape) {
           <ChampTexte
             label="Ou identifiant numérique"
             valeur={manuel}
-            onChange={setManuel}
+            onChange={(v) => {
+              setManuel(v);
+              if (v.trim()) setChoisi("");
+            }}
             aide="Donné par exemple par @userinfobot."
           />
         </section>
       ) : null}
       <Erreur message={erreur} />
-      <ActionsEtape libelle="Activer Telegram" enCours={envoi} desactive={!bot?.ok} passer={() => void suite("passee")} />
+      <ActionsEtape
+        libelle="Activer Telegram"
+        enCours={envoi}
+        desactive={!bot?.ok}
+        passer={() => void suite("passee").catch((e: Error) => setErreur(e.message))}
+      />
     </Form>
   );
 }
@@ -623,10 +647,25 @@ export function EtapeSource({ suite }: PropsEtape) {
 
   useEffect(() => {
     if (!ajoutee) return;
-    const suivre = () => assistant.indexation().then(setIndexation).catch(() => undefined);
+    let actif = true;
+    let id = 0;
+    const suivre = () =>
+      assistant
+        .indexation()
+        .then((r) => {
+          if (!actif) return;
+          setIndexation(r);
+          if (r.etat === "terminee" || r.etat === "erreur") {
+            window.clearInterval(id);
+          }
+        })
+        .catch(() => undefined);
     void suivre();
-    const id = window.setInterval(() => void suivre(), 2000);
-    return () => window.clearInterval(id);
+    id = window.setInterval(() => void suivre(), 2000);
+    return () => {
+      actif = false;
+      window.clearInterval(id);
+    };
   }, [ajoutee]);
 
   async function verifier() {
@@ -658,7 +697,11 @@ export function EtapeSource({ suite }: PropsEtape) {
       <div>
         <p>Il faut d'abord un agent pour lui donner des documents. Passez cette étape, vous y reviendrez.</p>
         <Erreur message={erreur} />
-        <ActionsEtape formulaire={false} libelle="Passer cette étape" onContinuer={() => void suite("passee")} />
+        <ActionsEtape
+          formulaire={false}
+          libelle="Passer cette étape"
+          onContinuer={() => void suite("passee").catch((e: Error) => setErreur(e.message))}
+        />
       </div>
     );
   }
@@ -666,7 +709,7 @@ export function EtapeSource({ suite }: PropsEtape) {
     <Form
       onSubmit={(e) => {
         e.preventDefault();
-        void suite("faite");
+        void suite("faite").catch((e: Error) => setErreur(e.message));
       }}
     >
       <p>
@@ -704,7 +747,10 @@ export function EtapeSource({ suite }: PropsEtape) {
         </p>
       ) : null}
       <Erreur message={erreur} />
-      <ActionsEtape desactive={!ajoutee} passer={() => void suite("passee")} />
+      <ActionsEtape
+        desactive={!ajoutee}
+        passer={() => void suite("passee").catch((e: Error) => setErreur(e.message))}
+      />
     </Form>
   );
 }

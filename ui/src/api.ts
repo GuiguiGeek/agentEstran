@@ -235,9 +235,8 @@ export type Declencheur = {
   resume_cout: string;
 };
 
-/** Barre latérale (ADR 0064) : dernières demandes et budget mensuel de l'installation. */
+/** Barre latérale (ADR 0064) : budget mensuel de l'installation. */
 export type Menu = {
-  recents: { agent: string; id: string; titre: string; etat: string }[];
   budget_mois: { consomme: number; limite: number } | null;
 };
 
@@ -1043,6 +1042,20 @@ export type ModelesLocaux = {
   installation: { lien: string; etapes: string[] };
 };
 
+export type InfoVerrou = {
+  agent: string;
+  machine?: { id: string; nom: string };
+  machine_nom?: string;
+};
+
+export type ActionExterne = {
+  agent: string;
+  id: string;
+  outil: string;
+  statut: string;
+  boucle_id: string;
+};
+
 export type AnalyseImport = {
   point: string;
   cree_le: string;
@@ -1052,8 +1065,8 @@ export type AnalyseImport = {
   agents: string[];
   secrets: { nom: string; fichiers: string[]; present: boolean }[];
   chemins: { ancien: string; occurrences: string[]; proposition: string | null }[];
-  verrous_actifs: { agent: string; machine_nom: string }[];
-  verrous_perimes: { agent: string; machine_nom: string }[];
+  verrous_actifs: InfoVerrou[];
+  verrous_perimes: InfoVerrou[];
 };
 
 export type RapportImport = {
@@ -1063,7 +1076,7 @@ export type RapportImport = {
   projets_modifies: number;
   verrous_repris: string[];
   remarques: string[];
-  actions_a_verifier: string[];
+  actions_a_verifier: ActionExterne[];
 };
 
 function poster<T>(chemin: string, corps?: unknown, methode = "POST"): Promise<T> {

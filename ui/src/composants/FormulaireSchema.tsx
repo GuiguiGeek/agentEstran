@@ -21,7 +21,7 @@ import {
   TextField,
   ToggleButton,
 } from "react-aria-components";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Etiquettes, Liste } from "./Champs";
 import { SaisieHoraire } from "./Horaire";
@@ -511,17 +511,13 @@ function Champ(props: {
   if (schema.type === "integer" || schema.type === "number") {
     return (
       <Cellule largeur={largeur}>
-        <ChampLibre
+        <ChampNumerique
           titre={titre}
           aide={aide}
           messages={messages}
-          numerique
-          valeur={valeur === undefined || valeur === null ? "" : String(valeur)}
-          onChange={(t) => {
-            const propre = t.trim().replace(",", ".");
-            if (!propre) ctx.modifier(chemin, nullable && valeur === null ? null : undefined);
-            else ctx.modifier(chemin, Number.isNaN(Number(propre)) ? t : Number(propre));
-          }}
+          valeur={valeur}
+          nullable={nullable}
+          onChange={(v) => ctx.modifier(chemin, v)}
         />
       </Cellule>
     );
@@ -731,6 +727,7 @@ function Collection(props: { ctx: Contexte; cle: string; schema: Schema; valeur:
             </div>
             {resume ? <p className="attenue">{resume(courant.valeur, String(courant.cle))}</p> : null}
             <Proprietes
+              key={courant.id}
               ctx={ctx}
               schema={items}
               valeur={courant.valeur}
@@ -806,6 +803,56 @@ function Dictionnaire(props: {
 
 // Données propres à l'utilisateur : finalité du champ pour le navigateur (RGAA 11.13).
 const AUTOCOMPLETION: Record<string, string> = { utilisateur: "username", adresse: "email" };
+
+function ChampNumerique(props: {
+  titre: string;
+  aide: string;
+  messages: string[] | undefined;
+  valeur: Valeur;
+  nullable: boolean;
+  onChange: (v: Valeur) => void;
+}) {
+  const formater = (v: Valeur) => (v === undefined || v === null ? "" : String(v));
+  const [saisie, setSaisie] = useState(() => formater(props.valeur));
+  const dernierEmis = useRef<Valeur>(props.valeur);
+
+  useEffect(() => {
+    if (Object.is(props.valeur, dernierEmis.current)) return;
+    dernierEmis.current = props.valeur;
+    setSaisie(formater(props.valeur));
+  }, [props.valeur]);
+
+  return (
+    <ChampLibre
+      titre={props.titre}
+      aide={props.aide}
+      messages={props.messages}
+      numerique
+      valeur={saisie}
+      onChange={(t) => {
+        setSaisie(t);
+        const propre = t.trim().replace(",", ".");
+        if (!propre) {
+          const suivant = props.nullable && props.valeur === null ? null : undefined;
+          dernierEmis.current = suivant;
+          props.onChange(suivant);
+          return;
+        }
+        if (propre === "-" || propre === "+" || propre === "." || propre === "-." || propre === "+.") {
+          return;
+        }
+        const num = Number(propre);
+        if (Number.isNaN(num)) {
+          dernierEmis.current = t;
+          props.onChange(t);
+          return;
+        }
+        dernierEmis.current = num;
+        props.onChange(num);
+      }}
+    />
+  );
+}
 
 function ChampLibre(props: {
   titre: string;

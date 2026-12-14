@@ -67,14 +67,16 @@ export function Restauration({ annuler, fini }: { annuler: () => void; fini: () 
         {rapport.secrets_enregistres.length ? (
           <p>Secrets enregistrés dans le coffre : {rapport.secrets_enregistres.join(", ")}.</p>
         ) : null}
-        {[...rapport.remarques, ...rapport.actions_a_verifier.map((a) => `Action externe à vérifier : ${a}`)]
-          .length ? (
+        {rapport.remarques.length || rapport.actions_a_verifier.length ? (
           <ul>
-            {[...rapport.remarques, ...rapport.actions_a_verifier.map((a) => `Action externe à vérifier : ${a}`)].map(
-              (r) => (
-                <li key={r}>{r}</li>
-              ),
-            )}
+            {rapport.remarques.map((r, i) => (
+              <li key={`remarque-${i}`}>{r}</li>
+            ))}
+            {rapport.actions_a_verifier.map((a) => (
+              <li key={a.id}>
+                Action externe à vérifier : {a.agent} : {a.outil} ({a.statut})
+              </li>
+            ))}
           </ul>
         ) : null}
         <p>La mémoire et les documents des agents sont réindexés en arrière-plan.</p>
@@ -113,7 +115,7 @@ export function Restauration({ annuler, fini }: { annuler: () => void; fini: () 
         {analyse.verrous_actifs.length ? (
           <p className="message erreur" role="alert">
             Agent(s) encore actif(s) sur l'ancienne machine :{" "}
-            {analyse.verrous_actifs.map((v) => `${v.agent} sur ${v.machine_nom}`).join(", ")}. Arrêtez Estran là-bas
+            {analyse.verrous_actifs.map((v) => `${v.agent} sur ${v.machine?.nom ?? v.machine_nom ?? "?"}`).join(", ")}. Arrêtez Estran là-bas
             et attendez dix minutes, puis recommencez.
           </p>
         ) : null}
@@ -178,7 +180,10 @@ export function Restauration({ annuler, fini }: { annuler: () => void; fini: () 
       <ChampTexte
         label="Dépôt, dossier ou archive"
         valeur={source}
-        onChange={setSource}
+        onChange={(v) => {
+          setSource(v);
+          setPhraseRequise(false);
+        }}
         requis
         aide="Par exemple https://github.com/moi/etat-estran, /media/disque/etat-estran ou /home/moi/estran-export.zip"
       />

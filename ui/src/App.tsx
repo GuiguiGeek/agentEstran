@@ -45,6 +45,14 @@ const PageObservation = lazy(
   aLaDemande(() => import("./pages/observation/Observation").then((m) => ({ default: m.PageObservation }))),
 );
 
+function decoder(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 type Page = { chemin: string; titre: string; contenu: (chemin: string) => ReactNode; titreDe?: (chemin: string) => string };
 
 const PAGES: Page[] = [
@@ -63,16 +71,16 @@ const PAGES: Page[] = [
     contenu: (chemin) => <PageConversations chemin={chemin} />,
     titreDe: (chemin) =>
       chemin.startsWith("/conversations/recherche/")
-        ? `Conversations : « ${decodeURIComponent(chemin.slice("/conversations/recherche/".length))} »`
+        ? `Conversations : « ${decoder(chemin.slice("/conversations/recherche/".length))} »`
         : "Conversations",
   },
   {
     chemin: "/kanban",
     titre: "Travaux en cours",
     // « /kanban/<agent> » ouvre le kanban de cet agent (lien après une demande, ADR 0059).
-    contenu: (chemin) => <PageKanban agentInitial={decodeURIComponent(chemin.split("/")[2] ?? "") || undefined} />,
+    contenu: (chemin) => <PageKanban agentInitial={decoder(chemin.split("/")[2] ?? "") || undefined} />,
     titreDe: (chemin) => {
-      const agent = decodeURIComponent(chemin.split("/")[2] ?? "");
+      const agent = decoder(chemin.split("/")[2] ?? "");
       return agent ? `Travaux de ${agent}` : "Travaux en cours";
     },
   },
@@ -118,8 +126,8 @@ const PAGES: Page[] = [
 
 /** Entrées de la navigation principale, dans l'ordre. Propositions s'ouvre depuis l'accueil. */
 const PRINCIPALES = ["/", "/kanban", "/planification", "/connaissances", "/bible", "/agents"];
-/** Pages d'usage courant hors du menu : les conversations, ouvertes depuis la barre latérale. */
-const COURANTES = ["/conversation", "/conversations"];
+/** Pages d'usage courant hors du menu : les conversations et propositions. */
+const COURANTES = ["/conversation", "/conversations", "/propositions"];
 
 const tc = (nom: string) => TITRES_CONFIGURATION[nom] ?? nom;
 
@@ -238,7 +246,7 @@ export function App() {
         : "Page introuvable";
   const dansParametres =
     !!page && !PRINCIPALES.includes(page.chemin) && !COURANTES.includes(page.chemin) && !ANNEXES.includes(page);
-  const conversationCourante = chemin.startsWith("/conversation/") ? decodeURIComponent(chemin.split("/")[2] ?? "") : null;
+  const conversationCourante = chemin.startsWith("/conversation/") ? decoder(chemin.split("/")[2] ?? "") : null;
   // Lien de la sous-navigation : page exacte, ou sous-page (« /observation/rag »), sauf le lien
   // « Configuration » qui ne vaut que pour la liste des fichiers.
   const lienCourant = (c: string) =>
@@ -246,12 +254,15 @@ export function App() {
 
   useEffect(() => {
     document.title = `${titrePage} – Estran`;
+  }, [titrePage]);
+
+  useEffect(() => {
     if (premier.current) {
       premier.current = false;
       return;
     }
     titre.current?.focus();
-  }, [titrePage]);
+  }, [chemin]);
 
   return (
     <>

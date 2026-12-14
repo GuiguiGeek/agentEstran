@@ -909,7 +909,7 @@ main {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
 }
 
-.compteur {
+.navigation-parametres .compteur {
   margin-inline-start: 0.35em;
   font-weight: var(--estran-typographie-graisse-titre);
 }
@@ -1350,7 +1350,7 @@ code.phrase {
 /* Erreurs expliquées (ADR 0053) : causes possibles et résolutions, détail repliable. */
 .message-explique {
   border: var(--estran-bordure-epaisseur, 2px) solid currentColor;
-  border-radius: var(--estran-rayon-m, 6px);
+  border-radius: var(--estran-arrondi-moyen, 6px);
   padding: var(--estran-espace-s) var(--estran-espace-m);
   margin: var(--estran-espace-m) 0;
 }
@@ -1844,20 +1844,23 @@ code.phrase {
   font-weight: var(--estran-typographie-graisse-titre);
 }
 
-.sous-navigation {
+.navigation-parametres .sous-navigation {
   display: flex;
   flex-direction: column;
   gap: var(--estran-espace-xs);
+  margin-bottom: 0;
+  padding-bottom: 0;
   padding-inline-start: var(--estran-espace-m);
+  border-bottom: none;
 }
 
-.sous-navigation ul {
+.navigation-parametres .sous-navigation ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.sous-navigation a {
+.navigation-parametres .sous-navigation a {
   min-height: var(--estran-cible-taille-min);
 }
 

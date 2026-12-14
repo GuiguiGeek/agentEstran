@@ -9,6 +9,7 @@ import { ReglagesVoix } from "../composants/ReglagesVoix";
 import { useDirect } from "../direct";
 import { rechargerTheme } from "../theme";
 import { FREQUENCES_DEFAUT, publierFrequences } from "../frequences";
+import { publierReglagesVoix } from "../voix";
 import { MessageErreur } from "../composants/Erreur";
 
 export function PageApparence() {
@@ -41,6 +42,7 @@ export function PageApparence() {
           .then(() => {
             rechargerTheme();
             if (config.actualisation) publierFrequences(config.actualisation);
+            if (config.voix) publierReglagesVoix(config.voix);
             setRetour({ texte: "Apparence enregistrée et appliquée.", erreur: false });
             annoncer("Apparence enregistrée et appliquée.");
           })

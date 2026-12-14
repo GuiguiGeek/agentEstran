@@ -174,14 +174,29 @@ export function Assistant({
 }) {
   const [etat, setEtat] = useState(initial);
   const [etape, setEtape] = useState<string>(initial.courante ?? FIN);
+  const precInitial = useRef(initial);
   const [restauration, setRestauration] = useState(false);
   const [ferme, setFerme] = useState(false);
   const titre = useRef<HTMLHeadingElement>(null);
   const premier = useRef(true);
 
   useEffect(() => {
+    const prec = precInitial.current;
+    precInitial.current = initial;
     setEtat(initial);
-    setEtape(initial.courante ?? FIN);
+    setEtape((courante) => {
+      if (prec.etapes.length === 0 && initial.etapes.length > 0) {
+        return initial.courante ?? FIN;
+      }
+      const valide = courante === FIN || initial.etapes.some((e) => e.id === courante);
+      if (!valide) return initial.courante ?? FIN;
+      const avant = prec.etapes.find((e) => e.id === courante);
+      const apres = initial.etapes.find((e) => e.id === courante);
+      if (avant?.statut !== "faite" && apres?.statut === "faite") {
+        return initial.courante ?? FIN;
+      }
+      return courante;
+    });
   }, [initial]);
 
   const info = etat.etapes.find((e) => e.id === etape);

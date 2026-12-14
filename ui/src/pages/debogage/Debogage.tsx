@@ -183,6 +183,11 @@ function VueEntrees() {
     };
   }, [minutesResume]);
 
+function dateLocaleInput(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
   // Actualisation : seulement les entrées plus récentes que la plus récente affichée.
   useEffect(() => {
     if (!direct || filtres.jusqua) return undefined;
@@ -196,7 +201,11 @@ function VueEntrees() {
           if (!actif || r.entrees.length === 0) return;
           const neuves = [...r.entrees].reverse();
           plusRecente.current = neuves[0]?.instant ?? apres;
-          setEntrees((avant) => [...neuves, ...(avant ?? [])].slice(0, MAXIMUM));
+          setEntrees((avant) => {
+            const deja = new Set((avant ?? []).map((e) => e.id));
+            const uniques = neuves.filter((e) => !deja.has(e.id));
+            return uniques.length ? [...uniques, ...(avant ?? [])].slice(0, MAXIMUM) : (avant ?? []);
+          });
           const graves = neuves.filter((e) => e.niveau >= 40).length;
           if (graves > 0) annoncer(graves === 1 ? "Une nouvelle erreur au journal." : `${graves} nouvelles erreurs au journal.`);
         })
@@ -284,7 +293,7 @@ function VueEntrees() {
               ? setBrouillon({
                   ...brouillon,
                   minutes: undefined,
-                  depuis: brouillon.depuis || new Date(Date.now() - 3_600_000).toISOString().slice(0, 16),
+                  depuis: brouillon.depuis || dateLocaleInput(new Date(Date.now() - 3_600_000)),
                 })
               : changer({ minutes: Number(v), depuis: undefined, jusqua: undefined })
           }
@@ -495,7 +504,21 @@ function Detail({ entree: e, filtrer }: { entree: Entree; filtrer: (f: Partial<F
       <div className="actions">
         {e.id_trace ? (
           <>
-            <Button className="bouton secondaire" onPress={() => filtrer({ trace: e.id_trace ?? undefined, spans: true, niveaux: [...NIVEAUX] })}>
+            <Button
+              className="bouton secondaire"
+              onPress={() =>
+                filtrer({
+                  trace: e.id_trace ?? undefined,
+                  composant: undefined,
+                  processus: undefined,
+                  agent: undefined,
+                  carte: undefined,
+                  texte: undefined,
+                  spans: true,
+                  niveaux: [...NIVEAUX],
+                })
+              }
+            >
               Tout ce qui touche cette trace
             </Button>
             <a className="bouton secondaire" href={`#/observation/trace/${encodeURIComponent(e.id_trace)}`}>
