@@ -62,8 +62,9 @@ def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
     connexion_dbapi.isolation_level = None
 
 
-def _debut_immediat(connexion: Any) -> None:
-    connexion.exec_driver_sql("BEGIN IMMEDIATE")
+def _debut_transaction(connexion: Any) -> None:
+    mode = "IMMEDIATE" if connexion.info.get("immediat") else "DEFERRED"
+    connexion.exec_driver_sql(f"BEGIN {mode}")
 
 
 #: Curseur d'un salon pour ses résumés : rang du dernier message résumé, date du résumé.
@@ -125,7 +126,7 @@ class BusSQLite:
         self._horloge = horloge
         self._moteur: Engine = creer_moteur(chemin)
         event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_immediat)
+        event.listen(self._moteur, "begin", _debut_transaction)
         self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
 
     @property
@@ -146,16 +147,26 @@ class BusSQLite:
     # --- Outillage ------------------------------------------------------------------------
 
     @contextmanager
-    def _transaction(self) -> Iterator[Session]:
-        with self._sessions.begin() as session:
-            yield session
+    def _transaction(self, *, ecriture: bool = True) -> Iterator[Session]:
+        with self._moteur.connect() as connexion:
+            connexion.info["immediat"] = ecriture
+            try:
+                with self._sessions(bind=connexion) as session, session.begin():
+                    yield session
+            finally:
+                connexion.info["immediat"] = False
 
-    def _dans_transaction(self, operation: Callable[..., R], *args: Any) -> R:
-        with self._transaction() as session:
+    def _dans_transaction(
+        self, operation: Callable[..., R], *args: Any, ecriture: bool = True
+    ) -> R:
+        with self._transaction(ecriture=ecriture) as session:
             return operation(session, *args)
 
     async def _executer(self, operation: Callable[..., R], *args: Any) -> R:
-        return await asyncio.to_thread(self._dans_transaction, operation, *args)
+        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=True)
+
+    async def _executer_lecture(self, operation: Callable[..., R], *args: Any) -> R:
+        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=False)
 
     # --- Contrat BusMessages --------------------------------------------------------------
 
@@ -182,7 +193,7 @@ class BusSQLite:
         intervalle = self.config.limites.intervalle_releve_s
         fin = asyncio.get_running_loop().time() + delai_s
         while True:
-            reponse = await self._executer(self._reponse_a, envoyee.id)
+            reponse = await self._executer_lecture(self._reponse_a, envoyee.id)
             if reponse is not None:
                 return reponse
             reste = fin - asyncio.get_running_loop().time()
@@ -194,9 +205,9 @@ class BusSQLite:
         await self._executer(self._accuser, id_message)
 
     async def relire(self, depuis: str | None = None) -> AsyncIterator[MessageBus]:
-        rang = await self._executer(self._rang_depart, depuis)
+        rang = await self._executer_lecture(self._rang_depart, depuis)
         while True:
-            page = await self._executer(self._page, rang)
+            page = await self._executer_lecture(self._page, rang)
             if not page.lus:
                 return
             rang = page.dernier
@@ -204,9 +215,9 @@ class BusSQLite:
                 yield message
 
     async def recevoir(self) -> AsyncIterator[MessageBus]:
-        rang = await self._executer(self._rang_depart, None)
+        rang = await self._executer_lecture(self._rang_depart, None)
         while True:
-            page = await self._executer(self._page, rang)
+            page = await self._executer_lecture(self._page, rang)
             if page.lus:
                 rang = page.dernier
                 for message in page.retenus:
@@ -250,7 +261,7 @@ class BusSQLite:
         )  # fmt: skip
 
     async def lire(self, id_message: str) -> MessageBus | None:
-        return await self._executer(self._lire, id_message)
+        return await self._executer_lecture(self._lire, id_message)
 
     async def lister(
         self,
@@ -267,13 +278,13 @@ class BusSQLite:
         Le propriétaire voit tout, y compris les canaux directs (EF-DIR-05) ; un agent voit
         le forum et ses propres canaux. ``moderes`` n'est honoré que pour le propriétaire.
         """
-        return await self._executer(
+        return await self._executer_lecture(
             self._lister, espace, canal, fil, epingles, limite, moderes and self.proprietaire
         )
 
     async def canaux(self) -> list[CanalOuvert]:
         """Canaux directs de l'identité ; tous pour le propriétaire (EF-DIR-05)."""
-        return await self._executer(self._canaux)
+        return await self._executer_lecture(self._canaux)
 
     async def epingler(self, id_message: str, epingle: bool = True) -> MessageBus:
         """Réservé au propriétaire (EF-FOR-06)."""
@@ -289,10 +300,10 @@ class BusSQLite:
 
     async def annuaire(self, *, actifs: bool = True) -> list[FicheAnnuaire]:
         """Agents de l'installation avec rôle et compétences publiées (EF-AGT-06)."""
-        return await self._executer(self._annuaire, actifs)
+        return await self._executer_lecture(self._annuaire, actifs)
 
     async def abonnements(self, identite: str | None = None) -> dict[str, list[str]]:
-        return await self._executer(self._abonnements, identite or self._identite)
+        return await self._executer_lecture(self._abonnements, identite or self._identite)
 
     # --- Résumés du forum (EF-FOR-05, ADR 0029) --------------------------------------------
 

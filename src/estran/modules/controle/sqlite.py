@@ -41,15 +41,16 @@ def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
     connexion_dbapi.isolation_level = None
 
 
-def _debut_immediat(connexion: Any) -> None:
-    connexion.exec_driver_sql("BEGIN IMMEDIATE")
+def _debut_transaction(connexion: Any) -> None:
+    mode = "IMMEDIATE" if connexion.info.get("immediat") else "DEFERRED"
+    connexion.exec_driver_sql(f"BEGIN {mode}")
 
 
 class _BaseSQLite:
     def __init__(self, chemin: Path, horloge: Callable[[], datetime]) -> None:
         self._moteur: Engine = creer_moteur(chemin)
         event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_immediat)
+        event.listen(self._moteur, "begin", _debut_transaction)
         self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
         self._horloge = horloge
 
@@ -57,16 +58,26 @@ class _BaseSQLite:
         self._moteur.dispose()
 
     @contextmanager
-    def _transaction(self) -> Iterator[Session]:
-        with self._sessions.begin() as session:
-            yield session
+    def _transaction(self, *, ecriture: bool = True) -> Iterator[Session]:
+        with self._moteur.connect() as connexion:
+            connexion.info["immediat"] = ecriture
+            try:
+                with self._sessions(bind=connexion) as session, session.begin():
+                    yield session
+            finally:
+                connexion.info["immediat"] = False
 
-    def _dans_transaction(self, operation: Callable[..., R], *args: Any) -> R:
-        with self._transaction() as session:
+    def _dans_transaction(
+        self, operation: Callable[..., R], *args: Any, ecriture: bool = True
+    ) -> R:
+        with self._transaction(ecriture=ecriture) as session:
             return operation(session, *args)
 
     async def _executer(self, operation: Callable[..., R], *args: Any) -> R:
-        return await asyncio.to_thread(self._dans_transaction, operation, *args)
+        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=True)
+
+    async def _executer_lecture(self, operation: Callable[..., R], *args: Any) -> R:
+        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=False)
 
 
 def empreinte_ligne(precedente: str, rang: int, type_: str, demande: str | None,
@@ -119,10 +130,10 @@ class RegistreApprobationsSQLite(_BaseSQLite):
         return await self._executer(self._creer, demande)
 
     async def lire(self, id_demande: str) -> DemandeApprobation | None:
-        return await self._executer(self._lire, id_demande)
+        return await self._executer_lecture(self._lire, id_demande)
 
     async def derniere(self, boucle: str, cle: str) -> DemandeApprobation | None:
-        return await self._executer(self._derniere, boucle, cle)
+        return await self._executer_lecture(self._derniere, boucle, cle)
 
     async def repondre(
         self, id_demande: str, reponse: ReponseApprobation, *, auteur: str, canal: str,
@@ -131,13 +142,13 @@ class RegistreApprobationsSQLite(_BaseSQLite):
         return await self._executer(self._repondre, id_demande, reponse, auteur, canal, commentaire)
 
     async def en_attente(self, agent: str | None = None) -> list[DemandeApprobation]:
-        return await self._executer(self._en_attente, agent)
+        return await self._executer_lecture(self._en_attente, agent)
 
     async def expirer(self, maintenant: datetime) -> list[DemandeApprobation]:
         return await self._executer(self._expirer, maintenant)
 
     async def verifier_journal(self) -> list[str]:
-        return await self._executer(self._verifier_journal)
+        return await self._executer_lecture(self._verifier_journal)
 
     # --- Opérations -----------------------------------------------------------------------
 
@@ -284,10 +295,10 @@ class RegistreConsommationSQLite(_BaseSQLite):
         self, *, depuis: datetime | None = None, agent: str | None = None,
         projet: str | None = None, carte: str | None = None,
     ) -> tuple[float, int]:  # fmt: skip
-        return await self._executer(self._totaux, depuis, agent, projet, carte)
+        return await self._executer_lecture(self._totaux, depuis, agent, projet, carte)
 
     async def cout_moyen_carte(self, agent: str, dernieres: int = 20) -> float | None:
-        return await self._executer(self._cout_moyen_carte, agent, dernieres)
+        return await self._executer_lecture(self._cout_moyen_carte, agent, dernieres)
 
     async def marquer_alerte(self, cle: str) -> bool:
         return await self._executer(self._marquer_alerte, cle)

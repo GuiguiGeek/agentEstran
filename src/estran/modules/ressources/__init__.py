@@ -47,8 +47,9 @@ def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
     connexion_dbapi.isolation_level = None
 
 
-def _debut_immediat(connexion: Any) -> None:
-    connexion.exec_driver_sql("BEGIN IMMEDIATE")
+def _debut_transaction(connexion: Any) -> None:
+    mode = "IMMEDIATE" if connexion.info.get("immediat") else "DEFERRED"
+    connexion.exec_driver_sql(f"BEGIN {mode}")
 
 
 @dataclass(frozen=True)
@@ -80,20 +81,32 @@ class FileRessourcesSQLite:
         self._horloge = horloge
         self._moteur: Engine = creer_moteur(chemin)
         event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_immediat)
+        event.listen(self._moteur, "begin", _debut_transaction)
         self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
 
     def fermer(self) -> None:
         self._moteur.dispose()
 
     @contextmanager
-    def _transaction(self) -> Iterator[Session]:
-        with self._sessions.begin() as session:
-            yield session
+    def _transaction(self, *, ecriture: bool = True) -> Iterator[Session]:
+        with self._moteur.connect() as connexion:
+            connexion.info["immediat"] = ecriture
+            try:
+                with self._sessions(bind=connexion) as session, session.begin():
+                    yield session
+            finally:
+                connexion.info["immediat"] = False
 
     async def _executer(self, operation: Callable[..., R], *args: Any) -> R:
         def faire() -> R:
-            with self._transaction() as session:
+            with self._transaction(ecriture=True) as session:
+                return operation(session, *args)
+
+        return await asyncio.to_thread(faire)
+
+    async def _executer_lecture(self, operation: Callable[..., R], *args: Any) -> R:
+        def faire() -> R:
+            with self._transaction(ecriture=False) as session:
                 return operation(session, *args)
 
         return await asyncio.to_thread(faire)
@@ -137,7 +150,7 @@ class FileRessourcesSQLite:
                 await self._executer(self._voir, jeton)
 
     async def etats(self) -> list[EtatRessource]:
-        return await self._executer(self._etats)
+        return await self._executer_lecture(self._etats)
 
     # --- Transactions ---------------------------------------------------------------------
 

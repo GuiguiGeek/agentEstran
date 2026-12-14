@@ -751,3 +751,34 @@ def test_memoire_et_bible_sauvegardees_puis_restaurees(
         assert lu is not None and lu.contenu == "Tutoyer."
     finally:
         memoire.fermer()
+
+
+def test_config_agents_d_sauvegardee_restauree_et_precedent_ignore(
+    points: PointsSauvegarde, donnees: DossierDonnees, tmp_path: Path
+) -> None:
+    assert points.dossier_config is not None
+    agents_d = points.dossier_config / "agents.d"
+    agents_d.mkdir(parents=True, exist_ok=True)
+    (agents_d / "test.yaml").write_text("titre: Agent test\nrole: codeur\n", encoding="utf-8")
+    precedent = points.dossier_config / ".precedent"
+    precedent.mkdir(parents=True, exist_ok=True)
+    (precedent / "ancien.yaml").write_text("secret: ignore\n", encoding="utf-8")
+
+    point = points.creer("avec-agents-d")
+    fichiers = fichiers_donnees(points.chemin_depot)
+    assert "config/agents.d/test.yaml" in fichiers
+    assert not any(".precedent" in f for f in fichiers)
+
+    # Restauration dans un dossier config neuf : config/agents.d/test.yaml est restauré intact.
+    neuve = DossierDonnees(tmp_path / "restauree")
+    initialiser(neuve, ["alpha"])
+    config_neuve = tmp_path / "config-neuve"
+    config_neuve.mkdir()
+    points_neuf = PointsSauvegarde(
+        neuve, points.chemin_depot, dossier_config=config_neuve, machine=MACHINE
+    )
+    Restauration(points_neuf).restaurer(point.etiquette, avec_config=True)
+    assert (config_neuve / "agents.d" / "test.yaml").read_text(encoding="utf-8") == (
+        "titre: Agent test\nrole: codeur\n"
+    )
+    assert not (config_neuve / ".precedent").exists()

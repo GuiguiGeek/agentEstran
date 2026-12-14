@@ -346,3 +346,49 @@ def test_agents_crees_suspendus_et_retires_a_chaud() -> None:
 
     _sup, lanceur = asyncio.run(scenario())
     assert len(lanceur.lances) == 3  # alpha, beta, puis alpha repris
+
+
+def test_reconcilier_arrete_agents_en_parallele() -> None:
+    """Suspendre plusieurs agents les arrête simultanément, pas séquentiellement."""
+    import time
+
+    voulus: dict[str, Any] = {"agents": ["a1", "a2", "a3"], "suspendus": {}}
+
+    class ProcessusLent(FauxProcessus):
+        async def envoyer(self, type_: TypeMessage, **champs: Any) -> None:
+            if type_ is TypeMessage.ARRETER:
+                await asyncio.sleep(0.15)
+            await super().envoyer(type_, **champs)
+
+    class LanceurLent(FauxLanceur):
+        async def lancer(self, agent: str) -> FauxProcessus:
+            p = ProcessusLent()
+            self.lances.append(p)
+            return p
+
+    async def scenario() -> float:
+        sup = Superviseur(
+            ["a1", "a2", "a3"],
+            LanceurLent(),
+            RAPIDE,
+            periode_verification_s=0.01,
+            agents_voulus=lambda: (list(voulus["agents"]), dict(voulus["suspendus"])),
+        )
+        tache = demarrer(sup)
+        await jusqu_a(
+            lambda: all(
+                sup.etat.agents.get(n) is not None and sup.etat.agents[n].etat is EtatAgent.INACTIF
+                for n in ("a1", "a2", "a3")
+            )
+        )
+        debut = time.monotonic()
+        voulus["agents"] = []
+        voulus["suspendus"] = {"a1": "s", "a2": "s", "a3": "s"}
+        await sup.reconcilier()
+        duree = time.monotonic() - debut
+        sup.arreter()
+        await asyncio.wait_for(tache, 3)
+        return duree
+
+    # 3 × 0.15 s en parallèle doit être bien inférieur à 0.40 s.
+    assert asyncio.run(scenario()) < 0.40

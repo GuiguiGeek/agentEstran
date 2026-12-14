@@ -11,6 +11,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import sqlite3
+import threading
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import closing
 from dataclasses import dataclass, field
@@ -140,6 +141,11 @@ class ContexteApi:
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
     _magasins: dict[tuple[str, str], Any] = field(default_factory=dict, repr=False)
     _moteurs_rag: dict[str, Any] = field(default_factory=dict, repr=False)
+    _verrou_rag: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _a_fermer: list[Callable[[], None]] = field(default_factory=list, repr=False)
+
+    def inscrire_fermeture(self, callback: Callable[[], None]) -> None:
+        self._a_fermer.append(callback)
 
     def ouvrir_moteur_rag(self, agent: str) -> Any | None:
         """Moteur RAG de l'agent, ou ``None`` sans index ni modèle d'embedding."""
@@ -147,25 +153,28 @@ class ContexteApi:
             return self.moteur_rag(agent)
         if agent in self._moteurs_rag:
             return self._moteurs_rag[agent]
-        base = self.dossier.dossier_agent(agent) / "rag.db"
-        from estran.modules.rag.embedding import (
-            E5_SMALL_INT8,
-            EmbedderONNX,
-            dossier_modele,
-            modele_present,
-        )
+        with self._verrou_rag:
+            if agent in self._moteurs_rag:
+                return self._moteurs_rag[agent]
+            base = self.dossier.dossier_agent(agent) / "rag.db"
+            from estran.modules.rag.embedding import (
+                E5_SMALL_INT8,
+                EmbedderONNX,
+                dossier_modele,
+                modele_present,
+            )
 
-        chemin = dossier_modele(self.dossier.racine, E5_SMALL_INT8)
-        if not base.is_file() or not modele_present(E5_SMALL_INT8, chemin):
-            return None
-        from estran.modules.rag.file_embedding import FileEmbedding
-        from estran.modules.rag.pipeline import MoteurRag
+            chemin = dossier_modele(self.dossier.racine, E5_SMALL_INT8)
+            if not base.is_file() or not modele_present(E5_SMALL_INT8, chemin):
+                return None
+            from estran.modules.rag.file_embedding import FileEmbedding
+            from estran.modules.rag.pipeline import MoteurRag
 
-        onnx = EmbedderONNX(chemin)
-        onnx.charger()
-        moteur = MoteurRag(base, FileEmbedding.pour_racine(onnx, self.dossier.racine))
-        self._moteurs_rag[agent] = moteur
-        return moteur
+            onnx = EmbedderONNX(chemin)
+            onnx.charger()
+            moteur = MoteurRag(base, FileEmbedding.pour_racine(onnx, self.dossier.racine))
+            self._moteurs_rag[agent] = moteur
+            return moteur
 
     _registre_alertes: Any | None = field(default=None, repr=False)
 
@@ -394,6 +403,16 @@ class ContexteApi:
             if fermer is not None:
                 fermer()
         self._magasins.clear()
+        with self._verrou_rag:
+            for moteur in self._moteurs_rag.values():
+                base = getattr(moteur, "base", None)
+                fermer = getattr(base, "fermer", None)
+                if callable(fermer):
+                    fermer()
+            self._moteurs_rag.clear()
+        for callback in reversed(self._a_fermer):
+            callback()
+        self._a_fermer.clear()
         if self._registre_alertes is not None:
             self._registre_alertes.fermer()
             self._registre_alertes = None

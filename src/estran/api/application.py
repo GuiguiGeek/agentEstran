@@ -355,9 +355,9 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
                     "causes": [
                         {
                             "cause": "Un défaut du cœur sur cette opération.",
-                            "resolution": "Réessayez ; si l'erreur revient, l'événement "
+                            "resolution": "Réessayez ; si l'erreur revient, ouvrez "
                             "la page Débogage (niveau ERROR, avec la pile d'appels) ou "
-                            "journaux/superviseur.log donnent l'origine.",
+                            "consultez journaux/superviseur.log pour trouver l'origine.",
                         },
                         {
                             "cause": "Une base de données verrouillée ou un disque plein.",
@@ -1350,10 +1350,12 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
 
     # --- Flux en direct ------------------------------------------------------------------
 
+    diffuseur = DiffuseurFlux(contexte)
+
     @app.get("/api/flux")
     async def flux(request: Request, intervalle: float = Query(1.0, ge=0.2, le=10)) -> Response:
         async def evenements() -> AsyncIterator[str]:
-            async for nom, donnees in suivre(contexte, intervalle):
+            async for nom, donnees in diffuseur.ecouter(intervalle):
                 if await request.is_disconnected():
                     break
                 yield f"event: {nom}\ndata: {json.dumps(donnees, ensure_ascii=False)}\n\n"
@@ -1426,6 +1428,65 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         raise HTTPException(404, f"Route inconnue : /api/{reste}")
 
     return app
+
+
+class DiffuseurFlux:
+    """Mutualise une seule boucle ``suivre()`` pour tous les clients SSE connectés."""
+
+    def __init__(self, contexte: ContexteApi, taille_file: int = 64) -> None:
+        self._contexte = contexte
+        self._taille_file = taille_file
+        self._abonnes: dict[asyncio.Queue[tuple[str, Any]], float] = {}
+        self._tache: asyncio.Task[None] | None = None
+        self._dernier_etat: Any | None = None
+        self._intervalle_actif: float | None = None
+
+    def _publier(self, evenement: tuple[str, Any]) -> None:
+        if evenement[0] == "etat":
+            self._dernier_etat = evenement[1]
+        for file in list(self._abonnes):
+            if file.full():
+                with contextlib.suppress(asyncio.QueueEmpty):
+                    file.get_nowait()
+            with contextlib.suppress(asyncio.QueueFull):
+                file.put_nowait(evenement)
+
+    def _demarrer(self, intervalle: float) -> None:
+        if self._tache is not None and not self._tache.done():
+            if self._intervalle_actif is not None and intervalle >= self._intervalle_actif:
+                return
+            self._tache.cancel()
+        self._intervalle_actif = intervalle
+
+        async def pomper() -> None:
+            try:
+                async for evenement in suivre(self._contexte, intervalle):
+                    self._publier(evenement)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
+
+        self._tache = asyncio.create_task(pomper(), name="estran-flux-sse")
+
+    async def ecouter(self, intervalle: float) -> AsyncIterator[tuple[str, Any]]:
+        file: asyncio.Queue[tuple[str, Any]] = asyncio.Queue(maxsize=self._taille_file)
+        self._abonnes[file] = intervalle
+        if self._dernier_etat is not None:
+            file.put_nowait(("etat", self._dernier_etat))
+        self._demarrer(min(self._abonnes.values()))
+        try:
+            while True:
+                yield await file.get()
+        finally:
+            self._abonnes.pop(file, None)
+            if not self._abonnes and self._tache is not None:
+                self._tache.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await self._tache
+                self._tache = None
+                self._intervalle_actif = None
+                self._dernier_etat = None
 
 
 async def suivre(contexte: ContexteApi, intervalle: float) -> AsyncIterator[tuple[str, Any]]:

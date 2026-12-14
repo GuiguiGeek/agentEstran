@@ -406,8 +406,13 @@ class PointsSauvegarde:
         attendus_config: set[str] = set()
         if self.dossier_config is not None and self.dossier_config.is_dir():
             for motif in MOTIF_CONFIG:
-                for fichier in sorted(self.dossier_config.glob(motif)):
-                    relatif = f"config/{fichier.name}"
+                for fichier in sorted(self.dossier_config.rglob(motif)):
+                    if not fichier.is_file():
+                        continue
+                    rel = fichier.relative_to(self.dossier_config)
+                    if any(part.startswith(".") for part in rel.parts):
+                        continue
+                    relatif = f"config/{rel.as_posix()}"
                     attendus_config.add(relatif)
                     ecritures.texte[relatif] = fichier.read_text(encoding="utf-8")
         ecritures.suppressions |= fichiers_sous(racine, "config") - attendus_config
@@ -505,7 +510,7 @@ class PointsSauvegarde:
             "agent": agent,
             "carte": carte,
         }
-        with closing(sqlite3.connect(self.dossier.commun_db)) as connexion:
+        with closing(sqlite3.connect(self.dossier.commun_db, timeout=30)) as connexion:
             presentes = brut.colonnes(connexion, "point_sauvegarde")
             if "agent" not in presentes:
                 valeurs["version_schema"] = 1

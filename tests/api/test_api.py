@@ -450,3 +450,61 @@ def test_nouvelle_carte_echeance_illisible_refusee(client: TestClient) -> None:
         headers=ECRITURE,
     )
     assert reponse.status_code == 422
+
+
+def test_diffuseur_sse_mutualise_deux_clients(
+    contexte: ContexteApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from estran.api import application as mod_app
+
+    appels_suivre = 0
+
+    async def faux_suivre(ctx: ContexteApi, intervalle: float) -> Any:
+        nonlocal appels_suivre
+        appels_suivre += 1
+        yield "etat", {"v": 1}
+        await asyncio.sleep(0.02)
+        yield "kanban", {"agent": "principal"}
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(mod_app, "suivre", faux_suivre)
+    diffuseur = mod_app.DiffuseurFlux(contexte)
+
+    async def scenario() -> tuple[list[Any], list[Any]]:
+        g1 = diffuseur.ecouter(1.0)
+        g2 = diffuseur.ecouter(1.0)
+        try:
+            e1 = [await asyncio.wait_for(anext(g1), 2)]
+            e2 = [await asyncio.wait_for(anext(g2), 2)]
+            e1.append(await asyncio.wait_for(anext(g1), 2))
+            e2.append(await asyncio.wait_for(anext(g2), 2))
+            return e1, e2
+        finally:
+            await g1.aclose()
+            await g2.aclose()
+
+    e1, e2 = asyncio.run(scenario())
+    assert appels_suivre == 1
+    assert e1 == [("etat", {"v": 1}), ("kanban", {"agent": "principal"})]
+    assert e2 == [("etat", {"v": 1}), ("kanban", {"agent": "principal"})]
+    assert diffuseur._tache is None
+
+
+def test_contexte_api_fermer_ferme_moteurs_rag_et_callbacks(tmp_path: Path) -> None:
+    d = DossierDonnees(tmp_path / "donnees")
+    initialiser(d, ["principal"])
+    ctx = ContexteApi(d, tmp_path / "interface.yaml")
+    fermes: list[str] = []
+
+    class FausseBase:
+        def fermer(self) -> None:
+            fermes.append("rag")
+
+    class FauxMoteur:
+        base = FausseBase()
+
+    ctx._moteurs_rag["principal"] = FauxMoteur()
+    ctx.inscrire_fermeture(lambda: fermes.append("ressources"))
+    ctx.fermer()
+    assert fermes == ["rag", "ressources"]
+    assert ctx._moteurs_rag == {}

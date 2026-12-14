@@ -263,6 +263,8 @@ class ClientLFSHttp:
         auth = (utilisateur or UTILISATEUR_JETON, jeton) if jeton else None
         self._http = client or httpx.Client(timeout=120, follow_redirects=True)
         self._auth = httpx.BasicAuth(*auth) if auth else None
+        self._actions_upload: dict[str, dict[str, Any]] = {}
+        self._actions_download: dict[str, dict[str, Any]] = {}
 
     def fermer(self) -> None:
         self._http.close()
@@ -305,14 +307,29 @@ class ClientLFSHttp:
         absents = set()
         for objet in self._batch("upload", objets):
             self._erreur(objet)
-            if (objet.get("actions") or {}).get("upload"):
-                absents.add(str(objet["oid"]))
+            actions = objet.get("actions") or {}
+            if actions.get("upload"):
+                oid = str(objet["oid"])
+                absents.add(oid)
+                self._actions_upload[oid] = actions
         return absents
 
+    def preparer_telechargements(self, objets: Mapping[str, int]) -> None:
+        """Précharge les liens de téléchargement par lots de ``self.LOT`` objets."""
+        if not objets:
+            return
+        for objet in self._batch("download", objets):
+            self._erreur(objet)
+            actions = objet.get("actions") or {}
+            if actions.get("download"):
+                self._actions_download[str(objet["oid"])] = actions
+
     def envoyer(self, oid: str, taille: int, contenu: bytes) -> None:
-        [objet] = self._batch("upload", {oid: taille}) or [{}]
-        self._erreur(objet)
-        actions = objet.get("actions") or {}
+        actions = self._actions_upload.pop(oid, None)
+        if actions is None:
+            [objet] = self._batch("upload", {oid: taille}) or [{}]
+            self._erreur(objet)
+            actions = objet.get("actions") or {}
         envoi = actions.get("upload")
         if not envoi:
             return  # déjà présent
@@ -339,9 +356,12 @@ class ClientLFSHttp:
             raise ErreurDistant(f"Envoi de l'objet LFS {oid} interrompu : {exc}") from exc
 
     def telecharger(self, oid: str, taille: int) -> bytes:
-        [objet] = self._batch("download", {oid: taille}) or [{}]
-        self._erreur(objet)
-        lien = (objet.get("actions") or {}).get("download")
+        actions = self._actions_download.pop(oid, None)
+        if actions is None:
+            [objet] = self._batch("download", {oid: taille}) or [{}]
+            self._erreur(objet)
+            actions = objet.get("actions") or {}
+        lien = actions.get("download")
         if not lien:
             raise ErreurDistant(f"Objet LFS absent du distant : {oid}")
         try:
@@ -1011,9 +1031,11 @@ def _cloner(
         presents = {o for o, _ in _oids_lfs(lfs)}
         client = fabrique_lfs(distant, jeton)
         try:
-            for oid, taille in sorted(objets.items()):
-                if oid in presents:
-                    continue
+            manquants = {oid: taille for oid, taille in objets.items() if oid not in presents}
+            preparer = getattr(client, "preparer_telechargements", None)
+            if callable(preparer) and manquants:
+                preparer(manquants)
+            for oid, taille in sorted(manquants.items()):
                 contenu = client.telecharger(oid, taille)
                 if hashlib.sha256(contenu).hexdigest() != oid:
                     raise ErreurDistant(f"Objet LFS altéré pendant le téléchargement : {oid}")
