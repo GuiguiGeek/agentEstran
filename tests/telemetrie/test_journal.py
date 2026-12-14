@@ -213,3 +213,69 @@ def test_exception_non_rattrapee_dans_un_fil(
 
 def test_masqueur_du_bus_courant_utilise() -> None:
     assert isinstance(bus().masqueur, Masqueur)
+
+
+def test_gestionnaire_base_ne_mute_pas_record_et_attend_delai_reel(tmp_path: Path) -> None:
+    import time
+
+    from estran.modules.telemetrie.journal import GestionnaireBase
+
+    # 1. emit() ne mute pas record.exc_info ni record.args pour les handlers suivants.
+    base_ok = DossierDonnees(tmp_path / "ok")
+    initialiser(base_ok, [])
+    g_ok = GestionnaireBase(base_ok.telemetrie_db)
+    recus: list[Any] = []
+
+    class Capteur(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            recus.append((record.msg, record.args, record.exc_info))
+
+    logger = logging.getLogger("estran.test.non_mutation")
+    logger.propagate = False
+    logger.setLevel(logging.DEBUG)
+    capteur = Capteur()
+    logger.addHandler(g_ok)
+    logger.addHandler(capteur)
+    try:
+        try:
+            raise RuntimeError("boom")
+        except RuntimeError:
+            logger.exception("echec %s", 42)
+        g_ok.vider()
+    finally:
+        logger.removeHandler(g_ok)
+        logger.removeHandler(capteur)
+        g_ok.close()
+    assert len(recus) == 1
+    assert recus[0][0] == "echec %s"
+    assert recus[0][1] == (42,)
+    assert recus[0][2] is not None and recus[0][2][0] is RuntimeError
+
+    # 2. 25 logs rapides sur une base absente ne coupent pas immédiatement ; le délai réel coupe.
+    g_lent = GestionnaireBase(tmp_path / "absente.db", delai_indisponibilite_s=10.0)
+    try:
+        for i in range(25):
+            g_lent.emit(
+                logging.LogRecord("estran.test", logging.WARNING, __file__, 1, f"m{i}", (), None)
+            )
+        time.sleep(0.1)
+        assert g_lent.actif is True
+    finally:
+        g_lent.close()
+
+    g_court = GestionnaireBase(tmp_path / "absente2.db", delai_indisponibilite_s=0.15)
+    try:
+        for i in range(5):
+            g_court.emit(
+                logging.LogRecord("estran.test", logging.WARNING, __file__, 1, f"m{i}", (), None)
+            )
+            time.sleep(0.06)
+        fin = time.monotonic() + 2.0
+        while g_court.actif and time.monotonic() < fin:
+            g_court.emit(
+                logging.LogRecord("estran.test", logging.WARNING, __file__, 1, "ping", (), None)
+            )
+            time.sleep(0.05)
+        assert g_court.actif is False
+    finally:
+        g_court.close()

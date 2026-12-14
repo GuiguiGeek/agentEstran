@@ -237,12 +237,14 @@ class GestionnaireBase(logging.Handler):
         taille_file: int = 10_000,
         retention_jours: int = 14,
         purger: bool = False,
+        delai_indisponibilite_s: float = 10.0,
     ) -> None:
         super().__init__(TRACE)
         self.chemin = chemin
         self.retention = timedelta(days=retention_jours)
         self.purger = purger
-        self._file: queue.Queue[logging.LogRecord | None] = queue.Queue(maxsize=taille_file)
+        self._delai_indisponibilite_s = delai_indisponibilite_s
+        self._file: queue.Queue[tuple[Any, ...] | None] = queue.Queue(maxsize=taille_file)
         self.ecartees = 0
         self.ecrites = 0
         self.actif = True
@@ -252,17 +254,10 @@ class GestionnaireBase(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         if not self.actif or record.name.startswith("estran.telemetrie.journal"):
             return
-        # Le message est figé ici : ses arguments peuvent changer avant l'écriture.
+        # Construit immédiatement la ligne figée sans muter le LogRecord partagé.
+        ligne = ligne_journal(record)
         try:
-            record.message = record.getMessage()
-            record.msg, record.args = record.message, None
-        except Exception:
-            pass
-        if record.exc_info and not record.exc_text:
-            record.exc_text = logging.Formatter().formatException(record.exc_info)
-        record.exc_info = None
-        try:
-            self._file.put_nowait(record)
+            self._file.put_nowait(ligne)
         except queue.Full:
             self.ecartees += 1
 
@@ -281,42 +276,49 @@ class GestionnaireBase(logging.Handler):
     def _ecrire(self) -> None:
         cnx: sqlite3.Connection | None = None
         derniere_purge = 0.0
-        essais = 0
+        premier_echec: float | None = None
         while True:
-            lot: list[logging.LogRecord] = []
+            lot: list[tuple[Any, ...]] = []
             fin = False
             try:
                 premier = self._file.get(timeout=INTERVALLE_VIDAGE_S)
             except queue.Empty:
-                premier = False  # type: ignore[assignment]
-            if premier is None:
-                fin = True
-            elif premier:
-                lot.append(premier)
-                while len(lot) < TAILLE_LOT:
-                    try:
-                        suivant = self._file.get_nowait()
-                    except queue.Empty:
-                        break
-                    if suivant is None:
-                        fin = True
-                        break
-                    lot.append(suivant)
+                pass
+            else:
+                if premier is None:
+                    fin = True
+                else:
+                    lot.append(premier)
+                    while len(lot) < TAILLE_LOT:
+                        try:
+                            suivant = self._file.get_nowait()
+                        except queue.Empty:
+                            break
+                        if suivant is None:
+                            fin = True
+                            break
+                        lot.append(suivant)
             if lot or (self.purger and time.monotonic() - derniere_purge > INTERVALLE_PURGE_S):
                 if cnx is None:
                     cnx = self._ouvrir()
                     if cnx is None:
-                        essais += 1
-                        if essais >= 20:  # ~10 s sans table : base absente ou trop ancienne
+                        maintenant = time.monotonic()
+                        if premier_echec is None:
+                            premier_echec = maintenant
+                        if maintenant - premier_echec >= self._delai_indisponibilite_s:
                             self.actif = False
                             self._vider_sans_ecrire()
                             return
+                        if not fin:
+                            time.sleep(min(0.5, max(0.05, self._delai_indisponibilite_s / 10)))
                         lot = []
+                    else:
+                        premier_echec = None
                 if cnx is not None:
                     try:
                         if lot:
                             with cnx:
-                                cnx.executemany(INSERTION, [ligne_journal(r) for r in lot])
+                                cnx.executemany(INSERTION, lot)
                             self.ecrites += len(lot)
                         if self.purger and time.monotonic() - derniere_purge > INTERVALLE_PURGE_S:
                             derniere_purge = time.monotonic()

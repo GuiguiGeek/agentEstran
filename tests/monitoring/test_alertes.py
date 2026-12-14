@@ -351,3 +351,10 @@ def test_taux_erreurs_depuis_les_agregats(tmp_path: Path) -> None:
     assert lignes == [("principal", 10, 4)]
     assert taux_erreurs(dossier.telemetrie_db, debut + timedelta(minutes=5)) == []
     assert taux_erreurs(tmp_path / "absente.db", debut) == []
+
+
+def test_cli_alertes_noms_regles_couvre_sauvegarde() -> None:
+    from estran.cli_alertes import NOMS_REGLES
+
+    assert "sauvegarde" in NOMS_REGLES
+    assert set(type(ConfigAlertes().regles).model_fields) <= set(NOMS_REGLES)

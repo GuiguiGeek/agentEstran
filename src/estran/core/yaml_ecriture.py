@@ -55,9 +55,12 @@ class Commentaires:
         bloc = self.avant.get(chemin, [])
         dernier: list[str] = []
         for ligne in reversed(bloc):
-            if not ligne.strip():
+            propre = ligne.strip()
+            if not propre:
                 break
-            dernier.insert(0, ligne.strip().removeprefix("#").strip())
+            if propre.startswith("# yaml-language"):
+                continue
+            dernier.insert(0, propre.removeprefix("#").strip())
         lignes = dernier or lignes
         if chemin in self.fin_de_ligne:
             lignes.append(self.fin_de_ligne[chemin])

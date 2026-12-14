@@ -147,3 +147,12 @@ def test_fichier_absent_cree_avec_le_lien_vers_son_schema(
     assert reponse.status_code == 200
     texte = (dossier_config / "sources.yaml").read_text(encoding="utf-8")
     assert texte.startswith("# yaml-language-server: $schema=./schemas/sources.schema.json\n")
+
+
+def test_yaml_ecriture_filtre_yaml_language_dans_aide() -> None:
+    texte = (
+        "# yaml-language-server: $schema=./schemas/budgets.schema.json\n"
+        "seuil_alerte: 0.8\n"
+    )
+    aide = relever_commentaires(texte)
+    assert aide.aide(("seuil_alerte",)) == ""

@@ -92,11 +92,17 @@ def _horodatage(instant: datetime) -> str:
     return instant.astimezone(UTC).strftime(FORMAT)
 
 
+def _parse_dt(valeur: str) -> datetime:
+    """Parse un horodatage ISO-8601 (avec ou sans microsecondes) en UTC."""
+    instant = datetime.fromisoformat(valeur)
+    return instant.replace(tzinfo=UTC) if instant.tzinfo is None else instant.astimezone(UTC)
+
+
 def _iso(valeur: str | None) -> str | None:
     if valeur is None:
         return None
     try:
-        return datetime.strptime(valeur, FORMAT).replace(tzinfo=UTC).isoformat()
+        return _parse_dt(valeur).isoformat()
     except ValueError:
         return valeur
 
@@ -172,10 +178,13 @@ def carte_composants(
     fin = filtres.fin
     noeuds = []
     for agent, module, nombre, erreurs, dernier in lignes:
-        vu = datetime.strptime(dernier, FORMAT).replace(tzinfo=UTC)
+        try:
+            vu: datetime | None = _parse_dt(dernier)
+        except (TypeError, ValueError):
+            vu = None
         if derniers.get((agent, module)) == "erreur":
             etat = "erreur"
-        elif (fin - vu).total_seconds() <= ACTIF_S:
+        elif vu is not None and (fin - vu).total_seconds() <= ACTIF_S:
             etat = "actif"
         else:
             etat = "inactif"
@@ -536,8 +545,11 @@ def vue_kanban(dossier: DossierDonnees, filtres: Filtres) -> dict[str, Any]:
                     avant_terminees += 1
                 else:
                     terminees[jour_fin] += 1
-                    depart = datetime.strptime(premiere or cree, FORMAT)
-                    fin = datetime.strptime(modifie, FORMAT)
+                    try:
+                        depart = _parse_dt(premiere or cree)
+                        fin = _parse_dt(modifie)
+                    except (TypeError, ValueError):
+                        continue
                     cycles.append(max(0.0, (fin - depart).total_seconds() / 3600))
             _etats_par_jour(cnx, projet, valeurs, dates, etats_jour)
     cumul_c, cumul_t = avant_creees, avant_terminees
@@ -918,12 +930,14 @@ def vue_inter_agents(commun: Path, filtres: Filtres) -> dict[str, Any]:
     fils: dict[str, dict[str, Any]] = {}
     forum: list[dict[str, Any]] = []
     for auteur, destinataires, espace, canal, fil, cree, contenu, type_ in messages:
-        if filtres.agent and filtres.agent != auteur and filtres.agent not in (destinataires or ""):
-            continue
         try:
             cibles = json.loads(destinataires or "[]")
+            if not isinstance(cibles, list):
+                cibles = []
         except ValueError:
             cibles = []
+        if filtres.agent and filtres.agent != auteur and filtres.agent not in cibles:
+            continue
         if espace == "forum" or not cibles:
             cibles = [f"#{canal}"]
         for cible in cibles:

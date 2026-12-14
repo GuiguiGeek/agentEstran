@@ -419,3 +419,51 @@ def test_detail_d_une_carte_tout_ce_qu_elle_a_produit(dossier: DossierDonnees) -
     for chemin, statut in (("secret.txt", 404), ("../../agent.db", 404), ("rate.md", 404),
                            ("brouillon.md", 410)):  # fmt: skip
         assert client.get(f"{url}/fichier", params={"chemin": chemin}).status_code == statut
+
+
+def test_vue_inter_agents_filtre_destinataires_exact_et_dates_sans_microsecondes(
+    dossier: DossierDonnees,
+) -> None:
+    # Un filtre agent="ia" ne doit pas matcher ["specialiste-ia"].
+    _inserer(
+        dossier.commun_db, "message", auteur="principal", espace="direct", canal="c1",
+        destinataires=["specialiste-ia"], fil="F1", type="information", contenu="x",
+        rang=1, version=1, priorite=3, references=[], mots_cles=[], meta={}, epingle=False,
+        version_schema=7,
+    )
+    _inserer(
+        dossier.commun_db, "message", auteur="principal", espace="direct", canal="c2",
+        destinataires=["ia"], fil="F2", type="information", contenu="y",
+        rang=2, version=1, priorite=3, references=[], mots_cles=[], meta={}, epingle=False,
+        version_schema=7,
+    )
+    vue_ia = vues.vue_inter_agents(dossier.commun_db, _f(minutes=180, agent="ia"))
+    assert {(lien["de"], lien["vers"]) for lien in vue_ia["liens"]} == {("principal", "ia")}
+
+    # Dates sans microsecondes dans span et carte : pas d'erreur 500.
+    sans_us = (MAINTENANT - timedelta(seconds=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with closing(sqlite3.connect(dossier.telemetrie_db)) as cnx, cnx:
+        cnx.execute(
+            "INSERT INTO span (id_span, id_trace, id_parent, module, nom, debut, fin, "
+            "duree_ms, statut, agent, attributs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("s1", "t1", None, "boucle", "boucle.tour", sans_us, sans_us, 1.0, "ok",
+             "principal", "{}"),
+        )
+    carte = vues.carte_composants(dossier.telemetrie_db, {"principal": {"etat": "actif"}}, _f())
+    assert any(n["module"] == "boucle" and n["etat"] == "actif" for n in carte["modules"])
+
+    with closing(sqlite3.connect(dossier.agent_db("principal"))) as cnx, cnx:
+        cnx.execute(
+            "INSERT OR IGNORE INTO projet (id, nom, cree_le, modifie_le, version_schema) "
+            "VALUES ('P1', 'Estran', ?, ?, 5)",
+            (sans_us, sans_us),
+        )
+        cnx.execute(
+            "INSERT INTO carte (id, projet_id, titre, description, priorite, etat, criteres, "
+            "mode_validation, auteur, rang, nb_escalades, revision, cree_le, modifie_le, "
+            "version_schema) VALUES ('C_NO_US', 'P1', 'Sans us', '', 3, 'termine', '[]', "
+            "'auto_evaluation', 'proprietaire', 0, 0, 0, ?, ?, 5)",
+            (sans_us, sans_us),
+        )
+    k = vues.vue_kanban(dossier, _f(minutes=7 * 1440))
+    assert k["temps_cycle_h"]["cartes"] >= 1
