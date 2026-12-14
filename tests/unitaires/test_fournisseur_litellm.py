@@ -21,6 +21,7 @@ from estran.interfaces import (
 from estran.interfaces.types import MessageModele
 from estran.modules.modeles import FournisseurLiteLLM
 from estran.modules.modeles import tester_modele as diagnostiquer
+from estran.modules.modeles.fournisseur_litellm import _sans_raisonnement
 
 MESSAGES = [MessageModele(role="system", contenu="Sois bref."),
             MessageModele(role="user", contenu="Bonjour")]  # fmt: skip
@@ -147,6 +148,37 @@ def test_comptage_par_estimation_et_par_tokenizer(config: ConfigModeles) -> None
     estime = asyncio.run(fournisseur(config, "local").compter_tokens(MESSAGES))
     compte = asyncio.run(fournisseur(config, "fort").compter_tokens(MESSAGES))
     assert estime > 0 and compte > 0
+
+
+def test_sans_raisonnement_coupe_sans_balise_de_fin(config: ConfigModeles) -> None:
+    assert _sans_raisonnement("<think>raisonnement coupé sans balise de fin") == ""
+    assert _sans_raisonnement("Réponse utile\n<think>coupé") == "Réponse utile"
+    f = fournisseur(config, "local")
+    reponse = asyncio.run(
+        f.generer(MESSAGES, parametres={"mock_response": "<think>raisonnement coupé"})
+    )
+    assert reponse.contenu == ""
+
+
+def test_estimer_inclut_appels_outils() -> None:
+    sans_appels = [MessageModele(role="assistant", contenu="")]
+    contenu_volumineux = "ligne de fichier\n" * 200
+    avec_appels = [
+        MessageModele(
+            role="assistant",
+            contenu="",
+            appels_outils=[
+                {
+                    "id": "a1",
+                    "nom": "ecrire_fichier",
+                    "arguments": {"chemin": "a.txt", "contenu": contenu_volumineux},
+                }
+            ],
+        )
+    ]
+    total_sans = FournisseurLiteLLM._estimer(sans_appels)
+    total_avec = FournisseurLiteLLM._estimer(avec_appels)
+    assert total_avec > total_sans + 500
 
 
 def test_capacites_et_cout_estime(config: ConfigModeles) -> None:
