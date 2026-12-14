@@ -16,6 +16,41 @@ export const REGLAGES_VOIX_DEFAUT: ReglagesVoix = {
   voix: null,
 };
 
+let reglagesCourants: ReglagesVoix = REGLAGES_VOIX_DEFAUT;
+let chargementReglages: Promise<ReglagesVoix> | null = null;
+const abonnesReglages = new Set<(v: ReglagesVoix) => void>();
+
+export function lireReglagesVoixCourants(): ReglagesVoix {
+  return reglagesCourants;
+}
+
+export function chargerReglagesVoix(): Promise<ReglagesVoix> {
+  chargementReglages ??= apiVoix
+    .reglages()
+    .then((r) => {
+      publierReglagesVoix(r);
+      return reglagesCourants;
+    })
+    .catch(() => {
+      chargementReglages = null;
+      return reglagesCourants;
+    });
+  return chargementReglages;
+}
+
+export function publierReglagesVoix(v: Partial<ReglagesVoix>): void {
+  reglagesCourants = { ...REGLAGES_VOIX_DEFAUT, ...v };
+  chargementReglages = Promise.resolve(reglagesCourants);
+  abonnesReglages.forEach((cb) => cb(reglagesCourants));
+}
+
+export function abonnerReglagesVoix(cb: (v: ReglagesVoix) => void): () => void {
+  abonnesReglages.add(cb);
+  return () => {
+    abonnesReglages.delete(cb);
+  };
+}
+
 // --- Lecture -----------------------------------------------------------------------------
 
 export function syntheseDisponible(): boolean {
@@ -98,9 +133,15 @@ export async function commencerDictee(reglages: ReglagesVoix): Promise<Dictee> {
 async function dicteeServeur(): Promise<Dictee> {
   const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
   const morceaux: Blob[] = [];
-  const enregistreur = new MediaRecorder(flux);
-  enregistreur.ondataavailable = (e) => morceaux.push(e.data);
-  enregistreur.start();
+  let enregistreur: MediaRecorder;
+  try {
+    enregistreur = new MediaRecorder(flux);
+    enregistreur.ondataavailable = (e) => morceaux.push(e.data);
+    enregistreur.start();
+  } catch (exc) {
+    flux.getTracks().forEach((t) => t.stop());
+    throw exc;
+  }
   return {
     arreter: () =>
       new Promise((resolu, rejete) => {
@@ -127,7 +168,12 @@ function dicteeNavigateur(reglages: ReglagesVoix): Promise<Dictee> {
   if ("processLocally" in r) r.processLocally = true;
   let texte = "";
   let erreur: string | null = null;
+  let termine = false;
   let fini: (() => void) | null = null;
+  const conclure = (resolu: (s: string) => void, rejete: (e: Error) => void) =>
+    erreur && erreur !== "no-speech"
+      ? rejete(new Error(`Reconnaissance vocale du navigateur en échec (${erreur}) : configurez un serveur Whisper local.`))
+      : resolu(texte.trim());
   r.onresult = (e) => {
     texte = Array.from(e.results)
       .map((res) => res[0]?.transcript ?? "")
@@ -136,16 +182,25 @@ function dicteeNavigateur(reglages: ReglagesVoix): Promise<Dictee> {
   r.onerror = (e) => {
     erreur = e.error;
   };
-  r.onend = () => fini?.();
+  r.onend = () => {
+    termine = true;
+    fini?.();
+  };
   r.start();
   return Promise.resolve({
     arreter: () =>
       new Promise((resolu, rejete) => {
-        fini = () =>
-          erreur && erreur !== "no-speech"
-            ? rejete(new Error(`Reconnaissance vocale du navigateur en échec (${erreur}) : configurez un serveur Whisper local.`))
-            : resolu(texte.trim());
-        r.stop();
+        if (termine) {
+          conclure(resolu, rejete);
+          return;
+        }
+        fini = () => conclure(resolu, rejete);
+        try {
+          r.stop();
+        } catch {
+          termine = true;
+          conclure(resolu, rejete);
+        }
       }),
   });
 }

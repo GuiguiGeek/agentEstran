@@ -6,7 +6,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, Checkbox, CheckboxGroup, Form, Label, TextArea, TextField } from "react-aria-components";
-import { apiConversations, apiVoix, dateLisible } from "../api";
+import { apiConversations, dateLisible } from "../api";
 import type {
   ApprobationTache,
   DetailConversation,
@@ -15,7 +15,13 @@ import type {
   ResultatAction,
   SuiviTache,
 } from "../api";
-import { lire, REGLAGES_VOIX_DEFAUT, syntheseDisponible } from "../voix";
+import {
+  abonnerReglagesVoix,
+  chargerReglagesVoix,
+  lire,
+  lireReglagesVoixCourants,
+  syntheseDisponible,
+} from "../voix";
 import { useDirect } from "../direct";
 import { CarteApprobation } from "./Approbation";
 import { Liste } from "./Champs";
@@ -44,12 +50,11 @@ export function heure(iso: string | null | undefined): string {
 }
 
 export function useReglagesVoix(): ReglagesVoix {
-  const [voix, setVoix] = useState<ReglagesVoix>(REGLAGES_VOIX_DEFAUT);
+  const [voix, setVoix] = useState<ReglagesVoix>(lireReglagesVoixCourants);
   useEffect(() => {
-    apiVoix
-      .reglages()
-      .then(setVoix)
-      .catch(() => undefined);
+    const desabonner = abonnerReglagesVoix(setVoix);
+    void chargerReglagesVoix().then(setVoix);
+    return desabonner;
   }, []);
   return voix;
 }
