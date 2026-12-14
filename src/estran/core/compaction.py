@@ -446,9 +446,7 @@ class CompacteurModele:
         if resumes_elements:
             texte_resume += "\n" + "\n".join(resumes_elements)
         message = _fusionner_resumes(resumes, texte_resume, references)
-        gardes = [
-            m for i, g in enumerate(autres) if i not in retires for m in modifies.get(i, g)
-        ]
+        gardes = [m for i, g in enumerate(autres) if i not in retires for m in modifies.get(i, g)]
         return ResultatCompaction(
             messages=[*prefixe, message, *gardes],
             archives=[r.removeprefix("[archive:").removesuffix("]") for r in references],

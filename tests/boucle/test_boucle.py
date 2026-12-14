@@ -770,13 +770,13 @@ def test_reprise_apres_approbation_ne_recompte_pas_appel_deja_fait(banc: Banc) -
     id_carte = banc.carte()
     config = ConfigBoucle(bail_s=60, repetitions_identiques_max=3)
     # Tour 1 : lire(f="a") (1re fois). Tour 2 : lire(f="a") déjà fait puis publier (en attente).
-    modele = FauxModele([
-        outils(appel("lire", 0, f="a")),
-        outils(appel("lire", 1, f="a"), appel("publier", 2, page="x")),
-    ])
-    suspendue = run(
-        banc.boucle(modele, outils=[lire, publier], config=config).executer_une_carte()
+    modele = FauxModele(
+        [
+            outils(appel("lire", 0, f="a")),
+            outils(appel("lire", 1, f="a"), appel("publier", 2, page="x")),
+        ]
     )
+    suspendue = run(banc.boucle(modele, outils=[lire, publier], config=config).executer_une_carte())
     assert suspendue is not None and suspendue.statut is StatutBoucle.SUSPENDUE
     assert len(lire.executions) == 2 and publier.executions == []
 
@@ -792,10 +792,12 @@ def test_reprise_apres_approbation_ne_recompte_pas_appel_deja_fait(banc: Banc) -
 
 def test_tours_max_recupere_dernier_texte_non_vide(banc: Banc) -> None:
     validateur = FauxValidateur()
-    modele = FauxModele([
-        outils(appel("lire", 0, n=0), texte="Analyse utile."),
-        outils(appel("lire", 1, n=1), texte=""),
-    ])
+    modele = FauxModele(
+        [
+            outils(appel("lire", 0, n=0), texte="Analyse utile."),
+            outils(appel("lire", 1, n=1), texte=""),
+        ]
+    )
     banc.carte()
     config = ConfigBoucle(bail_s=60, tours_max=2)
     boucle = banc.boucle(modele, outils=[FauxOutil("lire")], validateur=validateur, config=config)
