@@ -228,3 +228,89 @@ def test_assemblage_depuis_la_configuration(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("TELEGRAM_JETON", "123:abc")
     assert [c.nom for c in assembler_canal(config)] == ["telegram", "email"]
     assert assembler_canal(ConfigCanaux()) == []
+
+
+def test_canal_secours_reprend_apres_erreur_temporaire() -> None:
+    class CanalInstable(FauxCanal):
+        def __init__(self) -> None:
+            super().__init__("instable", panne=False)
+            self.tentatives = 0
+
+        async def recevoir(self) -> Any:
+            self.tentatives += 1
+            if self.tentatives == 1:
+                raise ErreurTemporaire("coupure réseau")
+            yield MessageEntrant(canal=self.nom, auteur="1", texte="repris")
+            await asyncio.Event().wait()
+
+    instable = CanalInstable()
+    canal = CanalSecours([instable], delai_reconnexion_s=0.01, delai_reconnexion_max_s=0.05)
+
+    async def lire_un() -> MessageEntrant:
+        flux = canal.recevoir()
+        try:
+            return await asyncio.wait_for(anext(flux), 2)
+        finally:
+            await flux.aclose()
+
+    msg = run(lire_un())
+    assert msg.texte == "repris" and instable.tentatives >= 2
+
+
+def test_email_peek_seen_et_premier_entete_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    import imaplib
+
+    canal = CanalEmail(
+        adresse="estran@ex.fr",
+        mot_de_passe="x",
+        adresses_autorisees=["moi@perso.fr"],
+        smtp_hote="smtp.ex.fr",
+        imap_hote="imap.ex.fr",
+    )
+    # Un faux Authentication-Results en 2e position (forgé) doit être rejeté.
+    forge = EmailMessage()
+    forge["From"] = "moi@perso.fr"
+    forge["Subject"] = "Estran"
+    forge["Authentication-Results"] = "mx.ex.fr; dkim=fail header.d=perso.fr"
+    forge["Authentication-Results"] = "mx.forge; dkim=pass header.d=perso.fr"
+    forge.set_content("/arret")
+    assert canal._lire(forge) is None
+
+    # BODY.PEEK[] : un mail ignoré n'est pas marqué \Seen, un mail retenu l'est.
+    valide = courriel("moi@perso.fr", "Estran", "/statut", "mx; dkim=pass header.d=perso.fr")
+    ignore = courriel("inconnu@autre.fr", "Newsletter", "Promo", "mx; dkim=pass header.d=autre.fr")
+    appels_fetch: list[tuple[str, str]] = []
+    appels_store: list[tuple[str, str, str]] = []
+
+    class FausseBoite:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def __enter__(self) -> Any:
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            pass
+
+        def login(self, u: str, p: str) -> None:
+            pass
+
+        def select(self, b: str) -> None:
+            pass
+
+        def search(self, *args: Any) -> tuple[str, list[bytes]]:
+            return "OK", [b"1 2"]
+
+        def fetch(self, num: str, spec: str) -> tuple[str, list[tuple[bytes, bytes]]]:
+            appels_fetch.append((num, spec))
+            brut = ignore.as_bytes() if num == "1" else valide.as_bytes()
+            return "OK", [(b"1", brut)]
+
+        def store(self, num: str, op: str, flag: str) -> None:
+            appels_store.append((num, op, flag))
+
+    monkeypatch.setattr(imaplib, "IMAP4_SSL", FausseBoite)
+    recus = canal._relever_sync()
+    assert len(recus) == 1 and recus[0].texte == "/statut"
+    assert all(spec == "(BODY.PEEK[])" for _, spec in appels_fetch)
+    assert appels_store == [("2", "+FLAGS", "\\Seen")]
