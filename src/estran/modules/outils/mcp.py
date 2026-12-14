@@ -77,6 +77,7 @@ class ConnexionMcp:
         #: Serveur en mémoire (tests) à la place de la commande ou de l'URL.
         self._serveur = serveur
         self._client: Any | None = None
+        self._client_http: Any | None = None
         self._outils: list[Any] = []
         self._pret = asyncio.Event()
         self._arret = asyncio.Event()
@@ -104,11 +105,13 @@ class ConnexionMcp:
             env.update({v: self._secret(s) for v, s in self.config.secrets_env.items()})
             commande, *args = self.config.commande
             return StdioServerParameters(command=commande, args=args, env=env)
+        # mcp 2.x exige httpx2.AsyncClient (non fermé par streamable_http_client s'il est fourni).
         import httpx2
         from mcp.client.streamable_http import streamable_http_client
 
         entetes = {e: self._secret(s) for e, s in self.config.secrets_entetes.items()}
         client_http = httpx2.AsyncClient(headers=entetes, timeout=self.config.delai_s)
+        self._client_http = client_http
         assert self.config.url is not None
         return streamable_http_client(self.config.url, http_client=client_http)
 
@@ -148,6 +151,10 @@ class ConnexionMcp:
                 raise
         finally:
             self._client = None
+            if self._client_http is not None:
+                with contextlib.suppress(Exception):
+                    await self._client_http.aclose()
+                self._client_http = None
             self._pret.set()
 
     async def arreter(self) -> None:

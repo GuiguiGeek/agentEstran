@@ -634,7 +634,7 @@ async def demarrer_mcp(
         print(f"Serveur MCP {serveur} : {erreur}", file=sys.stderr)
     catalogue = CatalogueOutils(detecter_systeme())
     for outil in outils:
-        catalogue.ajouter(outil, f"mcp:{outil.decrire().get('origine', '')}")
+        catalogue.ajouter(outil, str(outil.decrire().get("origine") or "mcp"))
     assemble.boucle.inscrire_outils(catalogue.outils())
     return connexions
 
