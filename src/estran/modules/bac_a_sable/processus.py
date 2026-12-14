@@ -53,11 +53,13 @@ class ResultatProcessus:
     tronque: bool
 
 
-async def _lire(flux: asyncio.StreamReader | None, maximum: int) -> tuple[bytes, bool]:
+async def _lire(
+    flux: asyncio.StreamReader | None, maximum: int, tampon: bytearray | None = None
+) -> tuple[bytes, bool]:
     """Garde ``maximum`` octets, lit et jette le reste (le processus ne bloque pas)."""
+    garde = tampon if tampon is not None else bytearray()
     if flux is None:
-        return b"", False
-    garde = bytearray()
+        return bytes(garde), False
     tronque = False
     while bloc := await flux.read(65536):
         place = maximum - len(garde)
@@ -115,8 +117,11 @@ async def lancer(
         env=dict(env) if env is not None else None,
         **options,  # type: ignore[arg-type]
     )
+    tampon_sortie = bytearray()
+    tampon_erreurs = bytearray()
     lectures = asyncio.gather(
-        _lire(processus.stdout, sortie_max), _lire(processus.stderr, sortie_max)
+        _lire(processus.stdout, sortie_max, tampon_sortie),
+        _lire(processus.stderr, sortie_max, tampon_erreurs),
     )
     delai_depasse = False
     try:
@@ -135,9 +140,9 @@ async def lancer(
     try:
         (sortie, t1), (erreurs, t2) = await asyncio.wait_for(lectures, 10)
     except TimeoutError:
-        # Un petit-enfant détaché garde les tubes ouverts : on rend ce qu'on a.
+        # Un petit-enfant détaché garde les tubes ouverts : on rend ce qui a déjà été reçu.
         lectures.cancel()
-        sortie, erreurs, t1, t2 = b"", b"", True, True
+        sortie, erreurs, t1, t2 = bytes(tampon_sortie), bytes(tampon_erreurs), True, True
     return ResultatProcessus(
         code=processus.returncode,
         sortie=sortie.decode("utf-8", errors="replace"),

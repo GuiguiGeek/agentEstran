@@ -15,16 +15,46 @@ import contextlib
 import ipaddress
 import secrets
 import socket
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from urllib.parse import urlsplit
 
 from estran.core.bac_a_sable import domaine_autorise
 from estran.core.evenements import signaler
 from estran.interfaces.types import StatutEvenement
 
-__all__ = ["MandataireFiltrant", "adresse_publique"]
+__all__ = ["PORTS_AUTORISES", "MandataireFiltrant", "adresse_publique"]
 
 _TAILLE_ENTETE_MAX = 64 * 1024
+PORTS_AUTORISES = frozenset({80, 443})
+
+
+def _analyser_connect(cible: str) -> tuple[str, int] | None:
+    """Analyse la cible d'un ``CONNECT`` (``hote:port``, ``hote`` ou ``[ipv6]:port``)."""
+    cible = cible.strip()
+    if not cible:
+        return None
+    if cible.startswith("["):
+        fin = cible.find("]")
+        if fin == -1:
+            return None
+        hote = cible[1:fin]
+        reste = cible[fin + 1 :]
+        if not reste:
+            port = 443
+        elif reste.startswith(":") and reste[1:].isdigit():
+            port = int(reste[1:])
+        else:
+            return None
+    elif ":" in cible:
+        hote, _, port_texte = cible.rpartition(":")
+        if not hote or not port_texte.isdigit():
+            return None
+        port = int(port_texte)
+    else:
+        hote, port = cible, 443
+    if not hote or not (1 <= port <= 65535):
+        return None
+    return hote, port
 
 
 def adresse_publique(adresse: str) -> bool:
@@ -39,9 +69,18 @@ class MandataireFiltrant:
 
     UTILISATEUR = "estran"
 
-    def __init__(self, domaines: Sequence[str], hote: str = "127.0.0.1") -> None:
+    def __init__(
+        self,
+        domaines: Sequence[str],
+        hote: str = "127.0.0.1",
+        *,
+        ports_autorises: Iterable[int] | None = None,
+    ) -> None:
         self.domaines = list(domaines)
         self.hote = hote
+        self.ports_autorises = (
+            frozenset(ports_autorises) if ports_autorises is not None else PORTS_AUTORISES
+        )
         self.jeton = secrets.token_urlsafe(24)
         self.port = 0
         self._serveur: asyncio.Server | None = None
@@ -113,14 +152,18 @@ class MandataireFiltrant:
                 'Proxy-Authenticate: Basic realm="estran"\r\n',
             )  # fmt: skip
         if methode.upper() == "CONNECT":
-            hote, _, port_texte = cible.rpartition(":")
-            port = int(port_texte) if port_texte.isdigit() else 443
-            hote = hote.strip("[]")
+            analyse = _analyser_connect(cible)
+            if analyse is None:
+                return await self._repondre(ecrivain, 400, "Cible CONNECT invalide")
+            hote, port = analyse
         else:
             morceaux = urlsplit(cible)
             if morceaux.scheme != "http" or not morceaux.hostname:
                 return await self._repondre(ecrivain, 400, "Adresse absolue http:// attendue")
             hote, port = morceaux.hostname, morceaux.port or 80
+        if port not in self.ports_autorises:
+            signaler("bac.reseau_refuse", hote=hote, port=port, statut=StatutEvenement.ERREUR)
+            return await self._repondre(ecrivain, 403, f"Port non autorisé : {port}")
         if not domaine_autorise(hote, self.domaines):
             signaler("bac.reseau_refuse", hote=hote, statut=StatutEvenement.ERREUR)
             return await self._repondre(ecrivain, 403, f"Domaine non autorisé : {hote}")
