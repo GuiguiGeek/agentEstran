@@ -132,67 +132,80 @@ pub async fn exporter_donnees(
 
 /// Arrête le cœur, lance la désinstallation propre au système, puis quitte l'application.
 #[tauri::command]
-pub fn lancer_desinstallation(app: AppHandle, webview: tauri::Webview) -> Result<(), String> {
+pub async fn lancer_desinstallation(
+    app: AppHandle,
+    webview: tauri::Webview,
+) -> Result<(), String> {
     fenetres::verifier_origine(&webview)?;
     let methode = methode();
+    let methode_bloc = methode.clone();
     let exe = executable_application().ok_or("Emplacement de l'application inconnu.")?;
-    coeur::arreter(&app, false, Duration::from_secs(20));
-    let resultat = match methode {
-        Methode::Windows => {
-            let dossier = exe.parent().ok_or("Dossier d'installation inconnu.")?;
-            Command::new(dossier.join("uninstall.exe"))
-                .arg("/DONNEES_TRAITEES")
-                .spawn()
-                .map(|_| ())
-                .map_err(|e| format!("Programme de désinstallation introuvable : {e}"))
-        }
-        Methode::Macos => {
-            // …/Estran.app/Contents/MacOS/estran-bureau → …/Estran.app
-            let paquet = exe
-                .ancestors()
-                .find(|p| p.extension().map(|e| e == "app").unwrap_or(false))
-                .ok_or("Paquet .app introuvable.")?
-                .to_path_buf();
-            let script = format!(
-                "tell application \"Finder\" to delete POSIX file \"{}\"",
-                paquet.display().to_string().replace('"', "\\\"")
-            );
-            Command::new("osascript")
-                .args(["-e", &script])
-                .status()
+    let app_bloc = app.clone();
+    let resultat = tauri::async_runtime::spawn_blocking(move || {
+        coeur::arreter(&app_bloc, false, Duration::from_secs(20));
+        match methode_bloc {
+            Methode::Windows => {
+                let dossier = exe.parent().ok_or("Dossier d'installation inconnu.")?;
+                Command::new(dossier.join("uninstall.exe"))
+                    .arg("/DONNEES_TRAITEES")
+                    .spawn()
+                    .map(|_| ())
+                    .map_err(|e| format!("Programme de désinstallation introuvable : {e}"))
+            }
+            Methode::Macos => {
+                // …/Estran.app/Contents/MacOS/estran-bureau → …/Estran.app
+                let paquet = exe
+                    .ancestors()
+                    .find(|p| p.extension().map(|e| e == "app").unwrap_or(false))
+                    .ok_or("Paquet .app introuvable.")?
+                    .to_path_buf();
+                let chemin_echappe = paquet
+                    .display()
+                    .to_string()
+                    .replace('\\', "\\\\")
+                    .replace('"', "\\\"");
+                let script = format!(
+                    "tell application \"Finder\" to delete POSIX file \"{chemin_echappe}\""
+                );
+                Command::new("osascript")
+                    .args(["-e", &script])
+                    .status()
+                    .map_err(|e| e.to_string())
+                    .and_then(|s| {
+                        if s.success() {
+                            Ok(())
+                        } else {
+                            Err("Le Finder a refusé.".into())
+                        }
+                    })
+            }
+            Methode::Deb | Methode::Rpm => {
+                let gestionnaire: &[&str] = if methode_bloc == Methode::Deb {
+                    &["dpkg", "--remove"]
+                } else {
+                    &["rpm", "-e"]
+                };
+                Command::new("pkexec")
+                    .args(gestionnaire)
+                    .arg(PAQUET)
+                    .status()
+                    .map_err(|e| format!("pkexec indisponible ({e})"))
+                    .and_then(|s| {
+                        if s.success() {
+                            Ok(())
+                        } else {
+                            Err("Désinstallation refusée ou annulée.".into())
+                        }
+                    })
+            }
+            Methode::Appimage => std::env::var("APPIMAGE")
                 .map_err(|e| e.to_string())
-                .and_then(|s| {
-                    if s.success() {
-                        Ok(())
-                    } else {
-                        Err("Le Finder a refusé.".into())
-                    }
-                })
+                .and_then(|f| std::fs::remove_file(f).map_err(|e| e.to_string())),
+            Methode::Inconnue => Err("Mode d'installation inconnu.".into()),
         }
-        Methode::Deb | Methode::Rpm => {
-            let gestionnaire: &[&str] = if methode == Methode::Deb {
-                &["dpkg", "--remove"]
-            } else {
-                &["rpm", "-e"]
-            };
-            Command::new("pkexec")
-                .args(gestionnaire)
-                .arg(PAQUET)
-                .status()
-                .map_err(|e| format!("pkexec indisponible ({e})"))
-                .and_then(|s| {
-                    if s.success() {
-                        Ok(())
-                    } else {
-                        Err("Désinstallation refusée ou annulée.".into())
-                    }
-                })
-        }
-        Methode::Appimage => std::env::var("APPIMAGE")
-            .map_err(|e| e.to_string())
-            .and_then(|f| std::fs::remove_file(f).map_err(|e| e.to_string())),
-        Methode::Inconnue => Err("Mode d'installation inconnu.".into()),
-    };
+    })
+    .await
+    .map_err(|e| format!("Échec interne lors de la désinstallation : {e}"))?;
     match resultat {
         Ok(()) => {
             app.exit(0);

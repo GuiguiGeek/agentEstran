@@ -2,10 +2,13 @@
 import { $, annoncer, appeler, ecouter, texteErreur } from "./commun.js";
 
 const etat = $("#etat");
+const btnRechercher = $("#rechercher");
 const boutons = ["#rechercher", "#installer", "#revenir", "#confirmer-retour"].map($);
+let configure = false;
 
 function occupe(oui) {
   for (const b of boutons) b.disabled = oui;
+  btnRechercher.disabled = oui || !configure;
 }
 
 function dateLisible(secondes) {
@@ -17,9 +20,10 @@ function dateLisible(secondes) {
 async function charger() {
   try {
     const infos = await appeler("infos_maj");
+    configure = Boolean(infos.configure);
     $("#version").textContent = infos.version;
-    if (!infos.configure) {
-      $("#rechercher").disabled = true;
+    if (!configure) {
+      btnRechercher.disabled = true;
       annoncer(
         etat,
         "Cette version a été construite sans clé de signature : les mises à jour automatiques " +

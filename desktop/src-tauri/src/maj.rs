@@ -221,22 +221,43 @@ pub async fn installer_maj(app: AppHandle, webview: tauri::Webview) -> Result<()
     let de = version(&app);
     let dossier = dossier(&app)?;
     let _ = app.emit("maj-etape", "Création du point de sauvegarde…");
-    let point = point_prealable(&app, &de, &maj.version)?;
-    let mut etat = EtatMaj::lire(&dossier);
-    etat.historique.push(Passage {
+    let app_point = app.clone();
+    let de_point = de.clone();
+    let vers_point = maj.version.clone();
+    let point = tauri::async_runtime::spawn_blocking(move || {
+        point_prealable(&app_point, &de_point, &vers_point)
+    })
+    .await
+    .map_err(|e| format!("Échec interne lors de la sauvegarde préalable : {e}"))??;
+    let passage = Passage {
         de,
         vers: maj.version.clone(),
         point,
         le: maintenant(),
-    });
+    };
+    let mut etat = EtatMaj::lire(&dossier);
+    etat.historique.push(passage.clone());
     etat.ecrire(&dossier)?;
     let _ = app.emit("maj-etape", "Arrêt du cœur…");
-    coeur::arreter(&app, true, Duration::from_secs(30));
+    let app_arret = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        coeur::arreter(&app_arret, true, Duration::from_secs(30));
+    })
+    .await
+    .map_err(|e| format!("Échec interne lors de l'arrêt du cœur : {e}"))?;
     let _ = app.emit(
         "maj-etape",
         "Téléchargement et vérification de la signature…",
     );
-    telecharger_et_installer(&app, maj).await
+    let resultat = telecharger_et_installer(&app, maj).await;
+    if resultat.is_err() {
+        let mut etat = EtatMaj::lire(&dossier);
+        if let Some(pos) = etat.historique.iter().rposition(|p| p == &passage) {
+            etat.historique.remove(pos);
+            let _ = etat.ecrire(&dossier);
+        }
+    }
+    resultat
 }
 
 #[tauri::command]
@@ -269,7 +290,12 @@ pub async fn revenir_version(app: AppHandle, webview: tauri::Webview) -> Result<
     etat.retour_en_attente = Some(passage);
     etat.ecrire(&dossier)?;
     let _ = app.emit("maj-etape", "Arrêt du cœur…");
-    coeur::arreter(&app, true, Duration::from_secs(30));
+    let app_arret = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        coeur::arreter(&app_arret, true, Duration::from_secs(30));
+    })
+    .await
+    .map_err(|e| format!("Échec interne lors de l'arrêt du cœur : {e}"))?;
     let _ = app.emit("maj-etape", "Téléchargement de la version précédente…");
     let resultat = telecharger_et_installer(&app, maj).await;
     if resultat.is_err() {
