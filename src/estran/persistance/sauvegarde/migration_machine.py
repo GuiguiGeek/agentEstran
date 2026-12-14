@@ -506,12 +506,17 @@ class MigrationMachine:
         if not correspondances or dossier is None or not dossier.is_dir():
             return []
         modifies = []
-        for fichier in sorted([*dossier.glob("*.yaml"), *dossier.glob("*.yml")]):
+        for fichier in sorted([*dossier.rglob("*.yaml"), *dossier.rglob("*.yml")]):
+            if not fichier.is_file():
+                continue
+            rel = fichier.relative_to(dossier)
+            if any(part.startswith(".") for part in rel.parts):
+                continue
             texte = fichier.read_text(encoding="utf-8")
             nouveau = reassocier_texte_yaml(texte, correspondances)
             if nouveau != texte:
                 fichier.write_text(nouveau, encoding="utf-8", newline="\n")
-                modifies.append(fichier.name)
+                modifies.append(rel.as_posix())
         return modifies
 
     def _reassocier_projets(self, correspondances: Mapping[str, str]) -> int:

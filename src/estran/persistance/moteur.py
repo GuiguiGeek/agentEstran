@@ -51,16 +51,20 @@ def sauvegarder_a_chaud(source: Path, destination: Path) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporaire = destination.with_name(destination.name + ".partiel")
     temporaire.unlink(missing_ok=True)
-    with (
-        closing(sqlite3.connect(source)) as src,
-        closing(sqlite3.connect(temporaire)) as dst,
-    ):
-        src.backup(dst)
-        dst.execute("PRAGMA journal_mode=DELETE")
-        resultat = dst.execute("PRAGMA integrity_check").fetchone()
-        if resultat is None or resultat[0] != "ok":
-            raise sqlite3.DatabaseError(f"Copie de {source} corrompue : {resultat!r}")
-    temporaire.replace(destination)
+    try:
+        with (
+            closing(sqlite3.connect(source, timeout=30)) as src,
+            closing(sqlite3.connect(temporaire, timeout=30)) as dst,
+        ):
+            src.backup(dst, pages=100, sleep=0.05)
+            dst.execute("PRAGMA journal_mode=DELETE")
+            resultat = dst.execute("PRAGMA integrity_check").fetchone()
+            if resultat is None or resultat[0] != "ok":
+                raise sqlite3.DatabaseError(f"Copie de {source} corrompue : {resultat!r}")
+        temporaire.replace(destination)
+    except BaseException:
+        temporaire.unlink(missing_ok=True)
+        raise
     return destination
 
 

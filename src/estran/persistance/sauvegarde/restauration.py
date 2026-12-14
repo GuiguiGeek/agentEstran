@@ -386,9 +386,10 @@ class Restauration:
         for chemin, contenu in depot.lire_arbre(commit):
             if not chemin.startswith("config/"):
                 continue
-            destination = cible / chemin.removeprefix("config/")
+            relatif = chemin.removeprefix("config/")
+            destination = cible / relatif
             if destination.is_file():
-                copie = anciennes / "config" / destination.name
+                copie = anciennes / "config" / relatif
                 copie.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(destination, copie)
             destination.parent.mkdir(parents=True, exist_ok=True)
