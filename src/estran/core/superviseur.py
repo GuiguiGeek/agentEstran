@@ -285,17 +285,10 @@ class Superviseur:
                 journal.info("[%s] lancé.", nom)
                 self._lancer_pilotage(nom)
                 change = True
-        for nom in [n for n in self._taches if n not in voulus]:
-            self._arrets[nom].set()
-            tache = self._taches.pop(nom)
-            with contextlib.suppress(Exception):
-                await tache
-            self._arrets.pop(nom, None)
+        a_arreter = [n for n in self._taches if n not in voulus]
+        if a_arreter:
+            await asyncio.gather(*(self._arreter_agent(nom, suspendus) for nom in a_arreter))
             change = True
-            if nom in suspendus:
-                journal.info("[%s] suspendu : %s", nom, suspendus[nom])
-            else:
-                journal.info("[%s] retiré.", nom)
         for nom, motif in suspendus.items():
             suivi = self.etat.agents.setdefault(nom, SuiviAgent(nom))
             if suivi.etat is not EtatAgent.SUSPENDU or suivi.motif_suspension != motif:
@@ -307,6 +300,17 @@ class Superviseur:
         if change:
             signaler("superviseur.agents", agents=sorted(voulus), suspendus=sorted(suspendus))
             self.publier()
+
+    async def _arreter_agent(self, nom: str, suspendus: Mapping[str, str]) -> None:
+        self._arrets[nom].set()
+        tache = self._taches.pop(nom)
+        with contextlib.suppress(Exception):
+            await tache
+        self._arrets.pop(nom, None)
+        if nom in suspendus:
+            journal.info("[%s] suspendu : %s", nom, suspendus[nom])
+        else:
+            journal.info("[%s] retiré.", nom)
 
     def _arret_agent(self, nom: str) -> bool:
         return self._arret.is_set() or (nom in self._arrets and self._arrets[nom].is_set())

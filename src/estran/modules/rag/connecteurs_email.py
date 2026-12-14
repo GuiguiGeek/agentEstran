@@ -19,11 +19,13 @@ pièces jointes sont nommées, pas extraites.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import email
 import email.policy
 import imaplib
 import re
 import ssl
+import threading
 from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -101,6 +103,9 @@ class ConnecteurEmail:
     etat: dict[str, str] = field(default_factory=dict)
     ouvrir: Callable[[str, int, str], BoiteImap] = ouvrir_imap
     horloge: Callable[[], datetime] = lambda: datetime.now(UTC)
+    _imap: BoiteImap | None = field(default=None, init=False, repr=False)
+    _boite_courante: tuple[str, str] | None = field(default=None, init=False, repr=False)
+    _verrou: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self._hote, self._port, self._chiffrement = analyser_adresse(self.adresse)
@@ -148,41 +153,75 @@ class ConnecteurEmail:
             raise ErreurPermanente(f"IMAP : UIDVALIDITY absente pour {nom}")
         return valeur.decode() if isinstance(valeur, bytes) else str(valeur)
 
+    def _session(self) -> BoiteImap:
+        if self._imap is None:
+            self._imap = self._connecter()
+            self._boite_courante = None
+        return self._imap
+
+    def fermer(self) -> None:
+        """Ferme proprement la session IMAP réutilisée."""
+        with self._verrou:
+            self._fermer_sans_verrou()
+
+    def _fermer_sans_verrou(self) -> None:
+        imap = self._imap
+        self._imap = None
+        self._boite_courante = None
+        if imap is not None:
+            with contextlib.suppress(Exception):
+                imap.logout()
+
+    def _examiner_courante(self, imap: BoiteImap, nom: str) -> str:
+        if self._boite_courante is not None and self._boite_courante[0] == nom:
+            return self._boite_courante[1]
+        validite = self._examiner(imap, nom)
+        self._boite_courante = (nom, validite)
+        return validite
+
     def _inventaire(self) -> set[str]:
         """Chemins des messages présents dans la fenêtre, sur toutes les boîtes."""
         critere = "ALL"
         if self.jours is not None:
             critere = f"SINCE {_date_imap(self.horloge() - timedelta(days=self.jours))}"
-        imap = self._connecter()
-        try:
+        with self._verrou:
             chemins: set[str] = set()
+            imap = self._session()
             for nom in self.boites:
-                validite = self._examiner(imap, nom)
+                validite = self._examiner_courante(imap, nom)
                 (uids,) = self._ok(imap.uid("SEARCH", critere), "SEARCH") or [b""]
                 for uid in (uids or b"").split():
                     chemins.add(f"{nom}/{validite}-{int(uid)}.eml")
             return chemins
-        finally:
-            imap.logout()
+
+    def _lire_avec_session(
+        self, imap: BoiteImap, chemin: str, boite: str, validite: str, uid: str
+    ) -> bytes:
+        if self._examiner_courante(imap, boite) != validite:
+            raise ErreurPermanente(f"Boîte renumérotée depuis l'inventaire : {chemin!r}")
+        donnees = self._ok(imap.uid("FETCH", uid, "(BODY.PEEK[])"), "FETCH")
+        for element in donnees:
+            if isinstance(element, tuple) and len(element) == 2:
+                contenu = bytes(element[1])
+                if len(contenu) > self.taille_max:
+                    raise ErreurPermanente(f"Message trop volumineux : {chemin!r}")
+                return contenu
+        raise ErreurPermanente(f"Message introuvable sur le serveur : {chemin!r}")
 
     def _lire(self, chemin: str) -> bytes:
         trouve = _CHEMIN.match(chemin)
         if trouve is None or trouve.group("boite") not in self.boites:
             raise ErreurPermanente(f"Message inconnu : {chemin!r}")
-        imap = self._connecter()
-        try:
-            if self._examiner(imap, trouve.group("boite")) != trouve.group("validite"):
-                raise ErreurPermanente(f"Boîte renumérotée depuis l'inventaire : {chemin!r}")
-            donnees = self._ok(imap.uid("FETCH", trouve.group("uid"), "(BODY.PEEK[])"), "FETCH")
-            for element in donnees:
-                if isinstance(element, tuple) and len(element) == 2:
-                    contenu = bytes(element[1])
-                    if len(contenu) > self.taille_max:
-                        raise ErreurPermanente(f"Message trop volumineux : {chemin!r}")
-                    return contenu
-            raise ErreurPermanente(f"Message introuvable sur le serveur : {chemin!r}")
-        finally:
-            imap.logout()
+        boite, validite, uid = trouve.group("boite"), trouve.group("validite"), trouve.group("uid")
+        with self._verrou:
+            deja_ouverte = self._imap is not None
+            try:
+                return self._lire_avec_session(self._session(), chemin, boite, validite, uid)
+            except (imaplib.IMAP4.error, OSError):
+                self._fermer_sans_verrou()
+                if not deja_ouverte:
+                    raise
+                return self._lire_avec_session(self._session(), chemin, boite, validite, uid)
 
     # --- Contrat Connecteur ----------------------------------------------------------------
 
@@ -190,20 +229,26 @@ class ConnecteurEmail:
         return TYPE_COURRIEL
 
     async def lister(self) -> AsyncIterator[str]:
-        for chemin in sorted(await asyncio.to_thread(self._inventaire)):
-            yield chemin
+        try:
+            for chemin in sorted(await asyncio.to_thread(self._inventaire)):
+                yield chemin
+        finally:
+            await asyncio.to_thread(self.fermer)
 
     async def lire(self, chemin: str) -> bytes:
         return await asyncio.to_thread(self._lire, chemin)
 
     async def detecter_changements(self) -> AsyncIterator[tuple[str, str]]:
-        presents = await asyncio.to_thread(self._inventaire)
-        for chemin in sorted(presents - set(self.etat)):
-            self.etat[chemin] = "1"
-            yield chemin, CREE
-        for chemin in sorted(set(self.etat) - presents):
-            del self.etat[chemin]
-            yield chemin, SUPPRIME
+        try:
+            presents = await asyncio.to_thread(self._inventaire)
+            for chemin in sorted(presents - set(self.etat)):
+                self.etat[chemin] = "1"
+                yield chemin, CREE
+            for chemin in sorted(set(self.etat) - presents):
+                del self.etat[chemin]
+                yield chemin, SUPPRIME
+        finally:
+            await asyncio.to_thread(self.fermer)
 
 
 # --- Message → Markdown -----------------------------------------------------------------------

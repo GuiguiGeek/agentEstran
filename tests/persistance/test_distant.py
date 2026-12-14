@@ -295,6 +295,22 @@ def test_client_lfs_http_api_batch() -> None:
     assert client.telecharger("a" * 64, 3) == b"abc"
     assert vues[0][2] is not None and vues[0][2].startswith("Basic ")
 
+    # Un seul appel /objects/batch pour 5 objets envoyés et 1 seul pour 5 téléchargés.
+    vues.clear()
+    lot = {f"{i:064x}": 3 for i in range(1, 6)}
+    assert client.absents(lot) == set(lot)
+    for oid in sorted(lot):
+        client.envoyer(oid, 3, b"xyz")
+    batch_upload = [v for v in vues if v[1].endswith("/objects/batch")]
+    assert len(batch_upload) == 1
+
+    vues.clear()
+    client.preparer_telechargements(lot)
+    for oid in sorted(lot):
+        assert client.telecharger(oid, 3) == b"xyz"
+    batch_download = [v for v in vues if v[1].endswith("/objects/batch")]
+    assert len(batch_download) == 1
+
 
 def test_client_lfs_dossier(tmp_path: Path) -> None:
     Repo.init_bare(str(tmp_path / "nu"), mkdir=True)

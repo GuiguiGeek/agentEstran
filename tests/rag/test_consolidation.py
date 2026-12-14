@@ -163,6 +163,22 @@ def test_ef_rag_02_fenetre_en_jours_et_mot_de_passe_requis() -> None:
         asyncio.run(sans.lire("INBOX/7-1.eml"))
 
 
+def test_connecteur_email_reutilise_la_session_imap(tmp_path: Path) -> None:
+    """5 messages dans la même boîte : 1 seul LOGIN, 1 seul EXAMINE et 1 seul LOGOUT."""
+    boite = {i: courriel(f"Sujet {i}", f"Corps du message {i}") for i in range(1, 6)}
+    serveur = FauxServeurImap({"INBOX": boite})
+    c = connecteur_email(serveur)
+    m = MoteurRag(tmp_path / "rag.db", FauxEmbedder())
+    try:
+        bilan = asyncio.run(m.indexer("courriel", c))
+        assert bilan.documents == 5
+        assert sum(x.startswith("LOGIN") for x in serveur.commandes) == 1
+        assert sum(x.startswith("EXAMINE") for x in serveur.commandes) == 1
+        assert sum(x == "LOGOUT" for x in serveur.commandes) == 1
+    finally:
+        m.base.fermer()
+
+
 def test_ef_rag_02_source_email_declaree(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="utilisateur"):
         Source(agent="a", nom="m", type="email", cible="imaps://h")
