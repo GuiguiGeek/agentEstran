@@ -410,9 +410,7 @@ class Coordinateur:
                 continue
             if carte.etat in _ETATS_ISSUE:
                 livrable = (
-                    await self._lire_resultat(carte.id)
-                    if self._lire_resultat is not None
-                    else None
+                    await self._lire_resultat(carte.id) if self._lire_resultat is not None else None
                 )
                 await self._repondre(d, carte, livrable or carte.motif or "")
             elif d.demandeur != AUTEUR_PROPRIETAIRE:

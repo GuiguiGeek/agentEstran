@@ -334,9 +334,7 @@ def test_simultanees_une_carte_active_ne_passe_pas_inactif_ni_proactif() -> None
     assert lancements == 0
 
 
-def test_agent_mutualise_embedder_et_moteur_rag(
-    tmp_path: Any, monkeypatch: Any
-) -> None:
+def test_agent_mutualise_embedder_et_moteur_rag(tmp_path: Any, monkeypatch: Any) -> None:
     """Un seul Embedder et un seul MoteurRag partagés dans assembler(), fermés dans fermer()."""
     from pathlib import Path
 

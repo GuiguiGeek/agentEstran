@@ -232,11 +232,7 @@ class TravailleurAgent:
 
     async def _session_proactive(self) -> bool:
         """Une session proactive si aucune carte ni session n'est en cours ; vrai si menée."""
-        if (
-            self.proactif is None
-            or self._interruption_proactive is not None
-            or self._actifs > 0
-        ):
+        if self.proactif is None or self._interruption_proactive is not None or self._actifs > 0:
             return False
         if self._suspendu or self._arret.is_set() or self._recharge_demandee:
             return False

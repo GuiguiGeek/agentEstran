@@ -391,6 +391,7 @@ def assembler(
         if entree.fournisseur is Fournisseur.COMPATIBLE_OPENAI
         else None
     )
+
     async def lire_resultat_carte(id_carte: str) -> str | None:
         def _lire() -> str | None:
             from sqlalchemy import select
