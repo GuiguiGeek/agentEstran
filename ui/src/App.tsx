@@ -11,6 +11,8 @@ import { useDirect } from "./direct";
 import { useAcces } from "./Portail";
 import { BudgetMois, ConversationsRecentes, useMenu } from "./composants/Barre";
 import { LimiteErreur } from "./composants/LimiteErreur";
+import { Icone } from "./icones/Icone";
+import type { NomIcone } from "./icones/Icone";
 import { PageAgents } from "./pages/Agents";
 import { PageAccueil, PageConversation, PageConversations } from "./pages/Accueil";
 import { TitreDynamique } from "./titre";
@@ -126,6 +128,16 @@ const PAGES: Page[] = [
 
 /** Entrées de la navigation principale, dans l'ordre. Propositions s'ouvre depuis l'accueil. */
 const PRINCIPALES = ["/", "/kanban", "/planification", "/connaissances", "/bible", "/agents"];
+/** Icône marine de chaque entrée du menu (ADR 0081). */
+export const ICONES_PAGES: Record<string, NomIcone> = {
+  "/": "cabane",
+  "/kanban": "voilier",
+  "/planification": "maree",
+  "/connaissances": "nautile",
+  "/bible": "carte",
+  "/agents": "crabe",
+  "/parametres": "gouvernail",
+};
 /** Pages d'usage courant hors du menu : les conversations et propositions. */
 const COURANTES = ["/conversation", "/conversations", "/propositions"];
 
@@ -275,6 +287,7 @@ export function App() {
             <span className="marque-nom">Estran</span>
           </p>
           <a className="bouton petit-bouton nouvelle" href="#/">
+            <Icone nom="bouteille" />
             Nouvelle conversation
           </a>
           <nav aria-label="Navigation principale">
@@ -284,6 +297,7 @@ export function App() {
                 return (
                   <li key={c}>
                     <a href={`#${c}`} aria-current={p === page ? "page" : undefined}>
+                      <Icone nom={ICONES_PAGES[c]!} />
                       {p.titre}
                     </a>
                   </li>
@@ -297,6 +311,7 @@ export function App() {
                   aria-current={page?.chemin === "/parametres" ? "page" : undefined}
                   className={dansParametres ? "ouvert" : undefined}
                 >
+                  <Icone nom="gouvernail" />
                   Paramètres et technique
                   {alertesOuvertes > 0 ? (
                     <span className="compteur">

@@ -7,6 +7,9 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Icônes marines (ADR 0081) : jeu maison au trait (`ui/src/icones/`), à la couleur et à la
+  taille du texte, toujours doublé d'un libellé ou d'un nom accessible ; la navigation
+  principale, « Nouvelle conversation » et « Paramètres et technique » les portent.
 - Accueil conversationnel (ADR 0078) : on écrit une demande sur l'accueil et Estran répond
   dans un fil ; chaque tâche confiée y est suivie en direct (état, dernières actions, accords
   demandés avec consigne en cas de refus, résultat, fichiers produits) jusqu'à son résultat,
