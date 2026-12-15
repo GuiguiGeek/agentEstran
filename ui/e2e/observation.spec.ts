@@ -113,8 +113,8 @@ test("EF-TDB-06 une carte terminée affiche son détail complet", async ({ page 
   await expect(fenetre.getByText("docs/recette/lot-1.md", { exact: true })).toBeVisible();
   await fenetre.getByText("Historique des tours (2)").click();
   await expect(fenetre.getByText("Rappel à 10 : 0,82 attendu.")).toBeVisible();
-  await fenetre.getByRole("tab", { name: "Fichiers (1)" }).click();
-  await fenetre.getByRole("button", { name: "Afficher mesure-rag.md" }).click();
+  await fenetre.getByRole("tab", { name: "Fichiers (3)" }).click();
+  await fenetre.getByRole("button", { name: "mesure-rag.md : aperçu" }).click();
   await expect(fenetre.getByText("Rappel à 10 : 0,86.")).toBeVisible();
   await fenetre.getByRole("tab", { name: "Notifications (1)" }).click();
   await expect(fenetre.getByText("Mesure du RAG en cours : index chargé.")).toBeVisible();
@@ -123,4 +123,46 @@ test("EF-TDB-06 une carte terminée affiche son détail complet", async ({ page 
   await expect(fenetre.getByText(/Approuvée/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(fenetre).toHaveCount(0);
+});
+
+test("fichiers produits : aperçu, ouverture, dossier, téléchargement (ADR 0084)", async ({ page }) => {
+  const ouvertures: unknown[] = [];
+  // L'ouverture lancerait l'application de la machine de test : la réponse est simulée.
+  await page.route("**/fichier/ouvrir", async (route) => {
+    ouvertures.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ouvert: "x", mode: "application" } });
+  });
+  await page.goto("/#/kanban");
+  await page.getByText("Afficher aussi les tâches terminées et annulées").click();
+  await page.getByRole("button", { name: "Détail de « Mesurer la recherche RAG »" }).click();
+  const fenetre = page.getByRole("dialog", { name: "Détail de « Mesurer la recherche RAG »" });
+  await fenetre.getByRole("tab", { name: "Fichiers (3)" }).click();
+  // Un CSV s'affiche en tableau.
+  await fenetre.getByRole("button", { name: "rappel.csv : aperçu" }).click();
+  const tableau = fenetre.getByRole("table");
+  await expect(tableau.getByRole("columnheader", { name: "rappel" })).toBeVisible();
+  await expect(tableau.getByRole("cell", { name: "0,86" })).toBeVisible();
+  await expect(fenetre.getByText("mesures · écrit", { exact: false })).toBeVisible();
+  // Téléchargement : le fichier lui-même, en pièce jointe.
+  const lien = fenetre.getByRole("link", { name: "Télécharger mesure-rag.md" });
+  const reponse = await page.request.get((await lien.getAttribute("href"))!);
+  expect(reponse.headers()["content-disposition"]).toContain("attachment");
+  expect(await reponse.text()).toContain("Rappel à 10 : 0,86.");
+  // Ouvrir et montrer dans le dossier.
+  await fenetre.getByRole("button", { name: /^Ouvrir avec l'application : mesure-rag\.md/ }).click();
+  await fenetre.getByRole("button", { name: "Afficher mesure-rag.md dans son dossier" }).click();
+  await expect.poll(() => ouvertures.length).toBe(2);
+  expect(ouvertures).toEqual([
+    { chemin: "mesure-rag.md", mode: "application" },
+    { chemin: "mesure-rag.md", mode: "dossier" },
+  ]);
+  // Un programme écrit par un agent demande confirmation ; « Ne pas lancer » n'ouvre rien.
+  await fenetre.getByRole("button", { name: /^Ouvrir avec l'application : relancer\.sh/ }).click();
+  const alerte = page.getByRole("alertdialog", { name: "Lancer le programme « relancer.sh » ?" });
+  await expect(alerte.getByRole("button", { name: "Ne pas lancer" })).toBeFocused();
+  await alerte.getByRole("button", { name: "Ne pas lancer" }).click();
+  expect(ouvertures).toHaveLength(2);
+  await fenetre.getByRole("button", { name: /^Ouvrir avec l'application : relancer\.sh/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Lancer le programme" }).click();
+  await expect.poll(() => ouvertures.length).toBe(3);
 });

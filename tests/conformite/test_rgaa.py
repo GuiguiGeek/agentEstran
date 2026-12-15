@@ -92,6 +92,12 @@ def test_rgaa_na_sans_cadre_ni_media() -> None:
     """Garde des critères non applicables : images texte, cadres, médias (1.8, 2, 4)."""
     interdits = re.compile(r"<(img|iframe|frame|video|audio|object|embed)\b", re.IGNORECASE)
     for chemin, texte in sources().items():
+        if chemin.name == "Fichiers.tsx":
+            # Seule exception : l'aperçu d'une image produite par un agent (ADR 0084), nommée
+            # par son fichier ; ce n'est pas une image de l'interface.
+            balises = re.findall(r"<img\b[^>]*>", texte)
+            assert len(balises) == 1 and "alt={`Aperçu de ${nom}`}" in balises[0], balises
+            texte = texte.replace(balises[0], "")
         assert not interdits.search(texte), f"{chemin} : refaire l'audit des thèmes 1, 2 et 4"
 
 

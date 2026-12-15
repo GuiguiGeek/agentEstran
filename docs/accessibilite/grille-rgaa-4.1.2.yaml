@@ -16,7 +16,8 @@ criteres:
   theme: Images
   critere: Chaque image porteuse d’information a-t-elle une alternative textuelle ?
   statut: C
-  constat: 'Aucune balise img. Graphiques : conteneur role=img avec titre et description ; carte des composants
+  constat: 'Une seule balise img : l''aperçu d''une image produite par un agent, nommée par son fichier
+    (ADR 0084). Graphiques : conteneur role=img avec titre et description ; carte des composants
     : nœuds nommés. axe : image-alt, role-img-alt, svg-img-alt.'
   tests:
   - ui/e2e/accessibilite.spec.ts::axe-core
@@ -76,7 +77,8 @@ criteres:
     si possible être remplacée par du texte stylé. Cette règle est-elle respectée (hors cas particuliers)
     ?
   statut: NA
-  constat: 'Aucune image texte : pas de balise img, textes rendus en HTML.'
+  constat: 'Aucune image texte dans l''interface : textes rendus en HTML. Seul img : l''aperçu d''une
+    image produite par un agent (contenu de l''utilisateur, ADR 0084).'
   tests:
   - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
 - id: '1.9'

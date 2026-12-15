@@ -16,8 +16,9 @@ import {
   Tabs,
 } from "react-aria-components";
 import { api, dateLisible, montant } from "../api";
-import type { DetailCarte as Detail, FichierCarte, RecuBoucle } from "../api";
+import type { DetailCarte as Detail, RecuBoucle } from "../api";
 import { MessageErreur } from "./Erreur";
+import { ListeFichiers } from "./Fichiers";
 import { STATUTS, Tours } from "./Recus";
 
 const REPONSES: Record<string, string> = {
@@ -135,52 +136,8 @@ function Tentatives({ boucles }: { boucles: RecuBoucle[] }) {
 }
 
 function Fichiers({ agent, detail }: { agent: string; detail: Detail }) {
-  const [ouvert, setOuvert] = useState<FichierCarte | null>(null);
-  const [erreur, setErreur] = useState<string | null>(null);
   if (!detail.fichiers.length) return <p>Cette carte n'a écrit aucun fichier.</p>;
-  function lire(chemin: string) {
-    setErreur(null);
-    api
-      .fichierCarte(agent, detail.carte.id, chemin)
-      .then(setOuvert)
-      .catch((e: Error) => {
-        setOuvert(null);
-        setErreur(e.message);
-      });
-  }
-  return (
-    <>
-      <ul className="liste-simple">
-        {detail.fichiers.map((f) => (
-          <li key={f.chemin}>
-            <code>{f.chemin}</code>{" "}
-            <span className="petit attenue">
-              {f.operation === "ecrit" ? "écrit" : "supprimé"} le {dateLisible(f.date)}
-            </span>{" "}
-            {f.operation === "ecrit" ? (
-              <Button className="bouton secondaire petit-bouton" onPress={() => lire(f.chemin)}>
-                Afficher<span className="visuellement-cache"> {f.chemin}</span>
-              </Button>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {erreur ? <MessageErreur message={erreur} /> : null}
-      {ouvert ? (
-        <section className="apercu-fichier" aria-label={`Contenu de ${ouvert.chemin}`}>
-          <p className="petit attenue">
-            {ouvert.chemin} : {ouvert.taille.toLocaleString("fr-FR")} octets
-            {ouvert.tronque ? ", début seulement" : ""}
-          </p>
-          {ouvert.binaire ? (
-            <p>Fichier binaire : contenu non affiché.</p>
-          ) : (
-            <pre className="texte-preformate">{ouvert.contenu}</pre>
-          )}
-        </section>
-      ) : null}
-    </>
-  );
+  return <ListeFichiers agent={agent} carte={detail.carte.id} fichiers={detail.fichiers} />;
 }
 
 function Notifications({ detail }: { detail: Detail }) {

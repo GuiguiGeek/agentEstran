@@ -79,3 +79,4 @@ celle qui la remplace.
 | [0079](0079-retention-des-points-de-reprise.md) | Rétention et compression des points de reprise | proposée |
 | [0080](0080-dette-technique-du-15-decembre.md) | Cookies `Secure` en HTTPS, relève GitHub tolérante aux limites, socle des magasins SQLite | proposée |
 | [0081](0081-icones-marines.md) | Icônes marines de l'interface | proposée |
+| [0084](0084-liens-vers-les-fichiers-produits.md) | Liens vers les fichiers produits : aperçu, ouverture, dossier, téléchargement | proposée |

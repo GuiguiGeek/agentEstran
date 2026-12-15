@@ -278,9 +278,15 @@ async def _memoire_kanban_messages(dossier: DossierDonnees) -> None:
         travail = dossier.dossier_agent("principal") / "travail" / "Estran"
         travail.mkdir(parents=True, exist_ok=True)
         (travail / "mesure-rag.md").write_text("# Mesure du RAG\n\nRappel à 10 : 0,86.\n", "utf-8")
+        # Fichiers produits (ADR 0084) : un tableau à prévisualiser, un script à confirmer.
+        (travail / "mesures").mkdir(exist_ok=True)
+        (travail / "mesures" / "rappel.csv").write_text("k;rappel\n5;0,79\n10;0,86\n", "utf-8")
+        (travail / "relancer.sh").write_text("#!/bin/sh\necho relance\n", "utf-8")
         for rang, (outil, parametres) in enumerate(
             (
                 ("ecrire_fichier", {"chemin": "mesure-rag.md", "contenu": "# Mesure du RAG"}),
+                ("ecrire_fichier", {"chemin": "mesures/rappel.csv", "contenu": "k;rappel"}),
+                ("ecrire_fichier", {"chemin": "relancer.sh", "contenu": "#!/bin/sh"}),
                 ("notifier_proprietaire", {"texte": "Mesure du RAG en cours : index chargé."}),
             )
         ):

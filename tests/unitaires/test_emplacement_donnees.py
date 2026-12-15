@@ -286,3 +286,24 @@ def test_base_saine_chemin_avec_diese(tmp_path: Path) -> None:
     with closing(sqlite3.connect(base)) as cnx, cnx:
         cnx.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)")
     assert em._base_saine(base) is True
+
+
+@pytest.mark.parametrize(
+    ("systeme", "attendu"),
+    [("macos", ["open", "-R"]), ("linux", ["xdg-open"])],
+)
+def test_montrer_fichier_selon_le_systeme(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, systeme: str, attendu: list[str]
+) -> None:
+    """ADR 0084 : le fichier sélectionné dans l'explorateur, ou son dossier sous Linux."""
+    fichier = tmp_path / "rapport.md"
+    fichier.write_text("x", encoding="utf-8")
+    lances: list[list[str]] = []
+    monkeypatch.setattr(em.subprocess, "Popen", lambda commande, **_: lances.append(commande))
+    em.montrer_fichier(fichier, systeme)
+    em.ouvrir_fichier(fichier, systeme)
+    cible = str(fichier) if systeme == "macos" else str(tmp_path)
+    assert lances[0] == [*attendu, cible]
+    assert lances[1][-1] == str(fichier)
+    with pytest.raises(FileNotFoundError):
+        em.ouvrir_fichier(tmp_path / "absent.md", systeme)

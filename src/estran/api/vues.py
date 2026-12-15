@@ -799,13 +799,14 @@ class FichierIndisponible(Exception):
         self.statut = statut
 
 
-def fichier_carte(
+def resoudre_fichier_carte(
     dossier: DossierDonnees, dossier_config: Path, agent: str, carte: Carte, chemin: str
-) -> dict[str, Any]:
-    """Contenu d'un fichier écrit par la carte (ADR 0060).
+) -> Path:
+    """Chemin réel d'un fichier écrit par la carte (ADR 0060, 0084).
 
-    Seul un chemin qu'une action faite de la carte a écrit est servi, résolu comme l'outil
+    Seul un chemin qu'une action faite de la carte a écrit est admis, résolu comme l'outil
     l'a résolu : dans le dossier de travail du projet ou un dossier autorisé d'outils.yaml.
+    Aperçu, téléchargement et ouverture passent tous par ici.
     """
     from estran.core.outils import EspaceFichiers, charger_config_outils, nom_sur
     from estran.interfaces.erreurs import ErreurEstran
@@ -825,6 +826,14 @@ def fichier_carte(
         raise FichierIndisponible(403, str(exc)) from None
     if not reel.is_file():
         raise FichierIndisponible(404, "Fichier absent : déplacé ou supprimé depuis.")
+    return reel
+
+
+def fichier_carte(
+    dossier: DossierDonnees, dossier_config: Path, agent: str, carte: Carte, chemin: str
+) -> dict[str, Any]:
+    """Contenu d'un fichier écrit par la carte (ADR 0060), pour l'aperçu en texte."""
+    reel = resoudre_fichier_carte(dossier, dossier_config, agent, carte, chemin)
     taille = reel.stat().st_size
     with reel.open("rb") as f:
         brut = f.read(TAILLE_FICHIER_MAX)
