@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
+import sqlite3
 from collections.abc import Iterator, Mapping
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -238,6 +240,74 @@ def test_flux_signale_etat_kanban_et_journal(contexte: ContexteApi) -> None:
         return noms
 
     assert asyncio.run(scenario()) == ["etat", "journal", "kanban"]
+
+
+def test_spans_suivants_sans_perte_en_rafale(contexte: ContexteApi) -> None:
+    """Issue 115 : au-delà d'une page, rien n'est sauté, ni deux spans au même instant, ni
+    un span long écrit après un plus récent."""
+    depart = contexte.curseur_journal()
+    puits = PuitsSQLite(contexte.dossier.telemetrie_db, demarrer=False)
+    instant = datetime(2026, 12, 8, 20, 0, tzinfo=UTC)
+    for i in range(250):
+        puits.recevoir(
+            Evenement(
+                module="boucle",
+                nom="boucle.tour",
+                debut=instant,
+                fin=instant,
+                attributs={"agent": "principal", "tour": f"t{i}"},
+            )
+        )
+    long = instant - timedelta(minutes=5)
+    puits.recevoir(
+        Evenement(module="boucle", nom="long", debut=long, fin=instant, attributs={"tour": "long"})
+    )
+    puits.vider_maintenant()
+    puits.fermer()
+    vus: list[str] = []
+    curseur = depart
+    while True:
+        page, curseur = contexte.spans_suivants(curseur, limite=100)
+        if not page:
+            break
+        vus += [s["attributs"]["tour"] for s in page]
+    assert vus == [f"t{i}" for i in range(250)] + ["long"]
+    assert contexte.spans_suivants(curseur) == ([], curseur)
+    # Table vidée : les rowid repartent de 1, le curseur aussi.
+    with closing(sqlite3.connect(contexte.dossier.telemetrie_db)) as cnx, cnx:
+        cnx.execute("DELETE FROM span")
+    _spans(contexte.dossier, 1)
+    page, _ = contexte.spans_suivants(curseur)
+    assert [s["attributs"]["tour"] for s in page] == ["t0"]
+
+
+def test_flux_envoie_toute_la_rafale(contexte: ContexteApi) -> None:
+    async def scenario() -> list[str]:
+        flux = suivre(contexte, intervalle=0.01)
+        assert (await anext(flux))[0] == "etat"
+        _spans(contexte.dossier, 450)
+        tours: list[str] = []
+        while len(tours) < 450:
+            nom, donnees = await anext(flux)
+            if nom == "journal":
+                tours += [s["attributs"]["tour"] for s in reversed(donnees["spans"])]
+        await flux.aclose()
+        return tours
+
+    assert asyncio.run(scenario()) == [f"t{i}" for i in range(450)]
+
+
+def test_signature_kanban_voit_creation_et_suppression(contexte: ContexteApi) -> None:
+    kanban = contexte.kanban("principal")
+    id_carte = asyncio.run(kanban.creer(Carte(projet="p", titre="a")))
+    avant = contexte.signature_kanban("principal")
+    with closing(sqlite3.connect(contexte.dossier.agent_db("principal"))) as cnx, cnx:
+        cnx.execute("DELETE FROM transition_carte WHERE carte_id = ?", (id_carte,))
+        cnx.execute("DELETE FROM carte WHERE id = ?", (id_carte,))
+    asyncio.run(kanban.creer(Carte(projet="p", titre="b")))
+    apres = contexte.signature_kanban("principal")
+    assert apres[0] == avant[0]
+    assert apres != avant
 
 
 # --- Apparence et polices --------------------------------------------------------------
@@ -487,6 +557,40 @@ def test_diffuseur_sse_mutualise_deux_clients(
     assert appels_suivre == 1
     assert e1 == [("etat", {"v": 1}), ("kanban", {"agent": "principal"})]
     assert e2 == [("etat", {"v": 1}), ("kanban", {"agent": "principal"})]
+    assert diffuseur._tache is None
+
+
+def test_diffuseur_sse_reprend_apres_une_erreur(
+    contexte: ContexteApi, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Issue 115 : une exception de ``suivre()`` ne laisse plus les clients sans nouvelles."""
+    from estran.api import application as mod_app
+
+    appels = 0
+
+    async def faux_suivre(ctx: ContexteApi, intervalle: float) -> Any:
+        nonlocal appels
+        appels += 1
+        if appels == 1:
+            raise sqlite3.OperationalError("database is locked")
+        yield "etat", {"v": appels}
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(mod_app, "suivre", faux_suivre)
+    monkeypatch.setattr(mod_app.DiffuseurFlux, "PAUSE_MIN", 0.01)
+    diffuseur = mod_app.DiffuseurFlux(contexte)
+
+    async def scenario() -> list[Any]:
+        g = diffuseur.ecouter(1.0)
+        try:
+            return [await asyncio.wait_for(anext(g), 2) for _ in range(2)]
+        finally:
+            await g.aclose()
+
+    with caplog.at_level("ERROR", logger="estran.api"):
+        recus = asyncio.run(scenario())
+    assert recus == [("battement", {}), ("etat", {"v": 2})]
+    assert "Flux en direct interrompu" in caplog.text
     assert diffuseur._tache is None
 
 

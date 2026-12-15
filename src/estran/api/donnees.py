@@ -274,19 +274,26 @@ class ContexteApi:
             self._kanbans[agent] = KanbanSQLite(self.dossier.agent_db(agent))
         return self._kanbans[agent]
 
-    def signature_kanban(self, agent: str) -> tuple[int, int]:
-        """Change dès qu'une carte est créée ou modifiée (nombre, somme des révisions)."""
+    def signature_kanban(self, agent: str) -> tuple[int, str]:
+        """Change dès qu'une carte est créée, modifiée ou supprimée.
+
+        ``(nombre de cartes, dernière modification)`` : les deux se lisent sur des index
+        (``ix_carte_modifie_le``), sans parcourir la table. Toute écriture ORM avance
+        ``modifie_le`` (``onupdate``), donc une création compensée par une suppression dans
+        le même intervalle change quand même la signature, ce que ne faisait pas la somme
+        des révisions.
+        """
         chemin = self.dossier.agent_db(agent)
         if not chemin.is_file():
-            return (0, 0)
+            return (0, "")
         with closing(connecter_lecture_seule(chemin)) as cnx:
             try:
-                nombre, somme = cnx.execute(
-                    "SELECT COUNT(*), COALESCE(SUM(revision), 0) FROM carte"
+                nombre, derniere = cnx.execute(
+                    "SELECT COUNT(*), MAX(modifie_le) FROM carte"
                 ).fetchone()
             except sqlite3.Error:
-                return (0, 0)
-        return (int(nombre), int(somme))
+                return (0, "")
+        return (int(nombre), str(derniere or ""))
 
     # --- Journal -------------------------------------------------------------------------
 
@@ -296,9 +303,8 @@ class ContexteApi:
         limite: int = 100,
         agent: str | None = None,
         statut: str | None = None,
-        apres: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Spans les plus récents d'abord ; ``apres`` (horodatage ISO) ne garde que les neufs."""
+        """Spans les plus récents d'abord (le flux en direct suit :meth:`spans_suivants`)."""
         chemin = self.dossier.telemetrie_db
         if not chemin.is_file():
             return []
@@ -309,9 +315,6 @@ class ContexteApi:
         if statut:
             clauses.append("statut = ?")
             parametres.append(statut)
-        if apres:
-            clauses.append("debut > ?")
-            parametres.append(_horodatage_sqlite(apres))
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         requete = (
             "SELECT id_span, debut, duree_ms, statut, module, nom, agent, projet, carte, "
@@ -322,27 +325,48 @@ class ContexteApi:
                 lignes = cnx.execute(requete, [*parametres, max(1, min(limite, 1000))]).fetchall()
             except sqlite3.Error:
                 return []
-        resultat = []
-        for id_span, debut, duree, st, module, nom, ag, projet, carte, attributs in lignes:
+        return [_span_vers_dict(ligne) for ligne in lignes]
+
+    def curseur_journal(self) -> int:
+        """Position du dernier span écrit (``rowid``), point de départ de :meth:`spans_suivants`."""
+        chemin = self.dossier.telemetrie_db
+        if not chemin.is_file():
+            return 0
+        with closing(connecter_lecture_seule(chemin)) as cnx:
             try:
-                attrs = json.loads(attributs or "{}")
-            except ValueError:
-                attrs = {}
-            resultat.append(
-                {
-                    "id": id_span,
-                    "debut": _iso(debut),
-                    "duree_ms": duree,
-                    "statut": st,
-                    "module": module,
-                    "nom": nom,
-                    "agent": ag,
-                    "projet": projet,
-                    "carte": carte,
-                    "attributs": attrs if isinstance(attrs, dict) else {},
-                }
-            )
-        return resultat
+                (dernier,) = cnx.execute("SELECT COALESCE(MAX(rowid), 0) FROM span").fetchone()
+            except sqlite3.Error:
+                return 0
+        return int(dernier)
+
+    def spans_suivants(
+        self, curseur: int, *, limite: int = 200
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Spans écrits après ``curseur``, dans l'ordre d'écriture, et le nouveau curseur.
+
+        Le curseur suit l'ordre d'insertion (``rowid``) et non ``debut`` : un span long est
+        écrit à sa fin avec un ``debut`` ancien, et deux spans peuvent partager le même
+        instant ; trier sur ``debut`` en perdrait. Si la table a été vidée (purge complète),
+        les ``rowid`` repartent de 1 : le curseur est alors remis à zéro.
+        """
+        chemin = self.dossier.telemetrie_db
+        if not chemin.is_file():
+            return [], curseur
+        with closing(connecter_lecture_seule(chemin)) as cnx:
+            try:
+                (dernier,) = cnx.execute("SELECT COALESCE(MAX(rowid), 0) FROM span").fetchone()
+                if dernier < curseur:
+                    curseur = 0
+                lignes = cnx.execute(
+                    "SELECT rowid, id_span, debut, duree_ms, statut, module, nom, agent, projet, "
+                    "carte, attributs FROM span WHERE rowid > ? ORDER BY rowid LIMIT ?",
+                    (curseur, max(1, min(limite, 1000))),
+                ).fetchall()
+            except sqlite3.Error:
+                return [], curseur
+        if not lignes:
+            return [], curseur
+        return [_span_vers_dict(ligne[1:]) for ligne in lignes], int(lignes[-1][0])
 
     # --- Apparence -----------------------------------------------------------------------
 
@@ -419,15 +443,24 @@ class ContexteApi:
             self._registre_alertes = None
 
 
-def _horodatage_sqlite(iso: str) -> str:
-    """Format de stockage de la télémétrie (``AAAA-MM-JJTHH:MM:SS.ffffffZ``, en UTC)."""
+def _span_vers_dict(ligne: Any) -> dict[str, Any]:
+    id_span, debut, duree, statut, module, nom, agent, projet, carte, attributs = ligne
     try:
-        moment = datetime.fromisoformat(iso)
+        attrs = json.loads(attributs or "{}")
     except ValueError:
-        return iso
-    if moment.tzinfo is not None:
-        moment = moment.astimezone(UTC)
-    return moment.replace(tzinfo=None).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        attrs = {}
+    return {
+        "id": id_span,
+        "debut": _iso(debut),
+        "duree_ms": duree,
+        "statut": statut,
+        "module": module,
+        "nom": nom,
+        "agent": agent,
+        "projet": projet,
+        "carte": carte,
+        "attributs": attrs if isinstance(attrs, dict) else {},
+    }
 
 
 def _iso(valeur: Any) -> str | None:

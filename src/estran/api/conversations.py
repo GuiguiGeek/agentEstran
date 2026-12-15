@@ -131,7 +131,7 @@ def ajouter_routes_conversations(app: FastAPI, contexte: Any, pilotage: Pilotage
     def registre() -> Any:
         return contexte.magasin("conversations")
 
-    signatures: dict[str, tuple[int, int]] = {}
+    signatures: dict[str, tuple[int, str]] = {}
     verrou = asyncio.Lock()
     verrous_actions: dict[str, asyncio.Lock] = {}
 

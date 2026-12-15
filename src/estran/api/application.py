@@ -1434,6 +1434,9 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
 class DiffuseurFlux:
     """Mutualise une seule boucle ``suivre()`` pour tous les clients SSE connectés."""
 
+    PAUSE_MIN = 1.0
+    PAUSE_MAX = 5.0
+
     def __init__(self, contexte: ContexteApi, taille_file: int = 64) -> None:
         self._contexte = contexte
         self._taille_file = taille_file
@@ -1460,13 +1463,23 @@ class DiffuseurFlux:
         self._intervalle_actif = intervalle
 
         async def pomper() -> None:
-            try:
-                async for evenement in suivre(self._contexte, intervalle):
-                    self._publier(evenement)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                pass
+            # Une erreur de ``suivre()`` (base verrouillée, disque plein…) ne doit pas laisser
+            # les clients connectés attendre pour toujours : on la journalise, on garde la
+            # connexion vivante par un battement, et on relance après une pause croissante.
+            pause = self.PAUSE_MIN
+            while True:
+                try:
+                    async for evenement in suivre(self._contexte, intervalle):
+                        self._publier(evenement)
+                        pause = self.PAUSE_MIN
+                    return
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    journal_api.exception("Flux en direct interrompu, reprise dans %.0f s.", pause)
+                self._publier(("battement", {}))
+                await asyncio.sleep(pause)
+                pause = min(pause * 2, self.PAUSE_MAX)
 
         self._tache = asyncio.create_task(pomper(), name="estran-flux-sse")
 
@@ -1490,13 +1503,17 @@ class DiffuseurFlux:
                 self._dernier_etat = None
 
 
+TAILLE_PAGE_SPANS = 200
+#: Au-delà, le reste attend le tour suivant (le curseur ne perd rien, il prend du retard).
+PAGES_SPANS_PAR_TOUR = 10
+
+
 async def suivre(contexte: ContexteApi, intervalle: float) -> AsyncIterator[tuple[str, Any]]:
     """Émet ``etat`` quand l'état change, ``journal`` pour les nouveaux spans, ``kanban``
     (nom de l'agent) quand son tableau change, et ``battement`` toutes les 15 s."""
     dernier_etat: str | None = None
     # Points de départ relevés avant le premier envoi : seuls les changements suivent.
-    recents = await asyncio.to_thread(contexte.journal, limite=1)
-    dernier_span: str | None = recents[0]["debut"] if recents else None
+    curseur_span = await asyncio.to_thread(contexte.curseur_journal)
     signatures = {
         agent: await asyncio.to_thread(contexte.signature_kanban, agent)
         for agent in contexte.dossier.agents_existants()
@@ -1511,11 +1528,18 @@ async def suivre(contexte: ContexteApi, intervalle: float) -> AsyncIterator[tupl
             dernier_etat = cle
             envoye = True
             yield "etat", etat
-        spans = await asyncio.to_thread(contexte.journal, limite=50, apres=dernier_span)
-        if spans:
-            dernier_span = spans[0]["debut"]
+        # Pages successives dans l'ordre d'écriture : aucun span n'est sauté, même en
+        # rafale. Chaque événement garde le plus récent en tête, comme ``/api/journal``.
+        for _ in range(PAGES_SPANS_PAR_TOUR):
+            spans, curseur_span = await asyncio.to_thread(
+                contexte.spans_suivants, curseur_span, limite=TAILLE_PAGE_SPANS
+            )
+            if not spans:
+                break
             envoye = True
-            yield "journal", {"spans": spans}
+            yield "journal", {"spans": spans[::-1]}
+            if len(spans) < TAILLE_PAGE_SPANS:
+                break
         for agent in contexte.dossier.agents_existants():
             signature = await asyncio.to_thread(contexte.signature_kanban, agent)
             if signatures.get(agent) != signature:
