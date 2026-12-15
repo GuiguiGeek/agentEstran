@@ -485,6 +485,71 @@ def test_fichiers_produits_telecharges_et_ouverts(
     assert ouverts == [("app", "rapport.md"), ("dossier", "vague.png")]
 
 
+def test_phrases_d_action_en_langage_courant() -> None:
+    """ADR 0083 : ce que fait un agent, lisible sans connaître les noms d'outils."""
+    assert vues.phrase_action("ecrire_fichier", {"chemin": "docs/a.md"}) == "Écrit docs/a.md"
+    assert vues.phrase_action("chercher_web", {"requete": "marées"}) == (
+        "Cherche sur le web « marées »"
+    )
+    assert vues.phrase_action("lire_page", {"url": "https://exemple.org/x?y"}) == (
+        "Lit une page de exemple.org"
+    )
+    assert vues.phrase_action("mcp_meteo", {}) == "Utilise l'outil mcp_meteo"
+    long = vues.phrase_action("executer_commande", {"commande": "x" * 200})
+    assert len(long) < 80 and long.endswith("… »")
+
+
+def test_equipage_ce_que_fait_chaque_agent(dossier: DossierDonnees) -> None:
+    """ADR 0083 : ce qui attend le propriétaire passe d'abord, puis la carte en cours avec
+    sa dernière action ; sans carte active, l'agent est au repos."""
+    from estran.interfaces.types import DemandeApprobation, EtatCarte, StatutAction
+    from estran.modules.controle import RegistreApprobationsSQLite
+
+    async def preparer() -> tuple[str, str]:
+        kanban = KanbanSQLite(dossier.agent_db("principal"))
+        journal = JournalBoucleSQLite(dossier.agent_db("principal"), dossier.objets)
+        registre = RegistreApprobationsSQLite(dossier.commun_db)
+        try:
+            en_cours = await kanban.creer(Carte(projet="Estran", titre="Rédiger l'ADR"))
+            boucle = await journal.ouvrir_boucle(en_cours, "standard")
+            action = await journal.prevoir_action(
+                boucle, "ecrire_fichier", {"chemin": "docs/adr/0083.md"}, "c-0"
+            )
+            await journal.marquer_action(action.id, StatutAction.EN_COURS)
+            attente = await kanban.creer(Carte(projet="Estran", titre="Publier la 0.7"))
+            await registre.creer(DemandeApprobation(
+                agent="principal", projet="Estran", carte=attente, boucle=boucle, cle="c-1",
+                outil="git_publier", parametres={"titre": "Version 0.7"},
+            ))  # fmt: skip
+            return en_cours, attente
+        finally:
+            kanban.fermer()
+            journal.fermer()
+            registre.fermer()
+
+    en_cours, attente = asyncio.run(preparer())
+
+    async def lister() -> list[Carte]:
+        kanban = KanbanSQLite(dossier.agent_db("principal"))
+        try:
+            return await kanban.lister()
+        finally:
+            kanban.fermer()
+
+    # La vue ne fait que lire : les états sont posés sur les cartes lues.
+    etats = {en_cours: EtatCarte.EN_COURS, attente: EtatCarte.EN_ATTENTE_APPROBATION}
+    cartes = [c.model_copy(update={"etat": etats[c.id]}) for c in asyncio.run(lister())]
+    membre = vues.equipier(dossier, "principal", cartes)
+    assert membre["etat"] == "attend" and membre["actives"] == 2
+    assert membre["carte"] == {"id": attente, "titre": "Publier la 0.7", "conversation": True}
+    assert membre["action"] == "Attend votre accord : publie « Version 0.7 »"
+    seule = [c for c in cartes if c.id == en_cours]
+    membre = vues.equipier(dossier, "principal", seule)
+    assert membre["etat"] == "travaille" and membre["action"] == "Écrit docs/adr/0083.md"
+    assert membre["depuis"]
+    assert vues.equipier(dossier, "principal", [])["etat"] == "repos"
+
+
 def test_vue_inter_agents_filtre_destinataires_exact_et_dates_sans_microsecondes(
     dossier: DossierDonnees,
 ) -> None:

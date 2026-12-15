@@ -18,12 +18,13 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import Counter, defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from estran.interfaces.types import Carte, EtatCarte
 from estran.persistance import DossierDonnees
@@ -784,6 +785,165 @@ def suivi_carte(dossier: DossierDonnees, agent: str, id_carte: str) -> dict[str,
         ],
         "approbations": _approbations_carte(dossier.commun_db, agent, id_carte),
         "livrable": livrable.get(id_carte, ""),
+    }
+
+
+# --- Ce que fait une carte, en une ligne (ADR 0083) -------------------------------------
+
+#: Longueur maximale d'un argument cité dans une phrase d'action.
+LONGUEUR_ARGUMENT = 60
+
+
+def _cite(valeur: Any) -> str:
+    texte = " ".join(str(valeur or "").split())
+    return texte if len(texte) <= LONGUEUR_ARGUMENT else texte[: LONGUEUR_ARGUMENT - 1] + "…"
+
+
+def phrase_action(outil: str, parametres: dict[str, Any]) -> str:
+    """Une action d'agent en langage courant : « Écrit docs/adr/0081.md », « Cherche sur le
+    web « marées » »… Un outil inconnu (serveur MCP) garde son nom."""
+    p = {k: _cite(v) for k, v in parametres.items() if isinstance(v, (str, int, float))}
+    chemin = p.get("chemin", "")
+    depot = f" {p['depot']}" if p.get("depot") else ""
+    motif = p.get("texte") or p.get("motif", "*")
+    hote = urlsplit(str(parametres.get("url") or "")).hostname or p.get("url", "")
+    phrases: dict[str, Callable[[], str]] = {
+        "lire_fichier": lambda: f"Lit {chemin}",
+        "ecrire_fichier": lambda: f"Écrit {chemin}",
+        "supprimer_fichier": lambda: f"Supprime {chemin}",
+        "lister_dossier": lambda: f"Parcourt {chemin or 'le dossier de travail'}",
+        "chercher_fichiers": lambda: f"Cherche des fichiers « {motif} »",
+        "chercher_web": lambda: f"Cherche sur le web « {p.get('requete', '')} »",
+        "lire_page": lambda: f"Lit une page de {hote}",
+        "chercher_documents": lambda: f"Cherche dans les connaissances « {p.get('requete', '')} »",
+        "lister_cartes": lambda: "Consulte le kanban",
+        "creer_carte": lambda: f"Crée la carte « {p.get('titre', '')} »",
+        "notifier_proprietaire": lambda: "Vous écrit un message",
+        "envoyer_message_agent": lambda: f"Écrit à {p.get('destinataire', 'un autre agent')}",
+        "executer_commande": lambda: f"Lance « {p.get('commande', '')} »",
+        "executer_code": lambda: f"Exécute du code {p.get('langage', 'python')}",
+        "git_preparer": lambda: f"Prépare le dépôt{depot}",
+        "git_etat": lambda: f"Consulte l'état du dépôt{depot}",
+        "git_enregistrer": lambda: f"Enregistre « {p.get('message', '')} »",
+        "git_publier": lambda: f"Publie « {p.get('titre', '')} »",
+    }
+    construire = phrases.get(outil)
+    return construire() if construire else f"Utilise l'outil {outil}"
+
+
+def dernieres_actions(
+    dossier: DossierDonnees, agent: str, ids: list[str]
+) -> dict[str, dict[str, Any]]:
+    """Dernière action de chaque carte (outil, paramètres masqués, statut, date), en une
+    requête : de quoi dire ce que l'agent fait sans lire les résultats."""
+    if not ids:
+        return {}
+    marques = ", ".join("?" for _ in ids)
+    dernieres: dict[str, dict[str, Any]] = {}
+    with _lecture(dossier.agent_db(agent)) as cnx:
+        for carte, outil, parametres, statut, cree_le in _requete(
+            cnx,
+            "SELECT b.carte_id, a.outil, a.parametres_masques, a.statut, a.cree_le "
+            f"FROM action a JOIN boucle b ON b.id = a.boucle_id WHERE b.carte_id IN ({marques}) "
+            "ORDER BY a.cree_le, a.rowid",
+            tuple(ids),
+        ):
+            try:
+                valeurs = json.loads(parametres) if isinstance(parametres, str) else parametres
+            except ValueError:
+                valeurs = {}
+            dernieres[carte] = {
+                "outil": outil, "statut": statut, "date": _iso(cree_le),
+                "parametres": valeurs if isinstance(valeurs, dict) else {},
+            }  # fmt: skip
+    return dernieres
+
+
+def accords_attendus(commun: Path, agent: str) -> dict[str, dict[str, Any]]:
+    """Demande d'approbation en attente la plus récente de chaque carte de l'agent."""
+    attendus: dict[str, dict[str, Any]] = {}
+    with _lecture(commun) as cnx:
+        for carte, outil, nature, parametres in _requete(
+            cnx,
+            "SELECT carte, outil, nature, parametres FROM demande_approbation "
+            "WHERE agent = ? AND reponse IS NULL ORDER BY cree_le",
+            (agent,),
+        ):
+            try:
+                valeurs = json.loads(parametres) if isinstance(parametres, str) else parametres
+            except ValueError:
+                valeurs = {}
+            attendus[carte] = {
+                "outil": outil or nature,
+                "parametres": valeurs if isinstance(valeurs, dict) else {},
+            }
+    return attendus
+
+
+def _minuscule(phrase: str) -> str:
+    return phrase[:1].lower() + phrase[1:]
+
+
+def resume_carte(carte: Carte, action: dict[str, Any] | None, accord: dict[str, Any] | None) -> str:
+    """Ce qui se passe pour une carte, en une ligne (carte kanban, équipage)."""
+    etat = carte.etat.value
+    if etat == "a_faire":
+        return "Pas encore commencée"
+    if etat == "en_attente_approbation":
+        if accord:
+            demande = phrase_action(accord["outil"], accord["parametres"])
+            return f"Attend votre accord : {_minuscule(demande)}"
+        return "Attend votre accord"
+    if etat == "en_validation":
+        return "Contrôle du résultat"
+    if etat == "bloque":
+        return _cite(carte.motif) or "Bloquée"
+    if etat == "annule":
+        return f"Annulée : {_cite(carte.motif)}" if carte.motif else "Annulée"
+    if etat == "termine":
+        return "Résultat livré"
+    if action is None:
+        return "Commence"
+    phrase = phrase_action(action["outil"], action["parametres"])
+    return f"Échec : {_minuscule(phrase)}" if action["statut"] == "echouee" else phrase
+
+
+def a_une_conversation(carte: Carte) -> bool:
+    """Cartes suivies dans une conversation de l'accueil (ADR 0078)."""
+    auteur = carte.auteur or "proprietaire"
+    return not carte.parent and (auteur == "proprietaire" or auteur.startswith("declencheur:"))
+
+
+#: Ordre de priorité pour dire ce que fait un agent : ce qui vous attend d'abord.
+PRIORITE_EQUIPAGE = {"en_attente_approbation": 0, "en_cours": 1, "en_validation": 2, "bloque": 3}
+
+
+def equipier(dossier: DossierDonnees, agent: str, cartes: list[Carte]) -> dict[str, Any]:
+    """Ce que fait un agent (ADR 0083) : état (attend, travaille, controle, bloque, repos),
+    la carte qui le résume, sa ligne d'action, et le nombre de cartes actives."""
+    actives = sorted(
+        (c for c in cartes if c.etat.value in PRIORITE_EQUIPAGE),
+        key=lambda c: (PRIORITE_EQUIPAGE[c.etat.value], c.id),
+    )
+    if not actives:
+        return {"agent": agent, "etat": "repos", "carte": None, "action": "Au repos",
+                "depuis": None, "actives": 0}  # fmt: skip
+    carte = actives[0]
+    action = dernieres_actions(dossier, agent, [carte.id]).get(carte.id)
+    accord = (
+        accords_attendus(dossier.commun_db, agent).get(carte.id)
+        if carte.etat.value == "en_attente_approbation"
+        else None
+    )
+    etats = {"en_attente_approbation": "attend", "en_cours": "travaille",
+             "en_validation": "controle", "bloque": "bloque"}  # fmt: skip
+    return {
+        "agent": agent,
+        "etat": etats[carte.etat.value],
+        "carte": {"id": carte.id, "titre": carte.titre, "conversation": a_une_conversation(carte)},
+        "action": resume_carte(carte, action, accord),
+        "depuis": action["date"] if action else None,
+        "actives": len(actives),
     }
 
 

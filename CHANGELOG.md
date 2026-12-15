@@ -7,6 +7,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Équipage (ADR 0083) : la barre latérale dit ce que fait chaque agent (« Écrit
+  docs/adr/0083.md », « Attend votre accord : … », « Au repos ») et mène à la conversation de
+  sa tâche ; résumé dans la barre du haut sur téléphone. « Travaux en cours » montre par
+  défaut tous les agents, avec un filtre par agent.
 - Interface adaptative (ADR 0082) : sur téléphone, barre du haut compacte et navigation dans
   un tiroir, colonnes du kanban repliables ; sur tablette, rail d'icônes ; sur bureau, barre
   latérale complète. Bouton « Réduire le menu » (libellés en info-bulle), choix mémorisé

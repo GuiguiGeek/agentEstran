@@ -236,8 +236,21 @@ export type Declencheur = {
 };
 
 /** Barre latérale (ADR 0064) : budget mensuel de l'installation. */
+/** Ce que fait un agent (ADR 0083), pour la barre latérale. */
+export type Equipier = {
+  agent: string;
+  etat: "travaille" | "attend" | "controle" | "bloque" | "repos";
+  carte: { id: string; titre: string; conversation: boolean } | null;
+  /** Ce qui se passe, en une ligne : « Écrit docs/adr/0083.md », « Attend votre accord : … ». */
+  action: string;
+  depuis: string | null;
+  /** Cartes actives de l'agent (en cours, en attente, en validation, bloquées). */
+  actives: number;
+};
+
 export type Menu = {
   budget_mois: { consomme: number; limite: number } | null;
+  equipage?: Equipier[];
 };
 
 export type Proposition = Carte & { agent: string; rapport: string | null; cree_le?: string };

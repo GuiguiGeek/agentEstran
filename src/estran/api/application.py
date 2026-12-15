@@ -859,10 +859,14 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
 
         Récents : cartes de premier niveau, hors propositions et cartes annulées, les plus
         récentes d'abord.
-        Budget : plafond de coût mensuel de toute l'installation, ``None`` s'il n'y en a pas."""
+        Budget : plafond de coût mensuel de toute l'installation, ``None`` s'il n'y en a pas.
+        Équipage (ADR 0083) : ce que fait chaque agent, ce qui vous attend d'abord."""
         recents: list[dict[str, Any]] = []
+        equipage: list[dict[str, Any]] = []
         for agent in contexte.dossier.agents_existants():
-            for carte in await contexte.kanban(agent).lister():
+            cartes = await contexte.kanban(agent).lister()
+            equipage.append(await asyncio.to_thread(vues.equipier, contexte.dossier, agent, cartes))
+            for carte in cartes:
                 if (
                     carte.parent
                     or carte.auteur != "proprietaire"
@@ -886,7 +890,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
                 if e.portee == "global" and e.periode.value == "mois" and e.mesure == "cout":
                     budget = {"consomme": round(e.consomme, 2), "limite": e.limite}
                     break
-        return {"recents": recents[:limite], "budget_mois": budget}
+        return {"recents": recents[:limite], "budget_mois": budget, "equipage": equipage}
 
     # --- Approbations depuis l'interface (EF-GUI-04, ADR 0048) ---------------------------
 

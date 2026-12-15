@@ -30,7 +30,9 @@ const TOUS = "__tous__";
 export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
   const { etat, ecouter, annoncer } = useDirect();
   const agents = etat?.agents.map((a) => a.nom) ?? [];
-  const [agent, setAgent] = useState<string | null>(agentInitial ?? null);
+  const cleAgents = agents.join("\n");
+  // « Tous les agents » par défaut (ADR 0083) ; « /kanban/<agent> » ouvre le filtre d'un agent.
+  const [agent, setAgent] = useState<string>(agentInitial ?? TOUS);
   useEffect(() => {
     if (agentInitial) setAgent(agentInitial);
   }, [agentInitial]);
@@ -44,28 +46,28 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
   const telephone = useLargeur() === "telephone";
   const [ouvertes, setOuvertes] = useState<Set<string>>(() => new Set(OUVERTES_PAR_DEFAUT));
 
-  const courant = agent ?? agents[0] ?? null;
+  const tous = agent === TOUS || !agents.includes(agent);
+  const courant = tous ? null : agent;
 
+  // Les kanbans de tous les agents sont lus ensemble : les compteurs du filtre restent justes
+  // et « Tous les agents » montre une seule planche.
   const charger = useCallback(() => {
-    if (!courant) return;
-    api
-      .kanban(courant)
-      .then((k) => {
-        setKanban(k);
+    const noms = cleAgents ? cleAgents.split("\n") : [];
+    if (!noms.length) return;
+    Promise.all(noms.map((nom) => api.kanban(nom)))
+      .then((planches) => {
+        setKanban(fusionner(planches));
         setErreur(null);
       })
       .catch((e: Error) => setErreur(e.message));
-  }, [courant]);
+  }, [cleAgents]);
 
   useEffect(charger, [charger]);
-  useEffect(
-    () => ecouter({ kanban: (a) => (a === courant ? charger() : undefined) }),
-    [ecouter, courant, charger],
-  );
+  useEffect(() => ecouter({ kanban: () => charger() }), [ecouter, charger]);
 
   async function deplacer(carte: Carte, vers: string) {
     try {
-      await api.transitionner(carte.agent ?? courant ?? "", carte.id, vers);
+      await api.transitionner(carte.agent ?? courant ?? agents[0] ?? "", carte.id, vers);
       annoncer(`« ${carte.titre} » déplacée vers ${LIBELLES_ETATS_CARTE[vers] ?? vers}.`);
       charger();
     } catch (e) {
@@ -74,23 +76,37 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
   }
 
   if (!etat) return <p>Chargement…</p>;
-  if (!courant) return <p>Aucun agent : le kanban appartient à un agent.</p>;
+  if (!agents.length) return <p>Aucun agent : le kanban appartient à un agent.</p>;
 
-  const cartes = (kanban?.cartes ?? []).filter((c) => projet === TOUS || c.projet === projet);
+  const visibles = (c: Carte) => finies || !ETATS_FINIS.has(c.etat);
+  const cartes = (kanban?.cartes ?? []).filter(
+    (c) => (tous || c.agent === courant) && (projet === TOUS || c.projet === projet),
+  );
+  const compte = (nom: string | null) =>
+    (kanban?.cartes ?? []).filter((c) => visibles(c) && (nom === null || c.agent === nom)).length;
 
   return (
     <>
       <div className="barre-outils">
         {agents.length > 1 ? (
-          <Liste
-            label="Agent"
-            options={agents.map((a) => ({ id: a, libelle: a }))}
-            valeur={courant}
-            onChange={(v) => {
-              setAgent(v);
-              setProjet(TOUS);
-            }}
-          />
+          <div role="group" aria-label="Agents" className="filtre-agents">
+            {[TOUS, ...agents].map((nom) => {
+              const choisi = nom === TOUS ? tous : nom === courant;
+              return (
+                <Button
+                  key={nom}
+                  className={`bouton petit-bouton filtre-agent${choisi ? "" : " secondaire"}`}
+                  aria-pressed={choisi}
+                  onPress={() => {
+                    setAgent(nom);
+                    setProjet(TOUS);
+                  }}
+                >
+                  {nom === TOUS ? "Tous les agents" : nom} ({compte(nom === TOUS ? null : nom)})
+                </Button>
+              );
+            })}
+          </div>
         ) : null}
         <Liste
           label="Projet"
@@ -106,11 +122,12 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
           <span>Afficher aussi les tâches terminées et annulées</span>
         </Checkbox>
         <NouvelleCarte
-          agent={courant}
+          agent={courant ?? agents[0]!}
           agents={agents}
           projets={kanban?.projets ?? []}
           apres={(carte) => {
             const ailleurs = carte.agent && carte.agent !== courant ? ` de ${carte.agent}` : "";
+            if (carte.agent && courant && carte.agent !== courant) setAgent(TOUS);
             annoncer(`Carte « ${carte.titre} » créée dans « À faire »${ailleurs}.`);
             charger();
           }}
@@ -163,6 +180,7 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
                             carte={carte}
                             tentativesMax={kanban.tentatives_max}
                             agent={carte.agent ?? courant ?? ""}
+                          montrerAgent={tous}
                             deplacer={(vers) =>
                               vers === "annule" ? setAConfirmer(carte) : void deplacer(carte, vers)
                             }
@@ -215,6 +233,18 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
   );
 }
 
+/** Une planche pour plusieurs agents : chaque carte garde son agent. */
+function fusionner(planches: Kanban[]): Kanban {
+  const premiere = planches[0]!;
+  return {
+    agent: TOUS,
+    etats: premiere.etats,
+    projets: [...new Set(planches.flatMap((k) => k.projets))].sort(),
+    cartes: planches.flatMap((k) => k.cartes.map((c) => ({ ...c, agent: c.agent ?? k.agent }))),
+    tentatives_max: Math.max(...planches.map((k) => k.tentatives_max ?? 0)) || undefined,
+  };
+}
+
 /** Colonnes ouvertes d'emblée sur téléphone : celles où une tâche avance ou attend. */
 const OUVERTES_PAR_DEFAUT = ["en_cours", "en_attente_approbation", "bloque"];
 
@@ -240,11 +270,13 @@ const ETATS_AVEC_DETAIL = new Set([
 function FicheCarte({
   carte,
   agent,
+  montrerAgent,
   tentativesMax,
   deplacer,
 }: {
   carte: Carte;
   agent: string;
+  montrerAgent?: boolean;
   tentativesMax?: number;
   deplacer: (vers: string) => void;
 }) {
@@ -254,6 +286,7 @@ function FicheCarte({
     <article className="fiche-carte" aria-labelledby={titre}>
       <h3 id={titre}>{carte.titre}</h3>
       <p className="petit attenue">
+        {montrerAgent ? `${agent} · ` : ""}
         {carte.projet} · priorité {carte.priorite}
         {carte.priorite === 1 ? " (la plus haute)" : ""}
         {carte.niveau ? ` · niveau ${carte.niveau}` : ""}
