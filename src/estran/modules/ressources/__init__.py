@@ -16,40 +16,30 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections import defaultdict
-from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, ClassVar, TypeVar
+from typing import ClassVar
 
-from sqlalchemy import Engine, delete, event, select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
 
 from estran.core.evenements import signaler
 from estran.core.multi_agents import ConfigAgents
 from estran.core.ressources import Demande, choisir
-from estran.persistance.moteur import creer_moteur
+from estran.persistance.magasin import MagasinSQLite
 from estran.persistance.schema.commun import JetonRessource
 from estran.persistance.schema.socle import maintenant
 
 __all__ = ["EtatRessource", "FileRessourcesSQLite"]
 
-R = TypeVar("R")
 ATTENTE = "attente"
 ACCORDE = "accorde"
 FINI = "fini"
 #: Fenêtre du quota.
 HEURE = timedelta(hours=1)
-
-
-def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
-    connexion_dbapi.isolation_level = None
-
-
-def _debut_transaction(connexion: Any) -> None:
-    mode = "IMMEDIATE" if connexion.info.get("immediat") else "DEFERRED"
-    connexion.exec_driver_sql(f"BEGIN {mode}")
 
 
 @dataclass(frozen=True)
@@ -63,7 +53,7 @@ class EtatRessource:
     usage_s: dict[str, float]
 
 
-class FileRessourcesSQLite:
+class FileRessourcesSQLite(MagasinSQLite):
     """Files d'attente des ressources partagées de la machine."""
 
     __contrats_implementes__: ClassVar[dict[str, str]] = {}
@@ -79,37 +69,7 @@ class FileRessourcesSQLite:
         self._config = config
         self._attente_s = attente_s
         self._horloge = horloge
-        self._moteur: Engine = creer_moteur(chemin)
-        event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_transaction)
-        self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
-
-    def fermer(self) -> None:
-        self._moteur.dispose()
-
-    @contextmanager
-    def _transaction(self, *, ecriture: bool = True) -> Iterator[Session]:
-        with self._moteur.connect() as connexion:
-            connexion.info["immediat"] = ecriture
-            try:
-                with self._sessions(bind=connexion) as session, session.begin():
-                    yield session
-            finally:
-                connexion.info["immediat"] = False
-
-    async def _executer(self, operation: Callable[..., R], *args: Any) -> R:
-        def faire() -> R:
-            with self._transaction(ecriture=True) as session:
-                return operation(session, *args)
-
-        return await asyncio.to_thread(faire)
-
-    async def _executer_lecture(self, operation: Callable[..., R], *args: Any) -> R:
-        def faire() -> R:
-            with self._transaction(ecriture=False) as session:
-                return operation(session, *args)
-
-        return await asyncio.to_thread(faire)
+        super().__init__(chemin)
 
     # --- Usage ----------------------------------------------------------------------------
 

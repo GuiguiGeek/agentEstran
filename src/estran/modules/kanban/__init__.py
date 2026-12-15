@@ -19,14 +19,13 @@ L'API du contrat est asynchrone ; le travail SQLite, bref, tourne dans un fil à
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
-from sqlalchemy import CursorResult, Engine, case, event, exists, func, or_, select, update
-from sqlalchemy.orm import Session, aliased, sessionmaker
+from sqlalchemy import CursorResult, case, exists, func, or_, select, update
+from sqlalchemy.orm import Session, aliased
 
 from estran.core.kanban import (
     ETATS_ACTIFS,
@@ -50,7 +49,7 @@ from estran.interfaces.erreurs import (
 )
 from estran.interfaces.types import Acteur, Carte, EtatCarte, ModeValidation
 from estran.persistance.identifiants import nouvel_ulid
-from estran.persistance.moteur import creer_moteur
+from estran.persistance.magasin import MagasinSQLite
 from estran.persistance.schema.agent import Carte as LigneCarte
 from estran.persistance.schema.agent import Dependance, Projet, TransitionCarte
 from estran.persistance.schema.socle import maintenant
@@ -74,18 +73,7 @@ _LIBERENT_LE_VERROU = frozenset(
 _ETATS_CONSIGNABLES = frozenset({EtatCarte.TERMINE, EtatCarte.BLOQUE})
 
 
-def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
-    # Le pilote sqlite3 ouvre lui-même des transactions différées : on reprend la main pour
-    # émettre BEGIN IMMEDIATE (recette SQLAlchemy « Serializable isolation » pour pysqlite).
-    connexion_dbapi.isolation_level = None
-
-
-def _debut_transaction(connexion: Any) -> None:
-    mode = "IMMEDIATE" if connexion.info.get("immediat") else "DEFERRED"
-    connexion.exec_driver_sql(f"BEGIN {mode}")
-
-
-class KanbanSQLite:
+class KanbanSQLite(MagasinSQLite):
     """Kanban d'un agent, stocké dans son ``agent.db`` (déjà migrée)."""
 
     __contrats_implementes__: ClassVar[dict[str, str]] = {"Kanban": "0.3.0"}
@@ -99,17 +87,11 @@ class KanbanSQLite:
         modes_par_niveau: Mapping[str, ModeValidation] = MODES_PAR_DEFAUT,
         horloge: Callable[[], datetime] = maintenant,
     ) -> None:
-        self._moteur: Engine = creer_moteur(chemin)
-        event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_transaction)
-        self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
+        super().__init__(chemin)
         self._niveaux = tuple(niveaux)
         self._plafond = plafond_escalades
         self._modes = dict(modes_par_niveau)
         self._horloge = horloge
-
-    def fermer(self) -> None:
-        self._moteur.dispose()
 
     def definir_niveaux(self, niveaux: Sequence[str]) -> None:
         """Ordre des niveaux pour les escalades (EF-ROUT-01), relu à chaud depuis roles.yaml."""
@@ -186,24 +168,6 @@ class KanbanSQLite:
         return await asyncio.to_thread(self._dans_transaction, self._consigner, carte, agent)
 
     # --- Outils internes ------------------------------------------------------------------
-
-    @contextmanager
-    def _transaction(self, *, ecriture: bool = True) -> Iterator[Session]:
-        with self._moteur.connect() as connexion:
-            connexion.info["immediat"] = ecriture
-            try:
-                with self._sessions(bind=connexion) as session, session.begin():
-                    yield session
-            finally:
-                connexion.info["immediat"] = False
-
-    def _dans_transaction(self, operation: Callable[..., Any], *args: Any) -> Any:
-        with self._transaction(ecriture=True) as session:
-            return operation(session, *args)
-
-    def _dans_lecture(self, operation: Callable[..., Any], *args: Any) -> Any:
-        with self._transaction(ecriture=False) as session:
-            return operation(session, *args)
 
     @staticmethod
     def _ligne(session: Session, id_carte: str) -> LigneCarte:

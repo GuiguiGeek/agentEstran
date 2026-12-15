@@ -141,6 +141,9 @@ class ContexteApi:
     plateforme: Any | None = None
     _kanbans: dict[str, KanbanSQLite] = field(default_factory=dict, repr=False)
     _magasins: dict[tuple[str, str], Any] = field(default_factory=dict, repr=False)
+    #: Protège ``_kanbans`` et ``_magasins`` : ils se remplissent depuis des fils
+    #: ``asyncio.to_thread``, et deux fils ne doivent pas ouvrir deux moteurs pour une base.
+    _verrou_caches: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _moteurs_rag: dict[str, Any] = field(default_factory=dict, repr=False)
     _verrou_rag: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _a_fermer: list[Callable[[], None]] = field(default_factory=list, repr=False)
@@ -239,40 +242,48 @@ class ContexteApi:
         """Magasin ouvert à la demande et gardé : approbations, compétences et conversations
         (``commun.db``), bible et mémoire d'un agent (``agent.db``)."""
         cle = (nature, agent)
-        if cle not in self._magasins:
-            if agent:
-                self.verifier_agent(agent)
-            if nature == "approbations":
-                from estran.modules.controle import RegistreApprobationsSQLite
+        if (magasin := self._magasins.get(cle)) is not None:
+            return magasin
+        if agent:
+            self.verifier_agent(agent)
+        with self._verrou_caches:
+            if (magasin := self._magasins.get(cle)) is None:
+                magasin = self._magasins[cle] = self._ouvrir_magasin(nature, agent)
+        return magasin
 
-                self._magasins[cle] = RegistreApprobationsSQLite(self.dossier.commun_db)
-            elif nature == "competences":
-                from estran.modules.competences.sqlite import CompetencesSQLite
+    def _ouvrir_magasin(self, nature: str, agent: str) -> Any:
+        if nature == "approbations":
+            from estran.modules.controle import RegistreApprobationsSQLite
 
-                self._magasins[cle] = CompetencesSQLite(self.dossier.commun_db)
-            elif nature == "conversations":
-                from estran.modules.conversations import RegistreConversationsSQLite
+            return RegistreApprobationsSQLite(self.dossier.commun_db)
+        if nature == "competences":
+            from estran.modules.competences.sqlite import CompetencesSQLite
 
-                self._magasins[cle] = RegistreConversationsSQLite(self.dossier.commun_db)
-            elif nature == "bible":
-                from estran.modules.memoire.bible import BibleSQLite
+            return CompetencesSQLite(self.dossier.commun_db)
+        if nature == "conversations":
+            from estran.modules.conversations import RegistreConversationsSQLite
 
-                self._magasins[cle] = BibleSQLite(self.dossier.agent_db(agent))
-            elif nature == "memoire":
-                from estran.modules.memoire.memoire import MemoireSQLite
+            return RegistreConversationsSQLite(self.dossier.commun_db)
+        if nature == "bible":
+            from estran.modules.memoire.bible import BibleSQLite
 
-                self._magasins[cle] = MemoireSQLite(self.dossier.agent_db(agent))
-            else:
-                raise ValueError(f"Magasin inconnu : {nature}")
-        return self._magasins[cle]
+            return BibleSQLite(self.dossier.agent_db(agent))
+        if nature == "memoire":
+            from estran.modules.memoire.memoire import MemoireSQLite
+
+            return MemoireSQLite(self.dossier.agent_db(agent))
+        raise ValueError(f"Magasin inconnu : {nature}")
 
     # --- Kanban --------------------------------------------------------------------------
 
     def kanban(self, agent: str) -> KanbanSQLite:
         self.verifier_agent(agent)
-        if agent not in self._kanbans:
-            self._kanbans[agent] = KanbanSQLite(self.dossier.agent_db(agent))
-        return self._kanbans[agent]
+        if (kanban := self._kanbans.get(agent)) is not None:
+            return kanban
+        with self._verrou_caches:
+            if (kanban := self._kanbans.get(agent)) is None:
+                kanban = self._kanbans[agent] = KanbanSQLite(self.dossier.agent_db(agent))
+        return kanban
 
     def signature_kanban(self, agent: str) -> tuple[int, str]:
         """Change dès qu'une carte est créée, modifiée ou supprimée.
@@ -420,14 +431,16 @@ class ContexteApi:
         return self.acces is None or self.acces.valider(request.cookies.get(COOKIE))
 
     def fermer(self) -> None:
-        for kanban in self._kanbans.values():
+        with self._verrou_caches:
+            kanbans, magasins = list(self._kanbans.values()), list(self._magasins.values())
+            self._kanbans.clear()
+            self._magasins.clear()
+        for kanban in kanbans:
             kanban.fermer()
-        self._kanbans.clear()
-        for magasin in self._magasins.values():
+        for magasin in magasins:
             fermer = getattr(magasin, "fermer", None)
             if fermer is not None:
                 fermer()
-        self._magasins.clear()
         with self._verrou_rag:
             for moteur in self._moteurs_rag.values():
                 base = getattr(moteur, "base", None)

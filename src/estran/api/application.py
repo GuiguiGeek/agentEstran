@@ -71,7 +71,12 @@ from estran import __version__
 from estran.api import vues
 from estran.api.acces_distant import COOKIE_INVITATION
 from estran.api.assistant import CHEMIN_CODE, CHEMINS_INSTALLATION, ajouter_routes_assistant
-from estran.api.authentification import COOKIE, MotDePasseFaible, TropDEssais
+from estran.api.authentification import (
+    COOKIE,
+    MotDePasseFaible,
+    TropDEssais,
+    cookie_securise,
+)
 from estran.api.bureau import (
     EN_TETE_BUREAU,
     PREFIXE_BUREAU,
@@ -421,14 +426,14 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
 
     # --- Session (EF-TDB-07, ADR 0038) -----------------------------------------------------
 
-    def poser_cookie(reponse: Response, jeton: str) -> None:
+    def poser_cookie(request: Request, reponse: Response, jeton: str) -> None:
         assert contexte.acces is not None
         reponse.set_cookie(
             COOKIE, jeton, max_age=contexte.acces.duree_cookie(), httponly=True,
-            samesite="strict", secure=False, path="/",
+            samesite="strict", secure=cookie_securise(request), path="/",
         )  # fmt: skip
 
-    def tentative(action: Callable[[], str], reponse: Response) -> dict[str, Any]:
+    def tentative(action: Callable[[], str], request: Request, reponse: Response) -> dict[str, Any]:
         try:
             jeton = action()
         except TropDEssais as exc:
@@ -439,7 +444,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             raise HTTPException(422, f"Mot de passe trop faible : {exc}") from None
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from None
-        poser_cookie(reponse, jeton)
+        poser_cookie(request, reponse, jeton)
         return {"connecte": True}
 
     @app.get("/api/session")
@@ -454,21 +459,23 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         }
 
     @app.post("/api/session")
-    async def connecter(donnees: MotDePasse, reponse: Response) -> dict[str, Any]:
+    async def connecter(donnees: MotDePasse, request: Request, reponse: Response) -> dict[str, Any]:
         acces = contexte.acces
         if acces is None:
             return {"connecte": True}
         return await asyncio.to_thread(
-            tentative, lambda: acces.connecter(donnees.mot_de_passe), reponse
+            tentative, lambda: acces.connecter(donnees.mot_de_passe), request, reponse
         )
 
     @app.post("/api/session/configurer")
-    async def configurer(donnees: MotDePasse, reponse: Response) -> dict[str, Any]:
+    async def configurer(
+        donnees: MotDePasse, request: Request, reponse: Response
+    ) -> dict[str, Any]:
         acces = contexte.acces
         if acces is None:
             raise HTTPException(404, "Authentification désactivée.")
         return await asyncio.to_thread(
-            tentative, lambda: acces.configurer(donnees.mot_de_passe), reponse
+            tentative, lambda: acces.configurer(donnees.mot_de_passe), request, reponse
         )
 
     @app.post("/api/session/changer")
@@ -480,7 +487,10 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             raise HTTPException(404, "Authentification désactivée.")
         jeton = request.cookies.get(COOKIE)
         return await asyncio.to_thread(
-            tentative, lambda: acces.changer(jeton, donnees.ancien, donnees.nouveau), reponse
+            tentative,
+            lambda: acces.changer(jeton, donnees.ancien, donnees.nouveau),
+            request,
+            reponse,
         )
 
     # --- Clés d'accès WebAuthn (ET-SEC-07, ADR 0050) ------------------------------------
@@ -586,7 +596,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         jeton = await asyncio.to_thread(
             refus_cle, lambda: acces.connecter_cle(demande.reponse, origine, rp_id)
         )
-        poser_cookie(reponse, jeton)
+        poser_cookie(request, reponse, jeton)
         return {"connecte": True}
 
     @app.delete("/api/session")

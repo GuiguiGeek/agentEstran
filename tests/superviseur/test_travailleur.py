@@ -415,3 +415,33 @@ def test_agent_mutualise_embedder_et_moteur_rag(tmp_path: Any, monkeypatch: Any)
     finally:
         assemble.fermer()
     assert bases_fermees == [True]
+
+
+def test_verifications_proactives_gardees_jusqu_a_leur_fin() -> None:
+    """Issue 123 : chaque vérification lancée par un réveil reste référencée jusqu'au bout,
+    même quand un second réveil arrive avant la fin de la première."""
+
+    class ProactifLent:
+        def __init__(self) -> None:
+            self.liberer = asyncio.Event()
+            self.appels = 0
+
+        async def carte_eligible(self) -> bool:
+            self.appels += 1
+            await self.liberer.wait()
+            return True
+
+    async def scenario() -> None:
+        proactif = ProactifLent()
+        t = TravailleurAgent(FausseBoucle(), Envois(), RAPIDE, proactif=proactif)
+        interruption = asyncio.Event()
+        t._interruption_proactive = interruption
+        t.commande({"type": TypeMessage.REVEILLER.value})
+        t.commande({"type": TypeMessage.REVEILLER.value})
+        assert len(t._verifications) == 2
+        await jusqu_a(lambda: proactif.appels == 2)
+        proactif.liberer.set()
+        await jusqu_a(lambda: not t._verifications)
+        assert interruption.is_set()
+
+    asyncio.run(scenario())

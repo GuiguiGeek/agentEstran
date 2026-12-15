@@ -95,7 +95,9 @@ class TravailleurAgent:
         self._attente = self.config.attente_min_s
         self.proactif = proactif
         self._interruption_proactive: asyncio.Event | None = None
-        self._verification: asyncio.Future[None] | None = None
+        #: Vérifications proactives en vol : asyncio ne garde qu'une référence faible aux
+        #: tâches, une tâche sans autre référence peut disparaître avant d'avoir fini.
+        self._verifications: set[asyncio.Task[None]] = set()
 
     # --- Commandes du superviseur (appelées dans la boucle d'événements) -----------------
 
@@ -105,7 +107,7 @@ class TravailleurAgent:
             if type_ == TypeMessage.REVEILLER:
                 # Réveil périodique ou nouvelle carte : la session ne s'arrête que si une
                 # carte est vraiment éligible (EF-PRO-03).
-                self._verification = asyncio.ensure_future(self._verifier_proactif())
+                self._lancer_verification()
             elif type_ != TypeMessage.REPRENDRE:
                 # Message, rechargement, suspension ou arrêt priment sur la session.
                 self._interruption_proactive.set()
@@ -138,7 +140,7 @@ class TravailleurAgent:
         self._attente = self.config.attente_min_s
         if self._interruption_proactive is not None:
             # Une session proactive en cours s'arrête si la carte est éligible (EF-PRO-03).
-            self._verification = asyncio.ensure_future(self._verifier_proactif())
+            self._lancer_verification()
         self._signaler_reveil()
 
     def _signaler_reveil(self) -> None:
@@ -267,6 +269,11 @@ class TravailleurAgent:
             return False
         self._attente = self.config.attente_min_s
         return True
+
+    def _lancer_verification(self) -> None:
+        tache = asyncio.ensure_future(self._verifier_proactif())
+        self._verifications.add(tache)
+        tache.add_done_callback(self._verifications.discard)
 
     async def _verifier_proactif(self) -> None:
         interruption = self._interruption_proactive
