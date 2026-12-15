@@ -2175,3 +2175,26 @@ code.phrase {
 .recents li + li {
   margin-top: var(--estran-espace-xs);
 }
+
+/* --- Icônes marines (ADR 0081) ------------------------------------------------------------ */
+/* Trait à la couleur du texte, taille liée à celle du texte : thèmes, contraste élevé, couleurs
+   forcées et agrandissement du texte s'appliquent d'eux-mêmes. */
+.icone {
+  inline-size: 1.25em;
+  block-size: 1.25em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.navigation a,
+.nouvelle {
+  gap: var(--estran-espace-s);
+}
+
+.navigation a[aria-current="page"] .icone {
+  stroke-width: 2;
+}
