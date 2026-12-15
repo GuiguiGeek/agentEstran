@@ -591,3 +591,33 @@ def ouvrir_dossier(chemin: Path, systeme: str) -> None:
     subprocess.Popen(
         commande, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )
+
+
+def ouvrir_fichier(chemin: Path, systeme: str) -> None:
+    """Ouvre le fichier avec l'application associée à son type sur la machine (ADR 0084)."""
+    if not chemin.is_file():
+        raise FileNotFoundError(f"Fichier introuvable : {chemin}")
+    if systeme == "windows" and sys.platform.startswith("win"):
+        os.startfile(chemin)  # type: ignore[attr-defined]
+        return
+    commande = ["open", str(chemin)] if systeme == "macos" else ["xdg-open", str(chemin)]
+    subprocess.Popen(
+        commande, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+
+
+def montrer_fichier(chemin: Path, systeme: str) -> None:
+    """Ouvre l'explorateur sur le dossier du fichier, le fichier sélectionné quand le système
+    le permet (Windows, macOS) ; ailleurs, le dossier seul (ADR 0084)."""
+    if not chemin.is_file():
+        raise FileNotFoundError(f"Fichier introuvable : {chemin}")
+    if systeme == "windows" and sys.platform.startswith("win"):
+        commande = ["explorer", f"/select,{chemin}"]
+    elif systeme == "macos":
+        commande = ["open", "-R", str(chemin)]
+    else:
+        ouvrir_dossier(chemin.parent, systeme)
+        return
+    subprocess.Popen(
+        commande, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )

@@ -921,6 +921,15 @@ export const api = {
     requete<FichierCarte>(
       `/api/agents/${encodeURIComponent(agent)}/cartes/${encodeURIComponent(carte)}/fichier?chemin=${encodeURIComponent(chemin)}`,
     ),
+  /** Adresse du fichier lui-même : image en ligne, tout autre type téléchargé (ADR 0084). */
+  fichierCarteBrut: (agent: string, carte: string, chemin: string) =>
+    `/api/agents/${encodeURIComponent(agent)}/cartes/${encodeURIComponent(carte)}/fichier/brut?chemin=${encodeURIComponent(chemin)}`,
+  /** Ouvre un fichier produit sur la machine d'Estran : application associée ou explorateur. */
+  ouvrirFichierCarte: (agent: string, carte: string, chemin: string, mode: "application" | "dossier") =>
+    requete<{ ouvert: string; mode: string }>(
+      `/api/agents/${encodeURIComponent(agent)}/cartes/${encodeURIComponent(carte)}/fichier/ouvrir`,
+      { method: "POST", body: JSON.stringify({ chemin, mode }) },
+    ),
   recus: (agent: string, carte: string) =>
     requete<{ recus: RecuBoucle[] }>(
       `/api/agents/${encodeURIComponent(agent)}/cartes/${encodeURIComponent(carte)}/recus`,

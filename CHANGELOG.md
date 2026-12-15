@@ -7,6 +7,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Fichiers produits (ADR 0084) : chaque fichier écrit par une tâche a son aperçu dans la
+  page (texte, CSV en tableau, image), « Ouvrir avec l'application » (confirmation pour un
+  programme), « Afficher dans le dossier » et « Télécharger », dans la conversation comme
+  dans le détail ; routes `…/fichier/brut` et `…/fichier/ouvrir`.
 - Icônes marines (ADR 0081) : jeu maison au trait (`ui/src/icones/`), à la couleur et à la
   taille du texte, toujours doublé d'un libellé ou d'un nom accessible ; la navigation
   principale, « Nouvelle conversation » et « Paramètres et technique » les portent.

@@ -173,6 +173,18 @@ class NouvelleCarte(BaseModel):
         return valeur or None
 
 
+class OuvertureFichier(BaseModel):
+    """Fichier produit à ouvrir sur la machine d'Estran (ADR 0084)."""
+
+    chemin: str = Field(min_length=1, max_length=1024)
+    #: « application » : avec l'application associée ; « dossier » : dans l'explorateur.
+    mode: Literal["application", "dossier"] = "application"
+
+
+#: Types servis tels quels dans la page (aperçu d'image) ; tout autre fichier est téléchargé.
+TYPES_EN_LIGNE = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+
+
 class DemandeTransition(BaseModel):
     vers: EtatCarte
     motif: str | None = Field(default=None, max_length=2000)
@@ -1179,6 +1191,55 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             )
         except vues.FichierIndisponible as exc:
             raise HTTPException(exc.statut, str(exc)) from None
+
+    async def fichier_produit(agent: str, id_carte: str, chemin: str) -> Path:
+        nom = agent_connu(agent)
+        try:
+            carte = await contexte.kanban(nom).lire(id_carte)
+        except CarteIntrouvable:
+            raise HTTPException(404, "Carte introuvable.") from None
+        try:
+            return await asyncio.to_thread(
+                vues.resoudre_fichier_carte, contexte.dossier, contexte.config, nom, carte, chemin
+            )
+        except vues.FichierIndisponible as exc:
+            raise HTTPException(exc.statut, str(exc)) from None
+
+    @app.get("/api/agents/{agent}/cartes/{id_carte}/fichier/brut")
+    async def fichier_carte_brut(agent: str, id_carte: str, chemin: str) -> FileResponse:
+        """Le fichier lui-même (ADR 0084) : image affichée dans l'aperçu, tout autre type
+        proposé au téléchargement. Jamais interprété par le navigateur (nosniff, bac à sable)."""
+        reel = await fichier_produit(agent, id_carte, chemin)
+        type_mime = mimetypes.guess_type(reel.name)[0] or "application/octet-stream"
+        en_ligne = type_mime in TYPES_EN_LIGNE
+        return FileResponse(
+            reel,
+            media_type=type_mime if en_ligne else "application/octet-stream",
+            filename=reel.name,
+            content_disposition_type="inline" if en_ligne else "attachment",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "sandbox; default-src 'none'",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.post("/api/agents/{agent}/cartes/{id_carte}/fichier/ouvrir")
+    async def fichier_carte_ouvrir(
+        agent: str, id_carte: str, demande: OuvertureFichier
+    ) -> dict[str, Any]:
+        """Ouvre un fichier produit sur la machine d'Estran (ADR 0084) : avec l'application
+        associée à son type, ou dans l'explorateur de fichiers, le fichier sélectionné."""
+        from estran.api.emplacement import _plateforme
+        from estran.modules.plateforme import emplacement as em
+
+        reel = await fichier_produit(agent, id_carte, demande.chemin)
+        action = em.ouvrir_fichier if demande.mode == "application" else em.montrer_fichier
+        try:
+            await asyncio.to_thread(action, reel, _plateforme(contexte).nom)
+        except OSError as exc:
+            raise HTTPException(500, f"Impossible d'ouvrir le fichier : {exc}") from None
+        return {"ouvert": demande.chemin, "mode": demande.mode}
 
     # --- Journal -------------------------------------------------------------------------
 

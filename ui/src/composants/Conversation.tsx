@@ -28,6 +28,7 @@ import { Liste } from "./Champs";
 import { BoutonDictee, BoutonLecture } from "./Demande";
 import { BoutonDetail } from "./DetailCarte";
 import { MessageErreur } from "./Erreur";
+import { ListeFichiers } from "./Fichiers";
 
 const AUTO = "__auto__";
 
@@ -506,9 +507,10 @@ function SuiviTacheVue({ agent, suivi, recharger }: { agent: string; suivi: Suiv
         <p className="petit">Terminée sans résultat écrit : voir le détail.</p>
       ) : null}
       {suivi.fichiers.length ? (
-        <p className="petit">
-          Fichiers produits : {suivi.fichiers.map((f) => `${f.chemin}${f.operation === "supprime" ? " (supprimé)" : ""}`).join(", ")}
-        </p>
+        <div className="suivi-fichiers">
+          <h4>Fichiers produits ({suivi.fichiers.length})</h4>
+          <ListeFichiers agent={agent} carte={carte.id} fichiers={suivi.fichiers} />
+        </div>
       ) : null}
       <div className="actions">
         {suivi.livrable ? (

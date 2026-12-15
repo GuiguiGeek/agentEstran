@@ -421,6 +421,70 @@ def test_detail_d_une_carte_tout_ce_qu_elle_a_produit(dossier: DossierDonnees) -
         assert client.get(f"{url}/fichier", params={"chemin": chemin}).status_code == statut
 
 
+def test_fichiers_produits_telecharges_et_ouverts(
+    dossier: DossierDonnees, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0084 : un fichier produit se télécharge (image affichée, le reste en pièce
+    jointe, jamais interprété) et s'ouvre sur la machine ; mêmes refus que l'aperçu."""
+    from estran.interfaces.types import StatutAction
+    from estran.modules.plateforme import emplacement as em
+
+    travail = dossier.dossier_agent("principal") / "travail" / "Estran"
+    travail.mkdir(parents=True)
+    (travail / "rapport.md").write_text("# Rapport", encoding="utf-8")
+    (travail / "vague.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (travail / "secret.txt").write_text("non", encoding="utf-8")
+
+    async def preparer() -> str:
+        kanban = KanbanSQLite(dossier.agent_db("principal"))
+        journal = JournalBoucleSQLite(dossier.agent_db("principal"), dossier.objets)
+        try:
+            carte = await kanban.creer(Carte(projet="Estran", titre="rapport"))
+            boucle = await journal.ouvrir_boucle(carte, "standard")
+            for rang, chemin in enumerate(("rapport.md", "vague.png")):
+                action = await journal.prevoir_action(
+                    boucle, "ecrire_fichier", {"chemin": chemin}, f"c-{rang}"
+                )
+                await journal.marquer_action(action.id, StatutAction.EN_COURS)
+                await journal.marquer_action(action.id, StatutAction.FAITE, "ok")
+            return carte
+        finally:
+            kanban.fermer()
+            journal.fermer()
+
+    id_carte = asyncio.run(preparer())
+    client = TestClient(
+        creer_application(ContexteApi(dossier, dossier.racine / "interface.yaml")), base_url=BASE
+    )
+    url = f"/api/agents/principal/cartes/{id_carte}/fichier"
+    md = client.get(f"{url}/brut", params={"chemin": "rapport.md"})
+    assert md.status_code == 200 and md.content == b"# Rapport"
+    assert md.headers["content-type"] == "application/octet-stream"
+    assert md.headers["content-disposition"].startswith("attachment")
+    assert md.headers["x-content-type-options"] == "nosniff"
+    assert "sandbox" in md.headers["content-security-policy"]
+    png = client.get(f"{url}/brut", params={"chemin": "vague.png"})
+    assert png.headers["content-type"] == "image/png"
+    assert png.headers["content-disposition"].startswith("inline")
+
+    ouverts: list[tuple[str, str]] = []
+    monkeypatch.setattr(em, "ouvrir_fichier", lambda c, s: ouverts.append(("app", c.name)))
+    monkeypatch.setattr(em, "montrer_fichier", lambda c, s: ouverts.append(("dossier", c.name)))
+    ecriture = {"X-Estran": "1"}
+    r = client.post(f"{url}/ouvrir", json={"chemin": "rapport.md"}, headers=ecriture)
+    assert r.status_code == 200, r.text
+    r = client.post(
+        f"{url}/ouvrir", json={"chemin": "vague.png", "mode": "dossier"}, headers=ecriture
+    )
+    assert r.status_code == 200, r.text
+    assert ouverts == [("app", "rapport.md"), ("dossier", "vague.png")]
+    for chemin in ("secret.txt", "../../agent.db"):
+        assert client.get(f"{url}/brut", params={"chemin": chemin}).status_code == 404
+        refus = client.post(f"{url}/ouvrir", json={"chemin": chemin}, headers=ecriture)
+        assert refus.status_code == 404
+    assert ouverts == [("app", "rapport.md"), ("dossier", "vague.png")]
+
+
 def test_vue_inter_agents_filtre_destinataires_exact_et_dates_sans_microsecondes(
     dossier: DossierDonnees,
 ) -> None:
