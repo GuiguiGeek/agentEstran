@@ -322,6 +322,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Modifié
 
+- Points de reprise (ADR 0079) : une boucle ne garde que ses deux derniers points (un seul
+  une fois close), les contextes retirés quittent le magasin d'objets, et le contexte est
+  compressé (zlib). Les anciens points sont élagués au démarrage de l'agent. Le disque et le
+  quota Git LFS ne croissent plus avec le nombre de tours.
 - Contrat `JournalBoucle` 0.2.0 : `boucles_ouvertes()`. Au démarrage, la boucle clôt avec
   leur reçu les boucles restées ouvertes alors que leur carte est terminée ou annulée.
 - Le connecteur de dépôts Git du RAG lit les fichiers tels qu'ils sont dans Git

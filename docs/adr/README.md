@@ -76,3 +76,4 @@ celle qui la remplace.
 | [0076](0076-reponses-coupees-par-la-limite-de-sortie.md) | Réponses coupées par la limite de sortie | proposée |
 | [0077](0077-emplacement-des-donnees-au-choix.md) | Emplacement des données au choix, et leur déplacement | proposée |
 | [0078](0078-accueil-conversationnel.md) | Accueil conversationnel : demandes et réponses dans un même fil | proposée |
+| [0079](0079-retention-des-points-de-reprise.md) | Rétention et compression des points de reprise | proposée |
