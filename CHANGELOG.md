@@ -7,6 +7,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Interface adaptative (ADR 0082) : sur téléphone, barre du haut compacte et navigation dans
+  un tiroir, colonnes du kanban repliables ; sur tablette, rail d'icônes ; sur bureau, barre
+  latérale complète. Bouton « Réduire le menu » (libellés en info-bulle), choix mémorisé
+  dans le navigateur.
 - Fichiers produits (ADR 0084) : chaque fichier écrit par une tâche a son aperçu dans la
   page (texte, CSV en tableau, image), « Ouvrir avec l'application » (confirmation pour un
   programme), « Afficher dans le dossier » et « Télécharger », dans la conversation comme
