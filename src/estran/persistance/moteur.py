@@ -73,3 +73,16 @@ def verifier_integrite(chemin: Path) -> bool:
     with closing(sqlite3.connect(chemin)) as connexion:
         resultat = connexion.execute("PRAGMA integrity_check").fetchone()
     return resultat is not None and resultat[0] == "ok"
+
+
+def connecter_lecture_seule(chemin: Path, **options: Any) -> sqlite3.Connection:
+    """Connexion SQLite en lecture seule (``mode=ro``) sur ``chemin``.
+
+    Passe par une URI ``file:`` correctement échappée (``Path.as_uri``) : un dossier dont le
+    nom contient ``#``, ``?`` ou ``%`` (emplacement des données au choix, ADR 0077) ouvrirait
+    sinon un autre fichier, ou aucun.
+    """
+    connexion: sqlite3.Connection = sqlite3.connect(
+        f"{chemin.resolve().as_uri()}?mode=ro", uri=True, **options
+    )
+    return connexion

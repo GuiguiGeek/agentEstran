@@ -27,6 +27,7 @@ from typing import Any
 
 from estran.interfaces.types import Carte, EtatCarte
 from estran.persistance import DossierDonnees
+from estran.persistance.moteur import connecter_lecture_seule
 from estran.persistance.objets import MagasinObjets
 
 __all__ = [
@@ -113,7 +114,7 @@ def _lecture(chemin: Path) -> Iterator[sqlite3.Connection | None]:
     if not chemin.is_file():
         yield None
         return
-    with closing(sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)) as cnx:
+    with closing(connecter_lecture_seule(chemin)) as cnx:
         yield cnx
 
 

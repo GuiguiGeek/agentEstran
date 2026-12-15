@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from estran.persistance import DossierDonnees, creer_moteur, sauvegarder_a_chaud
-from estran.persistance.moteur import verifier_integrite
+from estran.persistance.moteur import connecter_lecture_seule, verifier_integrite
 from estran.persistance.schema.agent import Carte, Projet
 
 
@@ -57,3 +57,29 @@ def test_et_don_02_sauvegarde_a_chaud_pendant_une_ecriture(
         noms = [r[0] for r in c.execute("SELECT nom FROM projet")]
         assert c.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
     assert noms == ["validee"]
+
+
+@pytest.mark.parametrize("nom", ["Données #1", "Taux 100%25", "avec espace"])
+def test_lecture_seule_sur_un_chemin_a_caracteres_speciaux(tmp_path: Path, nom: str) -> None:
+    """``#`` et ``%`` cassaient l'URI ``file:`` construite à la main."""
+    chemin = tmp_path / nom / "base.db"
+    chemin.parent.mkdir()
+    with closing(sqlite3.connect(chemin)) as cnx:
+        cnx.execute("CREATE TABLE t (x)")
+        cnx.execute("INSERT INTO t VALUES (1)")
+        cnx.commit()
+    with closing(connecter_lecture_seule(chemin)) as cnx:
+        assert cnx.execute("SELECT COUNT(*) FROM t").fetchone() == (1,)
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            cnx.execute("INSERT INTO t VALUES (2)")
+
+
+def test_aucune_uri_sqlite_construite_a_la_main() -> None:
+    """Toute lecture seule passe par ``connecter_lecture_seule`` (URI échappée)."""
+    racine = Path(__file__).resolve().parents[2] / "src" / "estran"
+    fautifs = [
+        str(f.relative_to(racine))
+        for f in racine.rglob("*.py")
+        if 'f"file:{' in f.read_text(encoding="utf-8")
+    ]
+    assert fautifs == []

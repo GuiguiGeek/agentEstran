@@ -50,6 +50,7 @@ from estran.modules.telemetrie.journal import (
     niveau_numerique,
     retirer_surcharge,
 )
+from estran.persistance.moteur import connecter_lecture_seule
 
 __all__ = ["Filtres", "ajouter_routes_debogage", "instant_stockage", "lire_entrees"]
 
@@ -198,7 +199,7 @@ def _requete_spans(f: Filtres) -> _Requete | None:
 def _connexion(chemin: Path) -> sqlite3.Connection | None:
     if not chemin.is_file():
         return None
-    return sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True, timeout=5)
+    return connecter_lecture_seule(chemin, timeout=5)
 
 
 def _json(texte: str | None) -> dict[str, Any]:
