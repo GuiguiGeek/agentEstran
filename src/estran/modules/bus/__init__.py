@@ -19,14 +19,13 @@ transport derrière le même contrat (ET-BUS-09).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, ClassVar, TypeVar
+from typing import Any, ClassVar
 
-from sqlalchemy import Engine, event, func, select, update
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
 
 from estran.core.evenements import signaler
 from estran.core.multi_agents import (
@@ -45,26 +44,16 @@ from estran.interfaces.types import (
     TypeMessageBus,
 )
 from estran.persistance.identifiants import nouvel_ulid
-from estran.persistance.moteur import creer_moteur
+from estran.persistance.magasin import MagasinSQLite
 from estran.persistance.schema.commun import Abonnement, CanalDirect, Curseur, Message
 from estran.persistance.schema.commun import Agent as LigneAgent
 from estran.persistance.schema.socle import maintenant
 
 __all__ = ["BusSQLite", "CanalOuvert", "FicheAnnuaire", "synchroniser_annuaire"]
 
-R = TypeVar("R")
 
 #: Messages lus par requête lors d'une relecture.
 TAILLE_PAGE = 200
-
-
-def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
-    connexion_dbapi.isolation_level = None
-
-
-def _debut_transaction(connexion: Any) -> None:
-    mode = "IMMEDIATE" if connexion.info.get("immediat") else "DEFERRED"
-    connexion.exec_driver_sql(f"BEGIN {mode}")
 
 
 #: Curseur d'un salon pour ses résumés : rang du dernier message résumé, date du résumé.
@@ -104,7 +93,7 @@ class CanalOuvert(dict[str, Any]):
     """Un canal direct : ``id``, ``membres``, ``sujet``, ``cree_par``."""
 
 
-class BusSQLite:
+class BusSQLite(MagasinSQLite):
     """Bus de messages d'une identité (un agent ou le propriétaire) sur ``commun.db``."""
 
     __contrats_implementes__: ClassVar[dict[str, str]] = {"BusMessages": "0.2.0"}
@@ -124,10 +113,7 @@ class BusSQLite:
             fixe = config or ConfigAgents()
             self._config = lambda: fixe
         self._horloge = horloge
-        self._moteur: Engine = creer_moteur(chemin)
-        event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_transaction)
-        self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
+        super().__init__(chemin)
 
     @property
     def identite(self) -> str:
@@ -141,32 +127,7 @@ class BusSQLite:
     def config(self) -> ConfigAgents:
         return self._config()
 
-    def fermer(self) -> None:
-        self._moteur.dispose()
-
     # --- Outillage ------------------------------------------------------------------------
-
-    @contextmanager
-    def _transaction(self, *, ecriture: bool = True) -> Iterator[Session]:
-        with self._moteur.connect() as connexion:
-            connexion.info["immediat"] = ecriture
-            try:
-                with self._sessions(bind=connexion) as session, session.begin():
-                    yield session
-            finally:
-                connexion.info["immediat"] = False
-
-    def _dans_transaction(
-        self, operation: Callable[..., R], *args: Any, ecriture: bool = True
-    ) -> R:
-        with self._transaction(ecriture=ecriture) as session:
-            return operation(session, *args)
-
-    async def _executer(self, operation: Callable[..., R], *args: Any) -> R:
-        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=True)
-
-    async def _executer_lecture(self, operation: Callable[..., R], *args: Any) -> R:
-        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=False)
 
     # --- Contrat BusMessages --------------------------------------------------------------
 

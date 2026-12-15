@@ -12,16 +12,14 @@ pas finie ; un bail expiré rend la carte aux autres agents.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
-from sqlalchemy import Engine, event, func, or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from estran.core.multi_agents import normaliser_mot
 from estran.interfaces.erreurs import ErreurPermanente
@@ -31,7 +29,7 @@ from estran.interfaces.types import (
     EtatCartePartagee,
     EtatDelegation,
 )
-from estran.persistance.moteur import creer_moteur
+from estran.persistance.magasin import MagasinSQLite
 from estran.persistance.schema.commun import CartePartagee as LigneCartePartagee
 from estran.persistance.schema.commun import Consommation as LigneConsommation
 from estran.persistance.schema.commun import Delegation as LigneDelegation
@@ -39,17 +37,7 @@ from estran.persistance.schema.socle import maintenant
 
 __all__ = ["RegistreCoordinationSQLite"]
 
-R = TypeVar("R")
-
 _NON_FINALES = (EtatDelegation.ENVOYEE.value, EtatDelegation.ACCEPTEE.value)
-
-
-def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
-    connexion_dbapi.isolation_level = None
-
-
-def _debut_immediat(connexion: Any) -> None:
-    connexion.exec_driver_sql("BEGIN IMMEDIATE")
 
 
 def _delegation(ligne: LigneDelegation) -> Delegation:
@@ -76,30 +64,16 @@ def _carte(ligne: LigneCartePartagee) -> CartePartagee:
     )  # fmt: skip
 
 
-class RegistreCoordinationSQLite:
-    """Délégations et cartes partagées de l'installation."""
+class RegistreCoordinationSQLite(MagasinSQLite):
+    """Délégations et cartes partagées de l'installation.
+
+    Toutes ses transactions écrivent ou peuvent écrire : ``_executer`` les ouvre en
+    ``BEGIN IMMEDIATE`` (socle :class:`MagasinSQLite`).
+    """
 
     def __init__(self, chemin: Path, *, horloge: Callable[[], datetime] = maintenant) -> None:
+        super().__init__(chemin)
         self._horloge = horloge
-        self._moteur: Engine = creer_moteur(chemin)
-        event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_immediat)
-        self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
-
-    def fermer(self) -> None:
-        self._moteur.dispose()
-
-    @contextmanager
-    def _transaction(self) -> Iterator[Session]:
-        with self._sessions.begin() as session:
-            yield session
-
-    def _dans_transaction(self, operation: Callable[..., R], *args: Any) -> R:
-        with self._transaction() as session:
-            return operation(session, *args)
-
-    async def _executer(self, operation: Callable[..., R], *args: Any) -> R:
-        return await asyncio.to_thread(self._dans_transaction, operation, *args)
 
     # --- Délégations ----------------------------------------------------------------------
 

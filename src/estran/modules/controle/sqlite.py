@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, ClassVar, TypeVar
+from typing import Any, ClassVar
 
-from sqlalchemy import Engine, event, func, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from estran.interfaces.erreurs import ConflitConcurrent
 from estran.interfaces.types import (
@@ -23,7 +21,7 @@ from estran.interfaces.types import (
     NatureDemande,
     ReponseApprobation,
 )
-from estran.persistance.moteur import creer_moteur
+from estran.persistance.magasin import MagasinSQLite
 from estran.persistance.schema.commun import AlerteBudget, JournalControle
 from estran.persistance.schema.commun import Consommation as LigneConsommation
 from estran.persistance.schema.commun import DemandeApprobation as LigneDemande
@@ -31,53 +29,15 @@ from estran.persistance.schema.socle import maintenant
 
 __all__ = ["RegistreApprobationsSQLite", "RegistreConsommationSQLite", "empreinte_ligne"]
 
-R = TypeVar("R")
 
 #: Empreinte qui précède la première ligne du journal.
 ORIGINE = "0" * 64
 
 
-def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
-    connexion_dbapi.isolation_level = None
-
-
-def _debut_transaction(connexion: Any) -> None:
-    mode = "IMMEDIATE" if connexion.info.get("immediat") else "DEFERRED"
-    connexion.exec_driver_sql(f"BEGIN {mode}")
-
-
-class _BaseSQLite:
+class _BaseSQLite(MagasinSQLite):
     def __init__(self, chemin: Path, horloge: Callable[[], datetime]) -> None:
-        self._moteur: Engine = creer_moteur(chemin)
-        event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_transaction)
-        self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
+        super().__init__(chemin)
         self._horloge = horloge
-
-    def fermer(self) -> None:
-        self._moteur.dispose()
-
-    @contextmanager
-    def _transaction(self, *, ecriture: bool = True) -> Iterator[Session]:
-        with self._moteur.connect() as connexion:
-            connexion.info["immediat"] = ecriture
-            try:
-                with self._sessions(bind=connexion) as session, session.begin():
-                    yield session
-            finally:
-                connexion.info["immediat"] = False
-
-    def _dans_transaction(
-        self, operation: Callable[..., R], *args: Any, ecriture: bool = True
-    ) -> R:
-        with self._transaction(ecriture=ecriture) as session:
-            return operation(session, *args)
-
-    async def _executer(self, operation: Callable[..., R], *args: Any) -> R:
-        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=True)
-
-    async def _executer_lecture(self, operation: Callable[..., R], *args: Any) -> R:
-        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=False)
 
 
 def empreinte_ligne(precedente: str, rang: int, type_: str, demande: str | None,

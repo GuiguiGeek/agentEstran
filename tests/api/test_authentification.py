@@ -167,3 +167,13 @@ def test_sans_authentification(tmp_path: Path) -> None:
     )
     assert client.get("/api/session").json()["connecte"] is True
     assert client.get("/api/etat").status_code == 200
+
+
+def test_cookie_secure_seulement_en_https(client: TestClient) -> None:
+    """Issue 123 : ``Secure`` suit le schéma de la page (mandataire TLS, ADR 0080)."""
+    r = client.post("/api/session/configurer", json={"mot_de_passe": BON}, headers=ECRITURE)
+    assert "secure" not in r.headers["set-cookie"].lower()
+    https = TestClient(client.app, base_url=BASE.replace("http://", "https://"))
+    r = https.post("/api/session", json={"mot_de_passe": BON}, headers=ECRITURE)
+    assert r.status_code == 200
+    assert "; secure" in r.headers["set-cookie"].lower()

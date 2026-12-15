@@ -589,36 +589,20 @@ def surveillance_sources(
     dossier: DossierDonnees,
     agent: str,
     dossier_config: Path,
-    file: Callable[[], AbstractAsyncContextManager[Any]] | None = None,
     *,
-    ouvrir_rag: Callable[[], Any] | None = None,
+    ouvrir_rag: Callable[[], Any] | None,
 ) -> Any:
-    """Surveillance des sources RAG de l'agent (EF-RAG-03) si l'embedding local est là."""
+    """Surveillance des sources RAG de l'agent (EF-RAG-03) si le RAG est assemblé.
+
+    ``ouvrir_rag`` est la fabrique partagée de :func:`assembler` : un seul moteur, donc un
+    seul ``EmbedderONNX`` par processus (la RAM compte sur le Pi).
+    """
     from estran.modules.rag.surveillance import SurveillanceSources
 
-    if ouvrir_rag is not None:
-        return SurveillanceSources(
-            agent, dossier.dossier_agent(agent), dossier_config, ouvrir_rag,
-            lire_secret=secret_depuis_environnement,
-        )  # fmt: skip
-    if _embedder(dossier) is None:
+    if ouvrir_rag is None:
         return None
-    moteur: list[Any] = []
-
-    def ouvrir() -> Any:
-        if not moteur:
-            from estran.modules.rag.embedding import E5_SMALL_INT8, EmbedderONNX, dossier_modele
-            from estran.modules.rag.file_embedding import FileEmbedding
-            from estran.modules.rag.pipeline import MoteurRag
-
-            onnx = EmbedderONNX(dossier_modele(dossier.racine, E5_SMALL_INT8))
-            onnx.charger()
-            embedder = FileEmbedding.pour_racine(onnx, dossier.racine, file)
-            moteur.append(MoteurRag(dossier.dossier_agent(agent) / "rag.db", embedder))
-        return moteur[0]
-
     return SurveillanceSources(
-        agent, dossier.dossier_agent(agent), dossier_config, ouvrir,
+        agent, dossier.dossier_agent(agent), dossier_config, ouvrir_rag,
         lire_secret=secret_depuis_environnement,
     )  # fmt: skip
 
@@ -634,33 +618,6 @@ def _indexeur_forum_depuis(
         from estran.modules.rag.connecteurs import ConnecteurDossier
 
         await ouvrir_rag().indexer(nom, ConnecteurDossier(chemin, exclure=("*.tmp",)))
-
-    return indexer
-
-
-def _indexeur_forum(
-    dossier: DossierDonnees,
-    agent: str,
-    file: Callable[[], AbstractAsyncContextManager[Any]] | None = None,
-) -> Callable[[str, Path], Awaitable[None]] | None:
-    """Indexe les résumés du forum dans le RAG de l'agent si l'embedding local est là."""
-    if _embedder(dossier) is None:
-        return None
-    moteur: list[Any] = []
-
-    async def indexer(nom: str, chemin: Path) -> None:
-        from estran.modules.rag.connecteurs import ConnecteurDossier
-
-        if not moteur:
-            from estran.modules.rag.embedding import E5_SMALL_INT8, EmbedderONNX, dossier_modele
-            from estran.modules.rag.file_embedding import FileEmbedding
-            from estran.modules.rag.pipeline import MoteurRag
-
-            onnx = EmbedderONNX(dossier_modele(dossier.racine, E5_SMALL_INT8))
-            onnx.charger()
-            embedder = FileEmbedding.pour_racine(onnx, dossier.racine, file)
-            moteur.append(MoteurRag(dossier.dossier_agent(agent) / "rag.db", embedder))
-        await moteur[0].indexer(nom, ConnecteurDossier(chemin, exclure=("*.tmp",)))
 
     return indexer
 

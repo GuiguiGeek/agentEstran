@@ -34,6 +34,7 @@ from pathlib import Path
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from argon2.profiles import RFC_9106_LOW_MEMORY
+from starlette.requests import Request
 
 from estran.api.webauthn import (
     ALGORITHMES,
@@ -51,6 +52,7 @@ __all__ = [
     "GardienAcces",
     "MotDePasseFaible",
     "TropDEssais",
+    "cookie_securise",
     "definir_mot_de_passe",
     "gardien_pour",
 ]
@@ -77,6 +79,16 @@ class TropDEssais(Exception):
     def __init__(self, attente: float) -> None:
         super().__init__(f"Trop d'essais : réessayez dans {int(attente) + 1} s.")
         self.attente = attente
+
+
+def cookie_securise(request: Request) -> bool:
+    """Drapeau ``Secure`` des cookies : posé dès que la page est servie en HTTPS (ADR 0080).
+
+    En HTTP (accès local sur 127.0.0.1), un cookie ``Secure`` ne serait jamais renvoyé par le
+    navigateur. En HTTPS (accès réseau, ADR 0053), il ne doit jamais partir en clair. Derrière
+    un mandataire, uvicorn reprend ``X-Forwarded-Proto`` des seules adresses de confiance.
+    """
+    return request.url.scheme == "https"
 
 
 def verifier_force(mot_de_passe: str) -> None:

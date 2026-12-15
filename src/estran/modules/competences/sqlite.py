@@ -8,35 +8,23 @@ agents qui publient en même temps ne peuvent pas prendre le même numéro de ve
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Any, ClassVar, TypeVar
+from typing import Any, ClassVar
 
-from sqlalchemy import Engine, event, select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from estran.interfaces.erreurs import ErreurPermanente
 from estran.interfaces.types import Competence, StatutCompetence
-from estran.persistance.moteur import creer_moteur
+from estran.persistance.magasin import MagasinSQLite
 from estran.persistance.schema.commun import Competence as Ligne
 from estran.persistance.schema.socle import maintenant
 
 __all__ = ["CompetencesSQLite"]
 
-R = TypeVar("R")
 S = StatutCompetence
-
-
-def _pilotage_manuel(connexion_dbapi: Any, _enregistrement: Any) -> None:
-    connexion_dbapi.isolation_level = None
-
-
-def _debut_transaction(connexion: Any) -> None:
-    mode = "IMMEDIATE" if connexion.info.get("immediat") else "DEFERRED"
-    connexion.exec_driver_sql(f"BEGIN {mode}")
 
 
 def _modele(ligne: Ligne) -> Competence:
@@ -57,42 +45,14 @@ def _modele(ligne: Ligne) -> Competence:
     )
 
 
-class CompetencesSQLite:
+class CompetencesSQLite(MagasinSQLite):
     """Compétences de toute l'installation, dans ``commun.db`` (déjà migrée)."""
 
     __contrats_implementes__: ClassVar[dict[str, str]] = {"Competences": "0.1.0"}
 
     def __init__(self, chemin: Path, *, horloge: Callable[[], datetime] = maintenant) -> None:
-        self._moteur: Engine = creer_moteur(chemin)
-        event.listen(self._moteur, "connect", _pilotage_manuel)
-        event.listen(self._moteur, "begin", _debut_transaction)
-        self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
+        super().__init__(chemin)
         self._horloge = horloge
-
-    def fermer(self) -> None:
-        self._moteur.dispose()
-
-    @contextmanager
-    def _transaction(self, *, ecriture: bool = True) -> Iterator[Session]:
-        with self._moteur.connect() as connexion:
-            connexion.info["immediat"] = ecriture
-            try:
-                with self._sessions(bind=connexion) as session, session.begin():
-                    yield session
-            finally:
-                connexion.info["immediat"] = False
-
-    def _dans_transaction(
-        self, operation: Callable[..., R], *args: Any, ecriture: bool = True
-    ) -> R:
-        with self._transaction(ecriture=ecriture) as session:
-            return operation(session, *args)
-
-    async def _executer(self, operation: Callable[..., R], *args: Any) -> R:
-        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=True)
-
-    async def _executer_lecture(self, operation: Callable[..., R], *args: Any) -> R:
-        return await asyncio.to_thread(self._dans_transaction, operation, *args, ecriture=False)
 
     # --- Contrat ---------------------------------------------------------------------------
 

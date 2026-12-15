@@ -12,7 +12,7 @@ import pytest
 from pydantic import ValidationError
 
 from estran.core.planification import ConfigPlanification, Planificateur
-from estran.interfaces.erreurs import ErreurConfiguration
+from estran.interfaces.erreurs import ErreurConfiguration, ErreurTemporaire
 from estran.interfaces.types import Acteur, EtatCarte
 from estran.modules.planification import IssuesGitHub, RegistrePlanificationSQLite
 
@@ -188,3 +188,46 @@ def test_client_api_github() -> None:
     assert json.loads(requetes[-1].content) == {"body": "Bonjour"}
     with pytest.raises(ErreurConfiguration, match="Issues"):
         run(source.commenter(DEPOT, 5, "x", "jeton"))
+
+
+def test_client_api_github_limites_de_debit() -> None:
+    """Issue 123 : un 403 de limitation est passager, pas une erreur de configuration."""
+    reponses = {
+        "/secondaire": httpx.Response(403, headers={"Retry-After": "60"}, json={"message": "x"}),
+        "/primaire": httpx.Response(
+            403, headers={"X-RateLimit-Remaining": "0"}, json={"message": "API rate limit exceeded"}
+        ),
+        "/message": httpx.Response(
+            403, json={"message": "You have exceeded a secondary rate limit"}
+        ),
+        "/trop": httpx.Response(429),
+        "/droits": httpx.Response(403, json={"message": "Resource not accessible"}),
+    }
+
+    def repondre(requete: httpx.Request) -> httpx.Response:
+        return reponses[requete.url.path.removeprefix("/repos/moi")]
+
+    source = IssuesGitHub(lambda: httpx.AsyncClient(transport=httpx.MockTransport(repondre)))
+    for chemin in ("/secondaire", "/primaire", "/message", "/trop"):
+        with pytest.raises(ErreurTemporaire, match="limite de débit"):
+            run(source._appel("GET", f"/repos/moi{chemin}", "jeton"))
+    with pytest.raises(ErreurConfiguration, match="Issues"):
+        run(source._appel("GET", "/repos/moi/droits", "jeton"))
+
+
+def test_client_api_github_lit_toutes_les_pages() -> None:
+    pages: list[str] = []
+
+    def repondre(requete: httpx.Request) -> httpx.Response:
+        page = int(requete.url.params["page"])
+        pages.append(requete.url.params["page"])
+        nombre = 100 if page < 3 else 7
+        debut = (page - 1) * 100
+        return httpx.Response(200, json=[
+            {"number": debut + i, "title": "T", "user": {"login": "a"}} for i in range(nombre)
+        ])  # fmt: skip
+
+    source = IssuesGitHub(lambda: httpx.AsyncClient(transport=httpx.MockTransport(repondre)))
+    issues = run(source.issues(DEPOT, "estran", "jeton"))
+    assert pages == ["1", "2", "3"]
+    assert [i["numero"] for i in issues] == list(range(207))

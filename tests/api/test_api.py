@@ -508,3 +508,14 @@ def test_contexte_api_fermer_ferme_moteurs_rag_et_callbacks(tmp_path: Path) -> N
     ctx.fermer()
     assert fermes == ["rag", "ressources"]
     assert ctx._moteurs_rag == {}
+
+
+def test_caches_du_contexte_un_seul_moteur_par_base(contexte: ContexteApi) -> None:
+    """Issue 123 : ouverts depuis plusieurs fils à la fois, kanban et magasins sont uniques."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(8) as fils:
+        kanbans = list(fils.map(lambda _: contexte.kanban("principal"), range(32)))
+        magasins = list(fils.map(lambda _: contexte.magasin("competences"), range(32)))
+    assert len({id(k) for k in kanbans}) == 1
+    assert len({id(m) for m in magasins}) == 1

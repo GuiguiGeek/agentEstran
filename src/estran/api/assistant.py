@@ -17,6 +17,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from estran.api.acces_distant import COOKIE_INVITATION, DUREE_INVITATION_S, CodeInvalide
+from estran.api.authentification import cookie_securise
 from estran.api.donnees import ContexteApi
 from estran.interfaces.erreurs import ErreurEstran
 
@@ -155,7 +156,7 @@ def ajouter_routes_assistant(app: FastAPI, contexte: ContexteApi) -> None:
         return {**commun, **donnees}
 
     @app.post(CHEMIN_CODE)
-    async def code(donnees: Code, reponse: Response) -> dict[str, Any]:
+    async def code(donnees: Code, request: Request, reponse: Response) -> dict[str, Any]:
         distant = contexte.distant
         if distant is None:
             raise HTTPException(404, "Aucun code n'est demandé sur cette installation.")
@@ -165,7 +166,7 @@ def ajouter_routes_assistant(app: FastAPI, contexte: ContexteApi) -> None:
             raise HTTPException(403, str(exc)) from None
         reponse.set_cookie(
             COOKIE_INVITATION, invitation, max_age=int(DUREE_INVITATION_S), httponly=True,
-            samesite="strict", secure=False, path="/",
+            samesite="strict", secure=cookie_securise(request), path="/",
         )  # fmt: skip
         return {"invite": True}
 
