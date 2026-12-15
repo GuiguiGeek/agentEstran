@@ -7,12 +7,12 @@
 //! - Linux : paquet .deb ou .rpm retiré par `pkexec` (fenêtre d'authentification du système),
 //!   ou fichier AppImage supprimé.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Webview};
 
 use crate::coeur::{self, Coeur};
 use crate::fenetres;
@@ -130,14 +130,8 @@ pub async fn exporter_donnees(
     .map_err(|e| e.to_string())?
 }
 
-/// Arrête le cœur, lance la désinstallation propre au système, puis quitte l'application.
-#[tauri::command]
-pub fn lancer_desinstallation(app: AppHandle, webview: tauri::Webview) -> Result<(), String> {
-    fenetres::verifier_origine(&webview)?;
-    let methode = methode();
-    let exe = executable_application().ok_or("Emplacement de l'application inconnu.")?;
-    coeur::arreter(&app, false, Duration::from_secs(20));
-    let resultat = match methode {
+fn desinstaller_systeme(methode: &Methode, exe: &Path) -> Result<(), String> {
+    match methode {
         Methode::Windows => {
             let dossier = exe.parent().ok_or("Dossier d'installation inconnu.")?;
             Command::new(dossier.join("uninstall.exe"))
@@ -153,10 +147,13 @@ pub fn lancer_desinstallation(app: AppHandle, webview: tauri::Webview) -> Result
                 .find(|p| p.extension().map(|e| e == "app").unwrap_or(false))
                 .ok_or("Paquet .app introuvable.")?
                 .to_path_buf();
-            let script = format!(
-                "tell application \"Finder\" to delete POSIX file \"{}\"",
-                paquet.display().to_string().replace('"', "\\\"")
-            );
+            let chemin_echappe = paquet
+                .display()
+                .to_string()
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"");
+            let script =
+                format!("tell application \"Finder\" to delete POSIX file \"{chemin_echappe}\"");
             Command::new("osascript")
                 .args(["-e", &script])
                 .status()
@@ -170,7 +167,7 @@ pub fn lancer_desinstallation(app: AppHandle, webview: tauri::Webview) -> Result
                 })
         }
         Methode::Deb | Methode::Rpm => {
-            let gestionnaire: &[&str] = if methode == Methode::Deb {
+            let gestionnaire: &[&str] = if *methode == Methode::Deb {
                 &["dpkg", "--remove"]
             } else {
                 &["rpm", "-e"]
@@ -192,7 +189,29 @@ pub fn lancer_desinstallation(app: AppHandle, webview: tauri::Webview) -> Result
             .map_err(|e| e.to_string())
             .and_then(|f| std::fs::remove_file(f).map_err(|e| e.to_string())),
         Methode::Inconnue => Err("Mode d'installation inconnu.".into()),
-    };
+    }
+}
+
+async fn executer_desinstallation(
+    app: AppHandle,
+    methode: Methode,
+    exe: PathBuf,
+) -> Result<Result<(), String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        coeur::arreter(&app, false, Duration::from_secs(20));
+        desinstaller_systeme(&methode, &exe)
+    })
+    .await
+    .map_err(|e| format!("Désinstallation impossible : {e}"))
+}
+
+/// Arrête le cœur, lance la désinstallation propre au système, puis quitte l'application.
+#[tauri::command]
+pub async fn lancer_desinstallation(app: AppHandle, webview: Webview) -> Result<(), String> {
+    fenetres::verifier_origine(&webview)?;
+    let methode = methode();
+    let exe = executable_application().ok_or("Emplacement de l'application inconnu.")?;
+    let resultat = executer_desinstallation(app.clone(), methode.clone(), exe).await?;
     match resultat {
         Ok(()) => {
             app.exit(0);

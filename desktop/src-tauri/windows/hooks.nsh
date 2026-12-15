@@ -61,8 +61,8 @@
   StrCpy $R3 $R2 1 -1
   StrCmp $R3 "\" 0 +2
     StrCpy $R2 $R2 -1
-  StrCpy $R3 $R2 6 -6
-  StrCmp $R3 "Estran" +2 0
+  StrCpy $R3 $R2 7 -7
+  StrCmp $R3 "\Estran" +2 0
     StrCpy $R2 "$R2\Estran"
   ClearErrors
   CreateDirectory "$R2"

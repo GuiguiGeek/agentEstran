@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
+import stat
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -703,18 +704,42 @@ class Assistant:
             )
         points = self._points_service()
         destination: Path = points.chemin_depot
-        if destination.exists() and any(destination.iterdir()):
-            # Dépôt d'état d'une installation neuve (points créés au démarrage) : mis de côté.
-            corbeille = self.racine / "corbeille" / f"etat-estran-{datetime.now(UTC):%Y%m%d-%H%M%S}"
-            corbeille.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(destination), str(corbeille))
+        temporaire = destination.with_name(destination.name + ".tmp-import")
+
+        def _nettoyer_temporaire() -> None:
+            if not temporaire.exists():
+                return
+
+            def _forcer_ecriture(func: Callable[..., Any], path: str, _exc: BaseException) -> None:
+                Path(path).chmod(stat.S_IWRITE)
+                func(path)
+
+            shutil.rmtree(temporaire, onexc=_forcer_ecriture)
+
+        _nettoyer_temporaire()
         chiffreur = Chiffreur.depuis_phrase(phrase) if phrase else None
         try:
-            bilan = recuperer(source.strip(), destination, jeton=jeton or None, chiffreur=chiffreur)
+            bilan = recuperer(source.strip(), temporaire, jeton=jeton or None, chiffreur=chiffreur)
         except PhraseRequise:
+            _nettoyer_temporaire()
             return {"phrase_requise": True}
         except (ErreurDistant, ErreurMigration, ErreurChiffrement, ValueError) as exc:
+            _nettoyer_temporaire()
             raise ValueError(str(exc)) from exc
+        except BaseException:
+            _nettoyer_temporaire()
+            raise
+        if destination.exists():
+            if any(destination.iterdir()):
+                # Dépôt d'état d'une installation neuve (points créés au démarrage) : mis de côté.
+                corbeille = (
+                    self.racine / "corbeille" / f"etat-estran-{datetime.now(UTC):%Y%m%d-%H%M%S}"
+                )
+                corbeille.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(destination), str(corbeille))
+            else:
+                destination.rmdir()
+        temporaire.rename(destination)
         from estran.persistance.sauvegarde.reglages_distant import ReglagesDistant
 
         coffre = self._coffre()

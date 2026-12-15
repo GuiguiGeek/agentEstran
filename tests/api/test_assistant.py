@@ -566,3 +566,101 @@ def test_modeles_locaux_par_l_api_telechargement_et_registre(
     assert {"local-qwen3.5-0.8b-q8_0", "local-qwen3.5-2b-q4_k_m"} <= {
         m.nom for m in registre.modeles
     }
+
+
+def test_recuperer_phrase_requise_conserve_ancien_depot(
+    installation: tuple[Assistant, ContexteApi, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from estran.persistance.sauvegarde import migration_machine
+    from estran.persistance.sauvegarde.distant import PhraseRequise
+
+    assistant, _, _ = installation
+    points = assistant._points_service()  # type: ignore[attr-defined]
+    points.creer("demarrage")
+    destination = points.chemin_depot
+    temoin = destination / "temoin.txt"
+    temoin.write_text("existant", encoding="utf-8")
+
+    def faux_recuperer(
+        source: str, cible: Path, *, jeton: str | None = None, chiffreur: object = None
+    ) -> object:
+        cible.mkdir(parents=True, exist_ok=True)
+        (cible / "partiel.txt").write_text("incomplet", encoding="utf-8")
+        raise PhraseRequise("Phrase requise")
+
+    monkeypatch.setattr(migration_machine, "recuperer", faux_recuperer)
+    resultat = assistant.recuperer("https://exemple/depot.git", None, None)
+    assert resultat == {"phrase_requise": True}
+    assert temoin.is_file() and temoin.read_text(encoding="utf-8") == "existant"
+    assert not (assistant.racine / "corbeille").exists()
+    assert not destination.with_name(destination.name + ".tmp-import").exists()
+
+
+def test_machine_detection_gpu_amd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from estran.modules.assistant import machine
+
+    # 1. Linux via rocm-smi JSON
+    rocm_json = json.dumps(
+        {
+            "card0": {
+                "Card Series": "AMD Radeon RX 7900 XTX",
+                "VRAM Total Memory (B)": str(24 * machine.GO),
+            }
+        }
+    )
+    monkeypatch.setattr(
+        machine,
+        "_commande",
+        lambda args, delai=3.0: rocm_json if args[0] == "rocm-smi" else None,
+    )
+    gpus_rocm = machine._gpus("linux", "AMD Ryzen", 32.0)
+    assert len(gpus_rocm) == 1
+    assert gpus_rocm[0].nom == "AMD Radeon RX 7900 XTX"
+    assert gpus_rocm[0].memoire_go == 24.0 and gpus_rocm[0].type == "dediee"
+
+    # 2. Linux fallback /sys/class/drm (ignore < 2 Go et non-AMD)
+    drm = tmp_path / "drm"
+    (drm / "card0" / "device").mkdir(parents=True)
+    (drm / "card0" / "device" / "vendor").write_text("0x1002\n", encoding="utf-8")
+    (drm / "card0" / "device" / "product_name").write_text("Radeon RX 7800 XT\n", encoding="utf-8")
+    (drm / "card0" / "device" / "mem_info_vram_total").write_text(
+        str(16 * machine.GO), encoding="utf-8"
+    )
+    (drm / "card1" / "device").mkdir(parents=True)
+    (drm / "card1" / "device" / "vendor").write_text("0x1002\n", encoding="utf-8")
+    (drm / "card1" / "device" / "mem_info_vram_total").write_text(
+        str(512 * 1024**2), encoding="utf-8"
+    )
+    monkeypatch.setattr(machine, "_commande", lambda args, delai=3.0: None)
+    gpus_drm = machine._gpus_amd_linux(drm)
+    assert [(g.nom, g.memoire_go) for g in gpus_drm] == [("Radeon RX 7800 XT", 16.0)]
+
+    # 3. Windows via PowerShell Get-CimInstance (exclut virtuels et iGPU faibles)
+    cim_json = json.dumps(
+        [
+            {
+                "Name": "Microsoft Basic Display Adapter",
+                "AdapterRAM": 4 * machine.GO,
+                "AdapterCompatibility": "Microsoft",
+            },
+            {
+                "Name": "AMD Radeon(TM) Graphics",
+                "AdapterRAM": 512 * 1024**2,
+                "AdapterCompatibility": "Advanced Micro Devices, Inc.",
+            },
+            {
+                "Name": "AMD Radeon RX 6800 XT",
+                "AdapterRAM": 4293918720,
+                "AdapterCompatibility": "Advanced Micro Devices, Inc.",
+            },
+        ]
+    )
+    monkeypatch.setattr(
+        machine,
+        "_commande",
+        lambda args, delai=3.0: cim_json if args[0] == "powershell" else None,
+    )
+    gpus_win = machine._gpus("windows", "AMD Ryzen", 32.0)
+    assert len(gpus_win) == 1
+    assert gpus_win[0].nom == "AMD Radeon RX 6800 XT"
+    assert gpus_win[0].type == "dediee"

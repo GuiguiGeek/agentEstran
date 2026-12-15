@@ -33,6 +33,7 @@ NOMS_REGLES = {
     "disque": "disque presque plein",
     "fournisseur": "fournisseur de modèles indisponible",
     "approbation": "approbation en attente",
+    "sauvegarde": "point de sauvegarde en échec",
 }
 
 

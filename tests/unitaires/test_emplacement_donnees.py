@@ -274,3 +274,15 @@ def test_cli_note_la_demande_si_estran_tourne(
     assert em.demande_en_attente(defaut) is not None
     assert main(["donnees", "emplacement", "--annuler"]) == 0
     assert em.demande_en_attente(defaut) is None
+
+
+def test_base_saine_chemin_avec_diese(tmp_path: Path) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    dossier = tmp_path / "dossier #1"
+    dossier.mkdir()
+    base = dossier / "test.db"
+    with closing(sqlite3.connect(base)) as cnx, cnx:
+        cnx.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)")
+    assert em._base_saine(base) is True

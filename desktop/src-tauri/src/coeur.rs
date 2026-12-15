@@ -49,14 +49,14 @@ pub struct Chemins {
     pub journal: PathBuf,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct Agent {
     pub nom: String,
     pub etat: String,
 }
 
 /// Réponse de `GET /api/bureau/resume`.
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct Resume {
     pub version: String,
     pub agents: Vec<Agent>,
@@ -393,7 +393,7 @@ pub fn reprendre(app: &AppHandle) {
 
 // --- Boucle de surveillance ------------------------------------------------------------------
 
-fn changer_statut(app: &AppHandle, statut: Statut) {
+fn changer_statut(app: &AppHandle, statut: Statut) -> bool {
     let coeur = app.state::<Coeur>();
     let change = {
         let mut interne = coeur.interne.lock().unwrap();
@@ -407,6 +407,7 @@ fn changer_statut(app: &AppHandle, statut: Statut) {
         fenetres::suivre_statut(app, &statut);
         barre::mettre_a_jour(app);
     }
+    change
 }
 
 fn attendre(duree: Duration) {
@@ -447,13 +448,17 @@ fn surveiller(app: AppHandle) {
     journal::definir_dossier(chemins.racine.join("journaux"));
 
     // Retour à la version précédente : restaurer les données avant de relancer (EF-INS-07).
-    if let Err(message) = maj::appliquer_retour_en_attente(&app, &exe, &chemins) {
+    while let Err(message) = maj::appliquer_retour_en_attente(&app, &exe, &chemins) {
         changer_statut(&app, Statut::Erreur { message });
         attendre_relance(&app);
+        if coeur.interne.lock().unwrap().arret_demande {
+            return;
+        }
     }
 
     let mut lance_le: Option<Instant> = None;
     let mut dernier_ok: Option<Instant> = None;
+    let mut dernier_resume: Option<Resume> = None;
     let mut prochain_lancement = Instant::now();
     let mut approbations_vues = 0u32;
 
@@ -545,9 +550,13 @@ fn surveiller(app: AppHandle) {
                     barre::notifier_approbations(&app, resume.approbations_en_attente);
                 }
                 approbations_vues = resume.approbations_en_attente;
-                changer_statut(&app, Statut::Pret { url, externe });
-                barre::mettre_a_jour(&app);
-                let _ = app.emit("statut-coeur", instantane(&app));
+                let resume_change = dernier_resume.as_ref() != Some(&resume);
+                dernier_resume = Some(resume);
+                let statut_change = changer_statut(&app, Statut::Pret { url, externe });
+                if resume_change && !statut_change {
+                    barre::mettre_a_jour(&app);
+                    let _ = app.emit("statut-coeur", instantane(&app));
+                }
             }
             Err(_) => {
                 let (a_un_enfant, externe) = {

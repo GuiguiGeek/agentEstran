@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import ipaddress
+import json
 import os
 import platform
 import shutil
@@ -129,6 +130,165 @@ def _commande(arguments: list[str], delai: float = 3.0) -> str | None:
     return resultat.stdout.strip() if resultat.returncode == 0 else None
 
 
+_ADAPTATEURS_VIRTUELS = (
+    "microsoft",
+    "basic display",
+    "virtual",
+    "vmware",
+    "virtualbox",
+    "qxl",
+    "hyper-v",
+    "parsec",
+    "citrix",
+    "remote",
+    "mirror",
+)
+_MARQUEURS_AMD_DEDIES = ("rx ", "pro ", "vega", "instinct", "firepro", "r9 ", "r7 ")
+
+
+def _gpus_amd_linux(racine_drm: Path = Path("/sys/class/drm")) -> list[Gpu]:
+    trouves: list[Gpu] = []
+    sortie = _commande(["rocm-smi", "--showproductname", "--showmeminfo", "vram", "--json"])
+    if sortie:
+        with contextlib.suppress(ValueError):
+            donnees = json.loads(sortie)
+            if isinstance(donnees, dict):
+                for info in donnees.values():
+                    if not isinstance(info, dict):
+                        continue
+                    nom = next(
+                        (
+                            str(info[cle]).strip()
+                            for cle in (
+                                "Card Series",
+                                "Card Model",
+                                "Card model",
+                                "Marketing Name",
+                                "Device Name",
+                            )
+                            if info.get(cle)
+                        ),
+                        "GPU AMD",
+                    )
+                    brut_vram = info.get("VRAM Total Memory (B)") or info.get(
+                        "vram Total Memory (B)"
+                    )
+                    go: float | None = None
+                    if brut_vram is not None:
+                        with contextlib.suppress(TypeError, ValueError):
+                            go = round(int(brut_vram) / GO, 1)
+                    if go is None or go >= 2.0:
+                        trouves.append(Gpu(nom, go, "dediee"))
+                if trouves:
+                    return trouves
+    if not racine_drm.is_dir():
+        return trouves
+    for fichier in sorted(racine_drm.glob("card*/device/mem_info_vram_total")):
+        dossier_dev = fichier.parent
+        vendeur_f = dossier_dev / "vendor"
+        if vendeur_f.is_file():
+            with contextlib.suppress(OSError):
+                if vendeur_f.read_text(encoding="utf-8").strip().lower() != "0x1002":
+                    continue
+        try:
+            octets = int(fichier.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            continue
+        if octets < 2 * GO:
+            continue
+        nom = "GPU AMD"
+        produit_f = dossier_dev / "product_name"
+        if produit_f.is_file():
+            with contextlib.suppress(OSError):
+                texte = produit_f.read_text(encoding="utf-8").strip()
+                if texte:
+                    nom = texte
+        trouves.append(Gpu(nom, round(octets / GO, 1), "dediee"))
+    return trouves
+
+
+def _gpus_amd_windows(noms_existants: set[str]) -> list[Gpu]:
+    trouves: list[Gpu] = []
+    sortie_smi = _commande(["amd-smi", "static", "--vram", "--asic", "--json"])
+    if sortie_smi:
+        with contextlib.suppress(ValueError):
+            donnees = json.loads(sortie_smi)
+            entrees = (
+                donnees.get("gpu_data", [])
+                if isinstance(donnees, dict)
+                else donnees
+                if isinstance(donnees, list)
+                else []
+            )
+            for info in entrees:
+                if not isinstance(info, dict):
+                    continue
+                asic_brut = info.get("asic")
+                asic: dict[str, Any] = asic_brut if isinstance(asic_brut, dict) else {}
+                vram_brut = info.get("vram")
+                vram: dict[str, Any] = vram_brut if isinstance(vram_brut, dict) else {}
+                taille_brut = vram.get("size")
+                taille: dict[str, Any] = taille_brut if isinstance(taille_brut, dict) else {}
+                nom = str(asic.get("market_name") or info.get("name") or "GPU AMD").strip()
+                go: float | None = None
+                valeur = taille.get("value")
+                unite = str(taille.get("unit") or "MB").upper()
+                if isinstance(valeur, (int, float)) and valeur > 0:
+                    if unite in {"B", "BYTES"}:
+                        go = round(float(valeur) / GO, 1)
+                    elif unite in {"GB", "GIB"}:
+                        go = round(float(valeur), 1)
+                    else:
+                        go = round(float(valeur) / 1024, 1)
+                if nom.lower() not in noms_existants and (go is None or go >= 2.0):
+                    trouves.append(Gpu(nom, go, "dediee"))
+            if trouves:
+                return trouves
+
+    sortie = _commande(
+        [
+            "powershell",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "Get-CimInstance Win32_VideoController | "
+            "Select-Object Name, AdapterRAM, AdapterCompatibility | ConvertTo-Json -Compress",
+        ],
+        delai=3.0,
+    )
+    if not sortie:
+        return trouves
+    with contextlib.suppress(ValueError):
+        donnees = json.loads(sortie)
+        elements = (
+            [donnees] if isinstance(donnees, dict) else donnees if isinstance(donnees, list) else []
+        )
+        for item in elements:
+            if not isinstance(item, dict):
+                continue
+            nom = str(item.get("Name") or "").strip()
+            compat = str(item.get("AdapterCompatibility") or "").strip()
+            if not nom or nom.lower() in noms_existants:
+                continue
+            texte = f"{nom} {compat}".lower()
+            if any(mot in texte for mot in _ADAPTATEURS_VIRTUELS):
+                continue
+            if not any(marque in texte for marque in ("amd", "radeon", "ati")):
+                continue
+            ram = item.get("AdapterRAM")
+            go = round(int(ram) / GO, 1) if isinstance(ram, (int, float)) and ram > 0 else None
+            if go is not None and go < 2.0:
+                continue
+            if (
+                go is None
+                and "graphics" in nom.lower()
+                and not any(m in nom.lower() for m in _MARQUEURS_AMD_DEDIES)
+            ):
+                continue
+            trouves.append(Gpu(nom, go, "dediee"))
+    return trouves
+
+
 def _gpus(systeme: str, processeur: str, ram_go: float) -> tuple[Gpu, ...]:
     trouves: list[Gpu] = []
     sortie = _commande(
@@ -142,6 +302,14 @@ def _gpus(systeme: str, processeur: str, ram_go: float) -> tuple[Gpu, ...]:
             go = None
         if nom.strip():
             trouves.append(Gpu(nom.strip(), go, "dediee"))
+    noms_existants = {g.nom.lower() for g in trouves}
+    if systeme in {"linux", "raspberrypi"}:
+        for gpu in _gpus_amd_linux():
+            if gpu.nom.lower() not in noms_existants:
+                trouves.append(gpu)
+                noms_existants.add(gpu.nom.lower())
+    elif systeme == "windows":
+        trouves.extend(_gpus_amd_windows(noms_existants))
     if systeme == "macos" and platform.machine() == "arm64":
         trouves.append(Gpu(processeur or "Puce Apple", ram_go, "unifiee"))
     return tuple(trouves)

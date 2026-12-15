@@ -409,7 +409,7 @@ def _vider(dossier: Path, garder: frozenset[str]) -> list[str]:
 def _base_saine(chemin: Path) -> bool:
     try:
         with contextlib.closing(
-            sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)
+            sqlite3.connect(f"{chemin.resolve().as_uri()}?mode=ro", uri=True)
         ) as cnx:
             (resultat,) = cnx.execute("PRAGMA quick_check").fetchone()
     except sqlite3.Error:

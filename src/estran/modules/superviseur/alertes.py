@@ -30,7 +30,7 @@ def taux_erreurs(chemin: Path, depuis: datetime) -> list[tuple[str, int, int]]:
     if not chemin.is_file():
         return []
     borne = depuis.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    with closing(sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)) as cnx:
+    with closing(sqlite3.connect(f"{chemin.resolve().as_uri()}?mode=ro", uri=True)) as cnx:
         try:
             lignes = cnx.execute(
                 "SELECT agent, SUM(nombre), SUM(CASE WHEN statut = 'erreur' THEN nombre "
