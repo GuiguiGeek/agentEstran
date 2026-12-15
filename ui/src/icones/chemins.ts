@@ -68,6 +68,8 @@ export const CHEMINS = {
   plus: "M12 5v14M5 12h14",
   /** Autres actions. */
   points: "M5.5 12h.01M12 12h.01M18.5 12h.01",
+  /** Se déconnecter : sortie. */
+  sortie: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
   /** Terminé : arrivée au port. */
   port: "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18M8 12.2l2.8 2.8L16 9.5",
 } as const;

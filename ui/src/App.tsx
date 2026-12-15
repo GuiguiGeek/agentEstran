@@ -6,10 +6,12 @@
 
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Button } from "react-aria-components";
+import type { Etat, Menu } from "./api";
+import { Button, Dialog, Link, Modal, ModalOverlay } from "react-aria-components";
 import { useDirect } from "./direct";
 import { useAcces } from "./Portail";
 import { BudgetMois, ConversationsRecentes, useMenu } from "./composants/Barre";
+import { AvecBulle, Logo, useLargeur, useMenuReduit } from "./composants/Coquille";
 import { LimiteErreur } from "./composants/LimiteErreur";
 import { Icone } from "./icones/Icone";
 import type { NomIcone } from "./icones/Icone";
@@ -233,6 +235,172 @@ function cheminCourant(): string {
   return fragment.startsWith("/") ? fragment : "/";
 }
 
+type ModeBarre = "complet" | "rail" | "tiroir";
+
+/** Contenu de la barre latérale, en trois présentations (ADR 0082) : complète, rail
+ * d'icônes (libellés en info-bulle et en nom accessible), ou tiroir sur téléphone. */
+function BarreLaterale(props: {
+  mode: ModeBarre;
+  page: Page | undefined;
+  dansParametres: boolean;
+  conversationCourante: string | null;
+  lienCourant: (c: string) => boolean;
+  alertesOuvertes: number;
+  menu: Menu | null;
+  etat: Etat | null;
+  connecte: boolean;
+  deconnecter: (() => void) | null;
+  basculer: () => void;
+  fermer: () => void;
+}) {
+  const { mode, page, alertesOuvertes } = props;
+  const rail = mode === "rail";
+  // Dans le tiroir, suivre un lien referme le tiroir, même vers la page affichée.
+  const surLien = mode === "tiroir" ? props.fermer : undefined;
+  const libelleParametres = `Paramètres et technique${alertesOuvertes > 0 ? `, ${alertesOuvertes} alertes ouvertes` : ""}`;
+  return (
+    <>
+      <div className="barre-haut">
+        <p className="marque">
+          <Logo>
+            <span className={rail ? "visuellement-cache" : "marque-nom"}>Estran</span>
+          </Logo>
+        </p>
+        {mode === "tiroir" ? (
+          <Button className="bouton secondaire petit-bouton bouton-icone" aria-label="Fermer le menu" onPress={props.fermer}>
+            <Icone nom="fermer" />
+          </Button>
+        ) : (
+          <AvecBulle texte="Déplier le menu" actif={rail}>
+            <Button
+              className="bouton secondaire petit-bouton bouton-icone"
+              aria-label={rail ? "Déplier le menu" : "Réduire le menu"}
+              onPress={props.basculer}
+            >
+              <Icone nom={rail ? "deplier" : "reduire"} />
+            </Button>
+          </AvecBulle>
+        )}
+      </div>
+      <AvecBulle texte="Nouvelle conversation" actif={rail}>
+        <Link className="bouton petit-bouton nouvelle" href="#/" aria-label={rail ? "Nouvelle conversation" : undefined} onPress={surLien}>
+          <Icone nom="bouteille" />
+          {rail ? null : "Nouvelle conversation"}
+        </Link>
+      </AvecBulle>
+      <nav aria-label="Navigation principale">
+        <ul className="navigation">
+          {PRINCIPALES.map((c) => {
+            const p = PAGES.find((x) => x.chemin === c)!;
+            return (
+              <li key={c}>
+                <AvecBulle texte={p.titre} actif={rail}>
+                  <Link
+                    href={`#${c}`}
+                    aria-current={p === page ? "page" : undefined}
+                    aria-label={rail ? p.titre : undefined}
+                    onPress={surLien}
+                  >
+                    <Icone nom={ICONES_PAGES[c]!} />
+                    {rail ? null : p.titre}
+                  </Link>
+                </AvecBulle>
+              </li>
+            );
+          })}
+        </ul>
+        <ul className="navigation navigation-parametres">
+          <li>
+            <AvecBulle texte={libelleParametres} actif={rail}>
+              <Link
+                href="#/parametres"
+                aria-current={page?.chemin === "/parametres" ? "page" : undefined}
+                aria-label={rail ? libelleParametres : undefined}
+                className={props.dansParametres ? "ouvert" : undefined}
+                onPress={surLien}
+              >
+                <Icone nom="gouvernail" />
+                {rail ? null : "Paramètres et technique"}
+                {alertesOuvertes > 0 ? (
+                  <span className="compteur" aria-hidden={rail ? true : undefined}>
+                    {" "}
+                    {alertesOuvertes}
+                    {rail ? null : <span className="visuellement-cache"> alertes ouvertes</span>}
+                  </span>
+                ) : null}
+              </Link>
+            </AvecBulle>
+            {props.dansParametres && !rail ? (
+              <div className="sous-navigation">
+                {GROUPES_PARAMETRES.map((g) => (
+                  <div key={g.id}>
+                    <p className="groupe-navigation" id={`nav-${mode}-${g.id}`}>
+                      {g.titre}
+                    </p>
+                    <ul aria-labelledby={`nav-${mode}-${g.id}`}>
+                      {g.liens.map((l) => (
+                        <li key={l.chemin}>
+                          <a
+                            href={`#${l.chemin}`}
+                            aria-current={props.lienCourant(l.chemin) ? "page" : undefined}
+                            onClick={surLien}
+                          >
+                            {l.titre}
+                            {l.chemin === "/alertes" && alertesOuvertes > 0 ? (
+                              <span className="compteur">
+                                {" "}
+                                {alertesOuvertes}
+                                <span className="visuellement-cache"> ouvertes</span>
+                              </span>
+                            ) : null}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </li>
+        </ul>
+      </nav>
+      {rail ? (
+        <AvecBulle texte="Toutes les conversations" actif>
+          <Link className="lien-rail" href="#/conversations" aria-label="Toutes les conversations">
+            <Icone nom="bulle" />
+          </Link>
+        </AvecBulle>
+      ) : (
+        <ConversationsRecentes courante={props.conversationCourante} />
+      )}
+      <div className="entete-pied">
+        {rail ? null : <BudgetMois menu={props.menu} />}
+        <p className="petit connexion">
+          <span className={`pastille ${props.etat?.superviseur.en_marche ? "succes" : "attenue"}${rail ? " pastille-point" : ""}`}>
+            <span className={rail ? "visuellement-cache" : undefined}>
+              {props.etat?.superviseur.en_marche ? "Superviseur en marche" : "Superviseur arrêté"}
+            </span>
+          </span>{" "}
+          {props.connecte ? null : (
+            <span className={rail ? "visuellement-cache" : "attenue"}>(actualisation en direct interrompue)</span>
+          )}
+        </p>
+        {props.deconnecter ? (
+          <AvecBulle texte="Se déconnecter" actif={rail}>
+            <Button
+              className="bouton secondaire petit-bouton"
+              aria-label={rail ? "Se déconnecter" : undefined}
+              onPress={props.deconnecter}
+            >
+              {rail ? <Icone nom="sortie" /> : "Se déconnecter"}
+            </Button>
+          </AvecBulle>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 export function App() {
   const [chemin, setChemin] = useState(cheminCourant);
   const titre = useRef<HTMLHeadingElement>(null);
@@ -241,6 +409,12 @@ export function App() {
   const acces = useAcces();
   const menu = useMenu();
   const [titreDynamique, setTitreDynamique] = useState<string | null>(null);
+  const largeur = useLargeur();
+  const [reduit, basculer] = useMenuReduit(largeur);
+  const [tiroir, setTiroir] = useState(false);
+  // Après une navigation depuis le tiroir : le focus va au titre une fois le tiroir refermé
+  // (sinon le tiroir rendrait le focus à son bouton d'ouverture).
+  const focusApresTiroir = useRef(false);
 
   useEffect(() => {
     const suivre = () => setChemin(cheminCourant());
@@ -273,100 +447,79 @@ export function App() {
       premier.current = false;
       return;
     }
+    if (tiroir) {
+      focusApresTiroir.current = true;
+      setTiroir(false);
+      return;
+    }
     titre.current?.focus();
   }, [chemin]);
+
+  useEffect(() => {
+    if (tiroir || !focusApresTiroir.current) return;
+    focusApresTiroir.current = false;
+    const minuterie = window.setTimeout(() => titre.current?.focus(), 0);
+    return () => window.clearTimeout(minuterie);
+  }, [tiroir]);
+
+  useEffect(() => {
+    if (largeur !== "telephone") setTiroir(false);
+  }, [largeur]);
+
+  const barre = (mode: ModeBarre) => (
+    <BarreLaterale
+      mode={mode}
+      page={page}
+      dansParametres={dansParametres}
+      conversationCourante={conversationCourante}
+      lienCourant={lienCourant}
+      alertesOuvertes={alertesOuvertes}
+      menu={menu}
+      etat={etat}
+      connecte={connecte}
+      deconnecter={acces.authentification ? () => void acces.deconnecter() : null}
+      basculer={basculer}
+      fermer={() => setTiroir(false)}
+    />
+  );
 
   return (
     <>
       <a className="evitement" href="#contenu">
         Aller au contenu
       </a>
-      <div className="coquille">
-        <header className="entete">
-          <p className="marque">
-            <span className="marque-nom">Estran</span>
-          </p>
-          <a className="bouton petit-bouton nouvelle" href="#/">
-            <Icone nom="bouteille" />
-            Nouvelle conversation
-          </a>
-          <nav aria-label="Navigation principale">
-            <ul className="navigation">
-              {PRINCIPALES.map((c) => {
-                const p = PAGES.find((x) => x.chemin === c)!;
-                return (
-                  <li key={c}>
-                    <a href={`#${c}`} aria-current={p === page ? "page" : undefined}>
-                      <Icone nom={ICONES_PAGES[c]!} />
-                      {p.titre}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-            <ul className="navigation navigation-parametres">
-              <li>
-                <a
-                  href="#/parametres"
-                  aria-current={page?.chemin === "/parametres" ? "page" : undefined}
-                  className={dansParametres ? "ouvert" : undefined}
-                >
-                  <Icone nom="gouvernail" />
-                  Paramètres et technique
-                  {alertesOuvertes > 0 ? (
-                    <span className="compteur">
-                      {" "}
-                      {alertesOuvertes}
-                      <span className="visuellement-cache"> alertes ouvertes</span>
-                    </span>
-                  ) : null}
-                </a>
-                {dansParametres ? (
-                  <div className="sous-navigation">
-                    {GROUPES_PARAMETRES.map((g) => (
-                      <div key={g.id}>
-                        <p className="groupe-navigation" id={`nav-${g.id}`}>
-                          {g.titre}
-                        </p>
-                        <ul aria-labelledby={`nav-${g.id}`}>
-                          {g.liens.map((l) => (
-                            <li key={l.chemin}>
-                              <a href={`#${l.chemin}`} aria-current={lienCourant(l.chemin) ? "page" : undefined}>
-                                {l.titre}
-                                {l.chemin === "/alertes" && alertesOuvertes > 0 ? (
-                                  <span className="compteur">
-                                    {" "}
-                                    {alertesOuvertes}
-                                    <span className="visuellement-cache"> ouvertes</span>
-                                  </span>
-                                ) : null}
-                              </a>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </li>
-            </ul>
-          </nav>
-          <ConversationsRecentes courante={conversationCourante} />
-          <div className="entete-pied">
-            <BudgetMois menu={menu} />
-            <p className="petit connexion">
-              <span className={`pastille ${etat?.superviseur.en_marche ? "succes" : "attenue"}`}>
-                {etat?.superviseur.en_marche ? "Superviseur en marche" : "Superviseur arrêté"}
-              </span>{" "}
-              {connecte ? null : <span className="attenue">(actualisation en direct interrompue)</span>}
+      <div className={`coquille${largeur === "telephone" ? " coquille-telephone" : reduit ? " coquille-rail" : ""}`}>
+        {largeur === "telephone" ? (
+          <header className="entete-compacte">
+            <Button
+              className="bouton secondaire petit-bouton bouton-icone"
+              aria-label="Ouvrir le menu"
+              aria-expanded={tiroir}
+              onPress={() => setTiroir(true)}
+            >
+              <Icone nom="menu" />
+            </Button>
+            <p className="marque">
+              <Logo>
+                <span className="marque-nom">Estran</span>
+              </Logo>
             </p>
-            {acces.authentification ? (
-              <Button className="bouton secondaire petit-bouton" onPress={() => void acces.deconnecter()}>
-                Se déconnecter
-              </Button>
-            ) : null}
-          </div>
-        </header>
+            <Link className="bouton petit-bouton bouton-icone" href="#/" aria-label="Nouvelle conversation">
+              <Icone nom="bouteille" />
+            </Link>
+          </header>
+        ) : (
+          <header className="entete" id="barre-laterale">
+            {barre(reduit ? "rail" : "complet")}
+          </header>
+        )}
+        <ModalOverlay className="voile voile-tiroir" isOpen={tiroir} onOpenChange={setTiroir} isDismissable>
+          <Modal className="tiroir">
+            <Dialog aria-label="Menu" className="tiroir-contenu">
+              {barre("tiroir")}
+            </Dialog>
+          </Modal>
+        </ModalOverlay>
         <div className="coquille-contenu">
           <main id="contenu" tabIndex={-1}>
             <h1 ref={titre} tabIndex={-1}>

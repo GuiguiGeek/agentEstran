@@ -1883,7 +1883,8 @@ code.phrase {
   color: inherit;
 }
 
-@media (min-width: 64rem) {
+/* Barre latérale dès la tablette (ADR 0082) : sous 40rem, barre du haut et tiroir. */
+@media (min-width: 40rem) {
   .coquille {
     display: grid;
     grid-template-columns: 16rem minmax(0, 1fr);
@@ -2257,4 +2258,224 @@ code.phrase {
   max-inline-size: 100%;
   max-block-size: 24rem;
   border-radius: var(--estran-arrondi-petit);
+}
+
+/* --- Coquille adaptative et menu réductible (ADR 0082) ------------------------------------ */
+.barre-haut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--estran-espace-s);
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--estran-espace-s);
+}
+
+.logo svg {
+  inline-size: 2rem;
+  block-size: 2rem;
+  flex: none;
+}
+
+.logo-mer {
+  fill: var(--estran-couleur-accent);
+}
+
+.logo-sable {
+  fill: var(--estran-couleur-surface-relevee);
+}
+
+.logo-ecume,
+.logo-vague {
+  fill: none;
+  stroke-width: 2;
+}
+
+.logo-ecume {
+  stroke: var(--estran-couleur-texte-sur-accent);
+}
+
+.logo-vague {
+  stroke: var(--estran-couleur-selection-fond);
+}
+
+.bouton.bouton-icone {
+  padding: 0;
+  inline-size: var(--estran-cible-taille-min);
+}
+
+.bouton .icone {
+  inline-size: 1.35em;
+  block-size: 1.35em;
+}
+
+/* Téléphone : barre du haut compacte, collée en haut. */
+.entete-compacte {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--estran-espace-s);
+  padding: var(--estran-espace-xs) var(--estran-espace-s);
+  background: var(--estran-couleur-surface);
+  border-bottom: var(--estran-bordure-epaisseur) var(--estran-bordure-style) var(--estran-couleur-separateur);
+}
+
+.entete-compacte .marque {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.coquille-telephone main {
+  padding: var(--estran-espace-m);
+}
+
+/* Tiroir de navigation sur téléphone. */
+.voile.voile-tiroir {
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 0;
+}
+
+.tiroir {
+  inline-size: min(20rem, 88vw);
+  max-block-size: 100%;
+  overflow-y: auto;
+  background: var(--estran-couleur-surface);
+  color: var(--estran-couleur-texte);
+  box-shadow: var(--estran-ombre-relief);
+}
+
+.tiroir-contenu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--estran-espace-m);
+  min-block-size: 100%;
+  padding: var(--estran-espace-m);
+  box-sizing: border-box;
+}
+
+.tiroir-contenu nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--estran-espace-s);
+}
+
+.tiroir-contenu .navigation {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+
+.tiroir-contenu .navigation a {
+  display: flex;
+}
+
+.tiroir-contenu .entete-pied {
+  margin: auto 0 0;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* Rail d'icônes : menu réduit. */
+.coquille.coquille-rail {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.coquille-rail > .entete {
+  align-items: center;
+  padding-inline: var(--estran-espace-xs);
+}
+
+.coquille-rail .barre-haut {
+  flex-direction: column;
+}
+
+.coquille-rail .nouvelle,
+.coquille-rail > .entete .navigation a,
+.coquille-rail .lien-rail {
+  justify-content: center;
+  padding: 0;
+  inline-size: 3rem;
+  min-height: 3rem;
+}
+
+.coquille-rail > .entete .navigation a {
+  position: relative;
+}
+
+.coquille-rail .navigation .compteur {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  margin: 0;
+}
+
+.lien-rail {
+  display: flex;
+  align-items: center;
+  border-radius: var(--estran-arrondi-petit);
+  color: var(--estran-couleur-texte);
+}
+
+.coquille-rail .entete-pied {
+  align-items: center;
+}
+
+.pastille.pastille-point {
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+  padding: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Info-bulle d'une entrée du rail : survolable, masquable par Échap (RGAA 10.13). */
+.bulle-rail {
+  z-index: 30;
+  padding: var(--estran-espace-xs) var(--estran-espace-s);
+  border-radius: var(--estran-arrondi-petit);
+  background: var(--estran-couleur-texte);
+  color: var(--estran-couleur-fond);
+  font-size: var(--estran-typographie-taille-petite);
+  box-shadow: var(--estran-ombre-relief);
+}
+
+@media (forced-colors: active) {
+  .bulle-rail {
+    border: 1px solid CanvasText;
+  }
+
+  .pastille.pastille-point {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+/* Colonnes du kanban repliables sur téléphone (ADR 0082). */
+.bouton.bouton-colonne {
+  inline-size: 100%;
+  justify-content: space-between;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.bouton.bouton-colonne::after {
+  content: "▾";
+  margin-inline-start: auto;
+}
+
+.bouton.bouton-colonne[aria-expanded="false"]::after {
+  content: "▸";
+}
+
+.coquille-rail > .entete .icone {
+  inline-size: 1.5em;
+  block-size: 1.5em;
 }

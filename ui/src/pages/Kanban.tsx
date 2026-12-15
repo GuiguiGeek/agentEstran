@@ -21,6 +21,7 @@ import type { Carte, Kanban } from "../api";
 import { Liste } from "../composants/Champs";
 import { BoutonDetail } from "../composants/DetailCarte";
 import { NouvelleCarte } from "../composants/NouvelleCarte";
+import { useLargeur } from "../composants/Coquille";
 import { useDirect } from "../direct";
 import { MessageErreur } from "../composants/Erreur";
 
@@ -38,6 +39,10 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [aConfirmer, setAConfirmer] = useState<Carte | null>(null);
   const [finies, setFinies] = useState(false);
+  // Sur téléphone, les colonnes se replient (ADR 0082) : seules celles qui demandent de
+  // l'attention sont ouvertes au départ.
+  const telephone = useLargeur() === "telephone";
+  const [ouvertes, setOuvertes] = useState<Set<string>>(() => new Set(OUVERTES_PAR_DEFAUT));
 
   const courant = agent ?? agents[0] ?? null;
 
@@ -121,29 +126,52 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
           {kanban.etats.filter((e) => finies || !ETATS_FINIS.has(e.id)).map((colonne) => {
             const contenu = cartes.filter((c) => c.etat === colonne.id);
             const id = `colonne-${colonne.id}`;
+            const repliee = telephone && !ouvertes.has(colonne.id);
             return (
               <section key={colonne.id} className="colonne" aria-labelledby={id}>
                 <h2 id={id}>
-                  {colonne.libelle} <span className="compteur">({contenu.length})</span>
+                  {telephone ? (
+                    <Button
+                      className="bouton bouton-colonne"
+                      aria-expanded={!repliee}
+                      aria-controls={`${id}-cartes`}
+                      onPress={() =>
+                        setOuvertes((o) => {
+                          const suite = new Set(o);
+                          if (suite.has(colonne.id)) suite.delete(colonne.id);
+                          else suite.add(colonne.id);
+                          return suite;
+                        })
+                      }
+                    >
+                      {colonne.libelle} <span className="compteur">({contenu.length})</span>
+                    </Button>
+                  ) : (
+                    <>
+                      {colonne.libelle} <span className="compteur">({contenu.length})</span>
+                    </>
+                  )}
                 </h2>
-                {contenu.length === 0 ? (
-                  <p className="attenue petit">Aucune carte.</p>
-                ) : (
-                  <ul className="cartes">
-                    {contenu.map((carte) => (
-                      <li key={carte.id}>
-                        <FicheCarte
-                          carte={carte}
-                          tentativesMax={kanban.tentatives_max}
-                          agent={carte.agent ?? courant ?? ""}
-                          deplacer={(vers) =>
-                            vers === "annule" ? setAConfirmer(carte) : void deplacer(carte, vers)
-                          }
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <div id={`${id}-cartes`} hidden={repliee}>
+                  {contenu.length === 0 ? (
+                    <p className="attenue petit">Aucune carte.</p>
+                  ) : (
+                    <ul className="cartes">
+                      {contenu.map((carte) => (
+                        <li key={carte.id}>
+                          <FicheCarte
+                            carte={carte}
+                            tentativesMax={kanban.tentatives_max}
+                            agent={carte.agent ?? courant ?? ""}
+                            deplacer={(vers) =>
+                              vers === "annule" ? setAConfirmer(carte) : void deplacer(carte, vers)
+                            }
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </section>
             );
           })}
@@ -186,6 +214,9 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
     </>
   );
 }
+
+/** Colonnes ouvertes d'emblée sur téléphone : celles où une tâche avance ou attend. */
+const OUVERTES_PAR_DEFAUT = ["en_cours", "en_attente_approbation", "bloque"];
 
 /** Colonnes masquées par défaut : le résultat d'une tâche finie se lit dans sa conversation. */
 const ETATS_FINIS = new Set(["termine", "annule"]);
