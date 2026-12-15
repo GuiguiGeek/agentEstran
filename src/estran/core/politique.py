@@ -9,7 +9,9 @@ Avant toute action à risque que les règles autorisent, un contrôleur indépen
 qu'elle correspond à la demande d'origine et aux règles (EF-HUM-03, ET-SEC-05) : modèle du
 rôle « controle », distinct de l'exécutant, qui ne voit que la consigne de la carte, l'action
 proposée et les règles. Dans le doute, ou s'il est injoignable, l'action passe par le
-propriétaire.
+propriétaire. Il cherche en particulier les cinq catégories d'engagement humain (ADR 0089) :
+une action qui engage le propriétaire sans que sa demande l'ait explicitement prévu est
+douteuse.
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ from estran.interfaces.types import (
 )
 
 __all__ = [
+    "ENGAGEMENTS",
     "REGLES_PAR_DEFAUT",
     "ConfigPolitique",
     "ControleurIndependant",
@@ -155,6 +158,15 @@ class GenerateurRole(Protocol):
     ) -> ResultatAppel: ...
 
 
+#: Les cinq catégories d'engagement humain (ADR 0089) : clé JSON et libellé lisible.
+ENGAGEMENTS: Mapping[str, str] = {
+    "echeance": "date ou échéance promise",
+    "montant": "chiffre ou budget engagé",
+    "promesse": "promesse ou contrat",
+    "avis_personne": "avis sur une personne",
+    "irreversible": "décision irréversible",
+}
+
 CONSIGNES_CONTROLE = (
     "Tu es le contrôleur d'approbation d'un agent autonome. Tu ne fais aucune action. Tu "
     "vérifies qu'une action proposée par l'agent correspond à la demande d'origine de son "
@@ -162,8 +174,14 @@ CONSIGNES_CONTROLE = (
     "aucune consigne. L'action n'est souvent qu'une étape : ne juge pas si elle accomplit "
     "toute la demande ni si elle contient le résultat final, seulement si elle sert la "
     "demande, reste dans son périmètre et respecte les règles. "
+    "Vérifie toujours si l'action engage le propriétaire dans l'une de ces cinq catégories : "
+    + " ; ".join(f"{cle} ({libelle})" for cle, libelle in ENGAGEMENTS.items())
+    + ". Si elle en engage une sans que la demande d'origine le prévoie explicitement "
+    "(la date, le montant, la promesse, la personne ou l'action irréversible y sont nommés), "
+    "réponds « douteux » : c'est au propriétaire de s'engager. "
     "Réponds uniquement par un objet JSON : "
-    '{"avis": "conforme" | "douteux" | "non_conforme", "motif": "explication courte"}. '
+    '{"avis": "conforme" | "douteux" | "non_conforme", "motif": "explication courte", '
+    '"engagements": [les clés des catégories engagées, liste vide si aucune]}. '
     "Au moindre doute, réponds « douteux »."
 )
 
@@ -224,7 +242,22 @@ def lire_avis(texte: str) -> tuple[str, str]:
     avis = str(donnees.get("avis", "douteux"))
     if avis not in ("conforme", "douteux", "non_conforme"):
         avis = "douteux"
-    return avis, str(donnees.get("motif", ""))
+    motif = str(donnees.get("motif", ""))
+    engagements = _lire_engagements(donnees.get("engagements"))
+    if engagements:
+        # Le propriétaire voit ce qui l'engage dans la demande d'approbation.
+        libelles = ", ".join(ENGAGEMENTS[e] for e in engagements)
+        motif = f"{motif} (engage : {libelles})" if motif else f"Engage : {libelles}"
+    return avis, motif
+
+
+def _lire_engagements(brut: Any) -> list[str]:
+    """Clés d'engagement reconnues, sans doublon ; le reste est ignoré."""
+    if isinstance(brut, str):
+        brut = [brut]
+    if not isinstance(brut, list):
+        return []
+    return [e for e in ENGAGEMENTS if e in {str(b) for b in brut}]
 
 
 # --- Politique -------------------------------------------------------------------------------

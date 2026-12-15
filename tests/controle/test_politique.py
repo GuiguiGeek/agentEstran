@@ -9,6 +9,8 @@ import pytest
 
 from estran.core.appel_modeles import ResultatAppel
 from estran.core.politique import (
+    CONSIGNES_CONTROLE,
+    ENGAGEMENTS,
     ConfigPolitique,
     ControleurIndependant,
     PolitiqueConfigurable,
@@ -160,6 +162,45 @@ def test_hum_03_controleur_non_consulte_pour_la_lecture() -> None:
 def test_lire_avis() -> None:
     assert lire_avis('Voici : {"avis": "conforme", "motif": "ok"}') == ("conforme", "ok")
     assert lire_avis('{"avis": "peut-etre"}')[0] == "douteux"
+
+
+def test_adr_0089_consignes_nomment_les_cinq_engagements() -> None:
+    assert list(ENGAGEMENTS) == ["echeance", "montant", "promesse", "avis_personne", "irreversible"]
+    for cle, libelle in ENGAGEMENTS.items():
+        assert cle in CONSIGNES_CONTROLE and libelle in CONSIGNES_CONTROLE
+    assert '"engagements"' in CONSIGNES_CONTROLE
+    assert "explicitement" in CONSIGNES_CONTROLE
+
+
+def test_adr_0089_lire_avis_nomme_les_engagements() -> None:
+    avis, motif = lire_avis(
+        '{"avis": "douteux", "motif": "devis", "engagements": ["montant", "echeance", "x"]}'
+    )
+    assert avis == "douteux"
+    assert motif == "devis (engage : date ou échéance promise, chiffre ou budget engagé)"
+    assert lire_avis('{"avis": "douteux", "engagements": "irreversible"}')[1] == (
+        "Engage : décision irréversible"
+    )
+    # Absents, vides ou mal formés : le motif reste tel quel.
+    for brut in ("[]", "null", "3", '{"a": 1}'):
+        texte = f'{{"avis": "conforme", "motif": "ok", "engagements": {brut}}}'
+        assert lire_avis(texte) == ("conforme", "ok")
+
+
+def test_adr_0089_engagement_soumis_au_proprietaire() -> None:
+    faux = FauxControle(
+        '{"avis": "douteux", "motif": "promet une livraison", "engagements": ["echeance"]}'
+    )
+    p = PolitiqueConfigurable(ConfigPolitique(), ControleurIndependant(faux))
+    e = run(p.evaluer(
+        {"outil": "ecrire", "categories": ["ecriture"],
+         "parametres": {"chemin": "reponse.md", "contenu": "Livraison garantie vendredi."}},
+        {"agent": "principal", "titre": "Répondre au client", "consigne": "Accuser réception"},
+    ))  # fmt: skip
+    assert e.decision is D.A_APPROUVER
+    assert "date ou échéance promise" in e.motif
+    systeme, _ = faux.recus[0]
+    assert "irreversible" in str(systeme.contenu)
 
 
 @pytest.mark.parametrize("nom", ["politique", "budgets", "routage"])
