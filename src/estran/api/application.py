@@ -633,11 +633,15 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         livrables = await asyncio.to_thread(
             vues.livrables_cartes, contexte.dossier, agent, conclues[-200:]
         )
+        # Carte simplifiée : ce qui se passe en une ligne, fichiers produits (ADR 0083, 0084).
+        resumes = await asyncio.to_thread(vues.resumes_cartes, contexte.dossier, agent, cartes)
         donnees_cartes = []
         for c in cartes:
             d = carte_vers_dict(c)
             if c.id in livrables:
                 d["livrable"] = livrables[c.id]
+            d["conversation"] = vues.a_une_conversation(c)
+            d.update(resumes[c.id])
             donnees_cartes.append(d)
         return {
             "agent": agent,

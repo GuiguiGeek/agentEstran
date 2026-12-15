@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import {
   Button,
   Dialog,
-  DialogTrigger,
   Heading,
   Modal,
   ModalOverlay,
@@ -310,28 +309,47 @@ function Contenu({ agent, carte }: { agent: string; carte: string }) {
 }
 
 export function BoutonDetail({ agent, carte, titre }: { agent: string; carte: string; titre: string }) {
+  const [ouvert, setOuvert] = useState(false);
   return (
-    <DialogTrigger>
-      <Button className="bouton secondaire petit-bouton">
+    <>
+      <Button className="bouton secondaire petit-bouton" onPress={() => setOuvert(true)}>
         Détail<span className="visuellement-cache"> de « {titre} »</span>
       </Button>
-      <ModalOverlay className="voile" isDismissable>
-        <Modal className="fenetre fenetre-large">
-          <Dialog>
-            {({ close }) => (
-              <>
-                <Heading slot="title">Détail de « {titre} »</Heading>
-                <Contenu agent={agent} carte={carte} />
-                <div className="actions">
-                  <Button className="bouton" onPress={close} autoFocus>
-                    Fermer
-                  </Button>
-                </div>
-              </>
-            )}
-          </Dialog>
-        </Modal>
-      </ModalOverlay>
-    </DialogTrigger>
+      <FenetreDetail agent={agent} carte={carte} titre={titre} ouvert={ouvert} fermer={() => setOuvert(false)} />
+    </>
+  );
+}
+
+/** Fenêtre du détail, ouverte par un bouton ou par le menu d'une carte kanban (ADR 0083). */
+export function FenetreDetail(props: {
+  agent: string;
+  carte: string;
+  titre: string;
+  ouvert: boolean;
+  fermer: () => void;
+}) {
+  return (
+    <ModalOverlay
+      className="voile"
+      isDismissable
+      isOpen={props.ouvert}
+      onOpenChange={(o) => (!o ? props.fermer() : undefined)}
+    >
+      <Modal className="fenetre fenetre-large">
+        <Dialog>
+          {({ close }) => (
+            <>
+              <Heading slot="title">Détail de « {props.titre} »</Heading>
+              <Contenu agent={props.agent} carte={props.carte} />
+              <div className="actions">
+                <Button className="bouton" onPress={close} autoFocus>
+                  Fermer
+                </Button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
   );
 }

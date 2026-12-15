@@ -46,7 +46,7 @@ test("créer une carte puis la bloquer, au clavier", async ({ page }) => {
   const colonne = page.getByRole("region", { name: /À faire/ });
   const carte = colonne.getByRole("article", { name: "Carte créée au clavier" });
   await expect(carte).toBeVisible();
-  await carte.getByRole("button", { name: /Déplacer/ }).focus();
+  await carte.getByRole("button", { name: /^Actions de/ }).focus();
   await page.keyboard.press("Enter");
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
@@ -60,7 +60,7 @@ test("créer une carte puis la bloquer, au clavier", async ({ page }) => {
 test("annuler une carte demande confirmation", async ({ page }) => {
   await page.goto("/#/kanban");
   const carte = page.getByRole("article", { name: "Ajouter la police Luciole" });
-  await carte.getByRole("button", { name: /Déplacer/ }).click();
+  await carte.getByRole("button", { name: /^Actions de/ }).click();
   await page.getByRole("menuitem", { name: "Annulé" }).click();
   const alerte = page.getByRole("alertdialog");
   await expect(alerte).toBeVisible();

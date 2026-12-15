@@ -39,6 +39,6 @@ fois (liste « Agent »).
 
 ## Conséquences
 
-- La ligne d'action servira aussi à la carte kanban simplifiée (PR suivante).
+- La ligne d'action servira aussi à la carte kanban simplifiée (ADR 0085).
 - Coût : une requête de lecture par agent et par lecture du menu (3 à 5 agents sur serveur,
   1 à 2 sur Pi).

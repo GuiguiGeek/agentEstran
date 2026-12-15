@@ -908,6 +908,55 @@ def resume_carte(carte: Carte, action: dict[str, Any] | None, accord: dict[str, 
     return f"Échec : {_minuscule(phrase)}" if action["statut"] == "echouee" else phrase
 
 
+def fichiers_cartes(dossier: DossierDonnees, agent: str, ids: list[str]) -> dict[str, list[str]]:
+    """Fichiers encore présents qu'a écrits chaque carte (ADR 0084), dans l'ordre d'écriture."""
+    if not ids:
+        return {}
+    marques = ", ".join("?" for _ in ids)
+    outils = ", ".join("?" for _ in OUTILS_FICHIERS)
+    par_carte: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    with _lecture(dossier.agent_db(agent)) as cnx:
+        for carte, outil, parametres, statut, cree_le in _requete(
+            cnx,
+            "SELECT b.carte_id, a.outil, a.parametres_masques, a.statut, a.cree_le "
+            f"FROM action a JOIN boucle b ON b.id = a.boucle_id WHERE b.carte_id IN ({marques}) "
+            f"AND a.outil IN ({outils}) ORDER BY a.cree_le, a.rowid",
+            (*ids, *OUTILS_FICHIERS),
+        ):
+            try:
+                valeurs = json.loads(parametres) if isinstance(parametres, str) else parametres
+            except ValueError:
+                valeurs = {}
+            par_carte[carte].append({
+                "outil": outil, "statut": statut, "date": _iso(cree_le),
+                "parametres": valeurs if isinstance(valeurs, dict) else {},
+            })  # fmt: skip
+    return {
+        carte: [f["chemin"] for f in fichiers_carte(actions) if f["operation"] == "ecrit"]
+        for carte, actions in par_carte.items()
+    }
+
+
+def resumes_cartes(
+    dossier: DossierDonnees, agent: str, cartes: list[Carte]
+) -> dict[str, dict[str, Any]]:
+    """Pour la carte kanban simplifiée : ce qui se passe en une ligne, et les fichiers
+    produits d'une carte terminée."""
+    actives = [c.id for c in cartes if c.etat is EtatCarte.EN_COURS]
+    actions = dernieres_actions(dossier, agent, actives)
+    attente = any(c.etat is EtatCarte.EN_ATTENTE_APPROBATION for c in cartes)
+    accords = accords_attendus(dossier.commun_db, agent) if attente else {}
+    terminees = [c.id for c in cartes if c.etat is EtatCarte.TERMINE][-200:]
+    fichiers = fichiers_cartes(dossier, agent, terminees)
+    return {
+        c.id: {
+            "resume": resume_carte(c, actions.get(c.id), accords.get(c.id)),
+            "fichiers": fichiers.get(c.id, []),
+        }
+        for c in cartes
+    }
+
+
 def a_une_conversation(carte: Carte) -> bool:
     """Cartes suivies dans une conversation de l'accueil (ADR 0078)."""
     auteur = carte.auteur or "proprietaire"
