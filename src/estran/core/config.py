@@ -267,6 +267,11 @@ class ConfigCompaction(Strict):
     seuil_pourcentage: float = Field(default=60.0, gt=0, le=95)
     #: Seuil absolu en tokens ; prioritaire sur le pourcentage s'il est donné.
     seuil_tokens: int | None = Field(default=None, ge=1000)
+    #: Cible basse, en pourcentage de la fenêtre : une fois le seuil franchi, la compaction
+    #: descend d'un coup jusqu'ici, puis l'historique reste identique pendant plusieurs tours
+    #: (cache de prompt du fournisseur préservé, ADR 0086). Ramenée au seuil si plus haute ;
+    #: avec ``seuil_tokens``, la cible garde le même rapport cible / seuil.
+    cible_pourcentage: float = Field(default=45.0, gt=0, le=95)
     #: Fenêtre supposée quand le modèle actif est inconnu.
     fenetre_par_defaut: int = Field(default=128_000, ge=4000)
     #: Micro-compaction : résultats d'outils plus anciens que K tours… (EF-CMP-03)
@@ -279,6 +284,9 @@ class ConfigCompaction(Strict):
     thinkings_conserves: int = Field(default=10, ge=0)
     #: Derniers tours jamais touchés par la compaction par modèle ni la troncature.
     tours_recents: int = Field(default=2, ge=1)
+    #: Longueur maximale de chaque message montré au modèle de compaction : il n'a besoin
+    #: que de l'essentiel pour décider (ADR 0086).
+    element_max_caracteres: int = Field(default=1500, ge=200)
 
 
 class ConfigMemoire(Strict):

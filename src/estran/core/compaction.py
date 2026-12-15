@@ -11,6 +11,14 @@ Après chaque tour, :class:`Compaction` mesure le contexte avec le tokenizer du 
 3. si le modèle échoue ou que le seuil reste dépassé, **troncature de secours** déterministe :
    préfixe, consigne, résumé et tours récents gardés, les plus anciens archivés (EF-CMP-10).
 
+Une fois le seuil franchi, chaque étape vise une **cible basse** (``cible_pourcentage``, 45 %
+par défaut) : la compaction se fait en rafale, puis l'historique reste identique octet pour
+octet pendant plusieurs tours, ce qui préserve le cache de prompt du fournisseur (llama.cpp
+recalcule tout le prompt dès qu'un ancien message change). La micro-compaction élide aussi,
+sans modèle, les lectures d'un fichier relu depuis à l'identique. La requête au modèle de
+compaction est bornée (messages tronqués, lots à la taille de sa fenêtre) et un résumé en
+forme de réplique de chat est redemandé une fois puis écarté (ADR 0086).
+
 Le **préfixe stable** (consignes et descriptions des compétences, bloc projet, bloc carte)
 n'est jamais touché, pas plus que les compétences chargées par l'outil ``competence``
 (EF-CMP-07, ADR 0030).
@@ -30,7 +38,7 @@ import math
 import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from estran.core.boucle import GenerateurRole
 from estran.core.competences import BALISE_COMPETENCE
@@ -48,6 +56,9 @@ from estran.interfaces.types import (
     StatutEvenement,
 )
 
+if TYPE_CHECKING:
+    from estran.core.appel_modeles import AppelModeles
+
 __all__ = [
     "CONSIGNES_COMPACTION",
     "ArchiveMemoire",
@@ -55,7 +66,9 @@ __all__ = [
     "Compaction",
     "debut_variable",
     "estimer_messages",
+    "fenetre_compaction",
     "grouper",
+    "resume_conversationnel",
     "tronquer",
 ]
 
@@ -66,6 +79,24 @@ RESUME_MAX_CARACTERES = 4000
 #: fait partie des ``thinkings_conserves``.
 OUTIL_COMPACTABLE_MIN = 200
 _MOTIF_OBJET = re.compile(r"\{[\s\S]*\}")
+#: Lots de la requête de compaction au plus, par compaction (ADR 0086).
+LOTS_MAX = 4
+#: Part de la fenêtre du modèle de compaction donnée aux éléments d'un lot ; le reste va aux
+#: consignes, aux résumés précédents et à la réponse.
+PART_FENETRE_LOT = 0.5
+OUTIL_LECTURE = "lire_fichier"
+_PREFIXE_LECTURE_ELIDEE = "[lecture remplacée"
+_MOTIF_DIALOGUE = re.compile(
+    r"^\W*(bien s[uû]r|voici|voil[aà]|d'accord|d’accord|certainement|avec plaisir|bonjour|"
+    r"salut|merci|parfait|excellent|tr[eè]s bien|ok\b|okay|entendu|je vais|je peux|"
+    r"je te|je vous|sure\b|of course|here is|here's|certainly|absolutely|great\b|i'll|i will)",
+    re.IGNORECASE,
+)
+_MOTIF_INTERPELLATION = re.compile(
+    r"(n['’]h[ée]site[sz]? pas|veux-tu|voulez-vous|souhaites-tu|souhaitez-vous|"
+    r"dis-moi|dites-moi|let me know|would you like|do you want)",
+    re.IGNORECASE,
+)
 
 CONSIGNES_COMPACTION = """\
 Tu compactes le contexte de travail d'Estran, un agent autonome, sans perdre ce qui sert \
@@ -153,6 +184,90 @@ def _rendu(groupe: Sequence[MessageModele]) -> str:
         else:
             lignes.append(f"[{m.role}] {_texte(m)}")
     return "\n".join(lignes)
+
+
+def _borner(texte: str, maximum: int) -> str:
+    """Début et fin de ``texte`` si trop long : le modèle n'a besoin que de l'essentiel."""
+    if len(texte) <= maximum:
+        return texte
+    tete = maximum * 2 // 3
+    queue = maximum - tete
+    return f"{texte[:tete]} […{len(texte) - maximum} caractères omis…] {texte[-queue:]}"
+
+
+def _rendu_borne(groupe: Sequence[MessageModele], maximum: int) -> str:
+    """Comme :func:`_rendu`, chaque message borné à ``maximum`` caractères (issue #120)."""
+    lignes = []
+    for m in groupe:
+        etiquette = f"résultat {m.id_appel or ''}" if m.role == "tool" else m.role
+        lignes.append(f"[{etiquette}] {_borner(_texte(m), maximum)}")
+    return "\n".join(lignes)
+
+
+def resume_conversationnel(texte: str) -> bool:
+    """Vrai si ``texte`` ressemble à une réplique de chat plutôt qu'à un mémo d'avancement.
+
+    Un petit modèle local répond parfois « Bien sûr, voici… » ou finit par une question au
+    lieu de résumer l'état du travail (ADR 0086).
+    """
+    t = texte.strip()
+    if not t:
+        return False
+    if _MOTIF_DIALOGUE.match(t) or _MOTIF_INTERPELLATION.search(t):
+        return True
+    return t.endswith("?")
+
+
+def _arguments(appel: dict[str, Any]) -> dict[str, Any]:
+    arguments = appel.get("arguments")
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            return {}
+    return arguments if isinstance(arguments, dict) else {}
+
+
+def _lectures_relues(groupes: Sequence[Sequence[MessageModele]]) -> dict[str, str]:
+    """Appels ``lire_fichier`` dont la même lecture (chemin et plage) a été refaite depuis.
+
+    Rend ``{id d'appel ancien: chemin}`` ; seule la lecture la plus récente compte.
+    """
+    resultats = {m.id_appel for g in groupes for m in g if m.role == "tool" and m.id_appel}
+    par_lecture: dict[tuple[str, int, int], list[str]] = {}
+    chemins: dict[str, str] = {}
+    for g in groupes:
+        for appel in g[0].appels_outils if g[0].role == "assistant" else []:
+            ident = appel.get("id")
+            if appel.get("nom") != OUTIL_LECTURE or not ident or ident not in resultats:
+                continue
+            args = _arguments(appel)
+            chemin = args.get("chemin")
+            if not isinstance(chemin, str) or not chemin:
+                continue
+            try:
+                plage = (
+                    int(args.get("premiere_ligne") or 1),
+                    int(args.get("nombre_lignes") or 400),
+                )
+            except (TypeError, ValueError):
+                continue
+            par_lecture.setdefault((chemin, *plage), []).append(str(ident))
+            chemins[str(ident)] = chemin
+    return {i: chemins[i] for ids in par_lecture.values() for i in ids[:-1]}
+
+
+def fenetre_compaction(appel: AppelModeles, agent: str | None = None) -> Callable[[], int | None]:
+    """Fenêtre (la plus petite de la chaîne) du modèle du rôle « compaction », relue à chaud."""
+
+    def lire() -> int | None:
+        try:
+            chaine = appel.config.modeles_pour_role(Role.COMPACTION, agent)
+        except Exception:
+            return None
+        return min((e.fenetre for e in chaine), default=None)
+
+    return lire
 
 
 Archiveur = Callable[[str, dict[str, Any]], Awaitable[str | None]]
@@ -291,11 +406,13 @@ class CompacteurModele:
         *,
         agent: str | None = None,
         compter_texte: Callable[[str], int] = lambda t: math.ceil(len(t) / 3),
+        fenetre: Callable[[], int | None] | None = None,
     ) -> None:
         self._generateur = generateur
         self._archiver = archiver
         self._agent = agent
         self._compter_texte = compter_texte
+        self._fenetre = fenetre
 
     async def micro_compacter(
         self, contexte: Sequence[MessageModele], regles: dict[str, Any]
@@ -307,16 +424,33 @@ class CompacteurModele:
         groupes = grouper(contexte[debut:])
         tours = [i for i, g in enumerate(groupes) if g[0].role == "assistant"]
         anciens = set(tours[: max(0, len(tours) - age)])
+        relues = _lectures_relues(groupes)
         archives: list[str] = []
         sortie = list(contexte[:debut])
         for i, g in enumerate(groupes):
             for m in g:
                 texte = m.contenu if isinstance(m.contenu, str) else None
                 if (
+                    m.role == "tool"
+                    and m.id_appel in relues
+                    and texte is not None
+                    and not texte.startswith((_PREFIXE_LECTURE_ELIDEE, "[résultat archivé"))
+                ):
+                    # Même fichier, même plage, relu depuis : l'ancienne sortie est en double.
+                    ref = await self._archiver(texte, regles)
+                    if ref:
+                        archives.append(ref)
+                    m = m.model_copy(
+                        update={
+                            "contenu": f"{_PREFIXE_LECTURE_ELIDEE} par une relecture plus récente "
+                            f"de {relues[m.id_appel]} {_reference(ref)}]"
+                        }
+                    )
+                elif (
                     i in anciens
                     and m.role == "tool"
                     and texte is not None
-                    and not texte.startswith("[résultat archivé")
+                    and not texte.startswith(("[résultat archivé", _PREFIXE_LECTURE_ELIDEE))
                     and not _est_competence(m)
                     and self._compter_texte(texte) > taille
                 ):
@@ -331,7 +465,8 @@ class CompacteurModele:
                         }
                     )
                 sortie.append(m)
-        return ResultatCompaction(messages=sortie, archives=archives, retires=len(archives))
+        retires = sum(1 for a, b in zip(contexte, sortie, strict=True) if a is not b)
+        return ResultatCompaction(messages=sortie, archives=archives, retires=retires)
 
     async def compacter(
         self, contexte: Sequence[MessageModele], regles: dict[str, Any]
@@ -373,24 +508,38 @@ class CompacteurModele:
             return ResultatCompaction(messages=list(contexte))
 
         consigne = "\n".join(_texte(m) for m in prefixe if m.role == "user")
-        corps = "\n\n".join(
-            f'<element numero="{n}">\n{_rendu(autres[i])}\n</element>'
-            for n, i in enumerate(candidats, start=1)
-        )
         anciens = "\n".join(_texte(g[0]) for g in resumes)
-        demande = f"<consigne>\n{consigne}\n</consigne>\n"
+        entete = f"<consigne>\n{_borner(consigne, 4 * RESUME_MAX_CARACTERES)}\n</consigne>\n"
         if anciens:
-            demande += f"<resumes_precedents>\n{anciens}\n</resumes_precedents>\n"
-        demande += f"<elements>\n{corps}\n</elements>"
-        appel = await self._generateur.generer_pour_role(
-            Role.COMPACTION,
-            [
-                MessageModele(role="system", contenu=CONSIGNES_COMPACTION),
-                MessageModele(role="user", contenu=demande),
-            ],
-            agent=self._agent,
-        )
-        resume, decisions = _lire_decisions(appel.reponse.contenu)
+            entete += f"<resumes_precedents>\n{anciens}\n</resumes_precedents>\n"
+        maximum = int(regles.get("element_max_caracteres", 1500))
+        rendus = [_rendu_borne(autres[i], maximum) for i in candidats]
+        lots = self._lots(rendus, entete, regles)
+
+        resumes_lots: list[str] = []
+        decisions: dict[int, tuple[str, str]] = {}
+        modele: str | None = None
+        for lot in lots:
+            corps = "\n\n".join(
+                f'<element numero="{n}">\n{rendus[k]}\n</element>'
+                for n, k in enumerate(lot, start=1)
+            )
+            try:
+                resume_lot, decisions_lot, modele = await self._demander(
+                    f"{entete}<elements>\n{corps}\n</elements>"
+                )
+            except Exception as exc:
+                if not resumes_lots and not decisions:
+                    raise
+                # Les lots déjà décidés s'appliquent ; les autres éléments restent.
+                signaler("compaction.lot", statut=StatutEvenement.ERREUR, erreur=str(exc))
+                break
+            if resume_lot:
+                resumes_lots.append(resume_lot)
+            for n, k in enumerate(lot, start=1):
+                if n in decisions_lot:
+                    decisions[k + 1] = decisions_lot[n]
+        resume = "\n".join(resumes_lots)
 
         retires: set[int] = set()
         modifies: dict[int, list[MessageModele]] = {}
@@ -441,7 +590,7 @@ class CompacteurModele:
             if decision == "resumer" and texte:
                 resumes_elements.append(f"- {texte} {_reference(ref)}")
         if not nb_retires and not resume:
-            return ResultatCompaction(messages=list(contexte), modele=appel.modele)
+            return ResultatCompaction(messages=list(contexte), modele=modele)
         texte_resume = resume
         if resumes_elements:
             texte_resume += "\n" + "\n".join(resumes_elements)
@@ -451,8 +600,78 @@ class CompacteurModele:
             messages=[*prefixe, message, *gardes],
             archives=[r.removeprefix("[archive:").removesuffix("]") for r in references],
             retires=nb_retires,
-            modele=appel.modele,
+            modele=modele,
         )
+
+    def _lots(self, rendus: Sequence[str], entete: str, regles: dict[str, Any]) -> list[list[int]]:
+        """Indices des éléments par lot, les plus anciens d'abord, à la taille de la fenêtre.
+
+        Au-delà de :data:`LOTS_MAX` lots, les éléments restants sont gardés (issue #120).
+        """
+        fenetre = self._fenetre() if self._fenetre is not None else None
+        fenetre = fenetre or int(regles.get("fenetre_par_defaut", 128_000))
+        fixe = self._compter_texte(CONSIGNES_COMPACTION) + self._compter_texte(entete)
+        budget = max(1, int(fenetre * PART_FENETRE_LOT) - fixe)
+        lots: list[list[int]] = [[]]
+        taille = 0
+        for k, rendu in enumerate(rendus):
+            cout = self._compter_texte(rendu) + 12
+            if lots[-1] and taille + cout > budget:
+                if len(lots) >= LOTS_MAX:
+                    break
+                lots.append([])
+                taille = 0
+            lots[-1].append(k)
+            taille += cout
+        return lots
+
+    async def _demander(self, demande: str) -> tuple[str, dict[int, tuple[str, str]], str | None]:
+        """Un appel au rôle « compaction », redemandé une fois si la réponse est illisible ou
+        si un résumé a la forme d'une réplique de chat ; ce résumé est alors écarté."""
+        messages = [
+            MessageModele(role="system", contenu=CONSIGNES_COMPACTION),
+            MessageModele(role="user", contenu=demande),
+        ]
+        for essai in (1, 2):
+            appel = await self._generateur.generer_pour_role(
+                Role.COMPACTION, messages, agent=self._agent
+            )
+            brut = appel.reponse.contenu
+            try:
+                resume, decisions = _lire_decisions(brut)
+            except ErreurPermanente:
+                if essai == 2:
+                    raise
+                correction = (
+                    "Ta réponse n'est pas un objet JSON lisible. Réponds uniquement par l'objet "
+                    "JSON demandé, sans texte autour."
+                )
+            else:
+                textes = [resume, *(t for _, t in decisions.values())]
+                if not any(resume_conversationnel(t) for t in textes):
+                    return resume, decisions, appel.modele
+                if essai == 2:
+                    signaler("compaction.resume_rejete", essais=2)
+                    propres = {
+                        n: (d, "" if resume_conversationnel(t) else t)
+                        for n, (d, t) in decisions.items()
+                    }
+                    return (
+                        "" if resume_conversationnel(resume) else resume,
+                        propres,
+                        appel.modele,
+                    )
+                correction = (
+                    "Tes résumés ressemblent à une réplique de chat. Écris des mémos factuels "
+                    "à la troisième personne (fait, décidé, reste à faire), sans t'adresser à "
+                    "quiconque ni poser de question, et réponds uniquement par l'objet JSON."
+                )
+            messages = [
+                *messages,
+                MessageModele(role="assistant", contenu=str(brut)),
+                MessageModele(role="user", contenu=correction),
+            ]
+        raise AssertionError("inaccessible")  # pragma: no cover
 
 
 def _lire_decisions(texte: str) -> tuple[str, dict[int, tuple[str, str]]]:
@@ -487,6 +706,8 @@ Compteur = Callable[[Sequence[MessageModele], dict[str, Any]], Awaitable[tuple[i
 class _Mesure:
     tokens: int
     seuil: int
+    #: Cible basse visée une fois le seuil franchi (hystérésis, ADR 0086).
+    cible: int
 
 
 class Compaction:
@@ -517,11 +738,12 @@ class Compaction:
         else:
             tokens = estimer_messages(messages)
         c = self.config
+        rapport = min(c.cible_pourcentage, c.seuil_pourcentage) / c.seuil_pourcentage
         if c.seuil_tokens is not None:
             seuil = c.seuil_tokens
         else:
             seuil = int((fenetre or c.fenetre_par_defaut) * c.seuil_pourcentage / 100)
-        return _Mesure(tokens, seuil)
+        return _Mesure(tokens, seuil, int(seuil * rapport))
 
     def regles(self, contexte: dict[str, Any]) -> dict[str, Any]:
         return self.config.model_dump() | contexte
@@ -529,7 +751,12 @@ class Compaction:
     async def reduire(
         self, messages: Sequence[MessageModele], contexte: dict[str, Any]
     ) -> list[MessageModele]:
-        """Contexte sous le seuil, ou inchangé s'il y est déjà. Ne lève pas."""
+        """Contexte inchangé s'il est sous le seuil ; sinon ramené sous la cible basse.
+
+        L'écart entre seuil et cible (hystérésis) laisse l'historique identique pendant
+        plusieurs tours après une compaction, au lieu de retoucher un ancien message à chaque
+        tour et d'invalider le cache de prompt du fournisseur (ADR 0086). Ne lève pas.
+        """
         mesure = await self._mesurer(messages, contexte)
         if mesure.tokens <= mesure.seuil:
             return list(messages)
@@ -540,7 +767,9 @@ class Compaction:
         archives: list[str] = []
         retires = 0
         modele: str | None = None
-        with span("compaction.reduire", tokens_avant=avant, seuil=mesure.seuil) as s:
+        with span(
+            "compaction.reduire", tokens_avant=avant, seuil=mesure.seuil, cible=mesure.cible
+        ) as s:
             if self._compacteur is not None:
                 for nom in ("micro", "modele"):
                     try:
@@ -561,18 +790,18 @@ class Compaction:
                     modele = r.modele or modele
                     etapes.append(nom)
                     mesure = await self._mesurer(actuels, contexte)
-                    if mesure.tokens <= mesure.seuil:
+                    if mesure.tokens <= mesure.cible:
                         break
-            if mesure.tokens > mesure.seuil:
+            if mesure.tokens > mesure.cible:
 
                 async def compter(ms: Sequence[MessageModele]) -> int:
                     return (await self._mesurer(ms, contexte)).tokens
 
                 try:
-                    r = await tronquer(actuels, mesure.seuil, compter, self._archiver, regles)
+                    r = await tronquer(actuels, mesure.cible, compter, self._archiver, regles)
                 except Exception as exc:  # archive indisponible : tronquer quand même
                     signaler("compaction.archive", statut=StatutEvenement.ERREUR, erreur=str(exc))
-                    r = await tronquer(actuels, mesure.seuil, compter, _sans_archive, regles)
+                    r = await tronquer(actuels, mesure.cible, compter, _sans_archive, regles)
                 actuels, archives = r.messages, archives + r.archives
                 retires += r.retires
                 etapes.append("troncature")
@@ -580,7 +809,8 @@ class Compaction:
             s.definir(tokens_apres=mesure.tokens, etapes=etapes, retires=retires)
         signaler(
             "compaction.journal", tokens_avant=avant, tokens_apres=mesure.tokens,
-            seuil=mesure.seuil, etapes=etapes, retires=retires, archives=archives,
+            seuil=mesure.seuil, cible=mesure.cible, etapes=etapes, retires=retires,
+            archives=archives,
             modele=modele,
         )  # fmt: skip
         return actuels

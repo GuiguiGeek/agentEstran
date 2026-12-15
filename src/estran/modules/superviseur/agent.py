@@ -30,7 +30,12 @@ from estran.core.alertes import EVENEMENTS_ALERTES
 from estran.core.appel_modeles import AppelModeles, FabriqueFournisseur
 from estran.core.boucle import BoucleAgentique, ProfilModele, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete, charger_budgets
-from estran.core.compaction import ArchiveMemoire, CompacteurModele, Compaction
+from estran.core.compaction import (
+    ArchiveMemoire,
+    CompacteurModele,
+    Compaction,
+    fenetre_compaction,
+)
 from estran.core.competences import CatalogueCompetences, OutilCompetence
 from estran.core.config import ConfigEstran
 from estran.core.coordination import Coordinateur, outils_coordination
@@ -457,7 +462,12 @@ def assembler(
         return await appel.compter_pour_niveau(niveau, messages, agent)
 
     compaction = Compaction(
-        instrumenter(CompacteurModele(generateur, archive, agent=agent), Compacteur),
+        instrumenter(
+            CompacteurModele(
+                generateur, archive, agent=agent, fenetre=fenetre_compaction(appel, agent)
+            ),
+            Compacteur,
+        ),
         archive,
         config.compaction,
         compteur=compter,

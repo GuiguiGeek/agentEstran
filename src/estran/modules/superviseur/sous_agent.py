@@ -27,7 +27,7 @@ from typing import Any
 from estran.core.appel_modeles import AppelModeles, ResultatAppel
 from estran.core.boucle import BoucleAgentique, ValidateurModele
 from estran.core.budgets import ConfigBudgets, GardienBudgets, GenerateurBudgete
-from estran.core.compaction import CompacteurModele, Compaction
+from estran.core.compaction import CompacteurModele, Compaction, fenetre_compaction
 from estran.core.config import ConfigEstran
 from estran.core.evenements import bus_du_processus, definir_bus, instrumenter
 from estran.core.multi_agents import ConfigAgents
@@ -196,7 +196,13 @@ async def executer_mission(
 
         compaction = Compaction(
             instrumenter(
-                CompacteurModele(generateur, archiver_local, agent=mission.parent), Compacteur
+                CompacteurModele(
+                    generateur,
+                    archiver_local,
+                    agent=mission.parent,
+                    fenetre=fenetre_compaction(appel, mission.parent),
+                ),
+                Compacteur,
             ),
             archiver_local,
             config.compaction,

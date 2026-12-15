@@ -131,12 +131,14 @@ memoire:
 compaction:
   seuil_pourcentage: 60             # de la fenêtre du modèle actif…
   seuil_tokens: null                # … ou un seuil fixe en tokens, prioritaire s'il est donné
+  cible_pourcentage: 45             # seuil franchi : compacter d'un coup jusqu'à 45 % (cache)
   fenetre_par_defaut: 128000        # fenêtre supposée si le modèle est inconnu
   age_micro_tours: 3                # micro-compaction : résultats d'outils de plus de 3 tours…
   taille_micro_tokens: 400          # … et de plus de 400 tokens, archivés et résumés
   extrait_caracteres: 300           # extrait gardé à la place d'un résultat archivé
   thinkings_conserves: 10           # derniers raisonnements gardés tels quels
   tours_recents: 2                  # derniers tours jamais compactés
+  element_max_caracteres: 1500      # longueur max. de chaque message envoyé au compacteur
 
 # Compétences approuvées (étape 2.6) : seules leurs descriptions sont dans les consignes,
 # l'agent charge le contenu complet avec l'outil « competence ».
