@@ -762,3 +762,45 @@ def test_des_competences_indisponibles_ne_cassent_pas_la_boucle(banc: Banc) -> N
     resultat = run(banc.boucle(modele, competences=competences).executer_une_carte())
     assert resultat is not None and resultat.statut is StatutBoucle.TERMINEE
     assert "<competences>" not in str(modele.recus[0][0].contenu)
+
+
+def test_reprise_apres_approbation_ne_recompte_pas_appel_deja_fait(banc: Banc) -> None:
+    lire = FauxOutil("lire")
+    publier = FauxOutil("publier", risque="ecriture")
+    id_carte = banc.carte()
+    config = ConfigBoucle(bail_s=60, repetitions_identiques_max=3)
+    # Tour 1 : lire(f="a") (1re fois). Tour 2 : lire(f="a") déjà fait puis publier (en attente).
+    modele = FauxModele(
+        [
+            outils(appel("lire", 0, f="a")),
+            outils(appel("lire", 1, f="a"), appel("publier", 2, page="x")),
+        ]
+    )
+    suspendue = run(banc.boucle(modele, outils=[lire, publier], config=config).executer_une_carte())
+    assert suspendue is not None and suspendue.statut is StatutBoucle.SUSPENDUE
+    assert len(lire.executions) == 2 and publier.executions == []
+
+    # Reprise après approbation : lire #1 est déjà FAITE (ne doit pas être recompté),
+    # puis un 3e tour avec lire(f="a") ne doit pas déclencher de faux coupe-circuit.
+    run(banc.kanban().transitionner(id_carte, E.EN_COURS, acteur=Acteur.PROPRIETAIRE))
+    suite = FauxModele([outils(appel("lire", 3, f="a")), finale("Terminé.")])
+    fin = run(banc.boucle(suite, outils=[lire, publier], config=config).executer_une_carte())
+    assert fin is not None and fin.statut is StatutBoucle.TERMINEE
+    assert not fin.coupe_circuit
+    assert len(lire.executions) == 3 and len(publier.executions) == 1
+
+
+def test_tours_max_recupere_dernier_texte_non_vide(banc: Banc) -> None:
+    validateur = FauxValidateur()
+    modele = FauxModele(
+        [
+            outils(appel("lire", 0, n=0), texte="Analyse utile."),
+            outils(appel("lire", 1, n=1), texte=""),
+        ]
+    )
+    banc.carte()
+    config = ConfigBoucle(bail_s=60, tours_max=2)
+    boucle = banc.boucle(modele, outils=[FauxOutil("lire")], validateur=validateur, config=config)
+    fin = run(boucle.executer_une_carte())
+    assert fin is not None and fin.statut is StatutBoucle.TERMINEE
+    assert validateur.recus[0][1] == "Analyse utile."

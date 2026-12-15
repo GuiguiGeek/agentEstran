@@ -1127,10 +1127,25 @@ class BoucleAgentique:
             if etat.reponse_en_attente is None:
                 if etat.rang >= self._tours_max(etat):
                     etat.fin_tours = "tours_max"
-                    etat.resultat = next(
-                        (m.contenu for m in reversed(etat.messages)
-                         if m.role == "assistant" and isinstance(m.contenu, str)), "",
-                    )  # fmt: skip
+                    dernier_texte = next(
+                        (
+                            m.contenu
+                            for m in reversed(etat.messages)
+                            if m.role == "assistant"
+                            and isinstance(m.contenu, str)
+                            and m.contenu.strip()
+                        ),
+                        "",
+                    )
+                    if etat.texte_tronque:
+                        etat.resultat = (
+                            etat.texte_tronque
+                            if dernier_texte and etat.texte_tronque.endswith(dernier_texte)
+                            else etat.texte_tronque + dernier_texte
+                        )
+                        etat.texte_tronque = ""
+                    else:
+                        etat.resultat = dernier_texte
                     await self._point(id_boucle, EtapeBoucle.TOURS, etat)
                     return
                 await self._renouveler(carte)
@@ -1338,9 +1353,6 @@ class BoucleAgentique:
         if not isinstance(arguments, dict):
             etat.erreurs_outils += 1
             return f"Erreur : paramètres illisibles pour « {nom} » (objet JSON attendu)."
-        motif = detecteur.observer_appel(nom, arguments)
-        if motif is not None:
-            raise _Arret(f"Coupe-circuit : {motif}.", coupe_circuit=True)
 
         cle = cle_idempotence(id_boucle, rang, index, nom, arguments)
         description = self._descriptions[nom]
@@ -1360,6 +1372,10 @@ class BoucleAgentique:
             return _tronquer(await self._journal.lire_resultat(action.id) or "", maximum, action.id)
         if action.statut is StatutAction.ECHOUEE:
             return "Erreur : " + (await self._journal.lire_resultat(action.id) or "échec")
+
+        motif = detecteur.observer_appel(nom, arguments)
+        if motif is not None:
+            raise _Arret(f"Coupe-circuit : {motif}.", coupe_circuit=True)
         if action.statut is StatutAction.INCONNUE:
             if isinstance(outil, OutilVerifiable):
                 constat = await outil.verifier(arguments, ctx)

@@ -606,7 +606,10 @@ class RepartiteurDemo:
         if "pilote d'Estran" not in messages[0].contenu:
             contenu = json.dumps(confier, ensure_ascii=False)
             return ResultatAppel(reponse=ReponseModele(contenu=contenu), modele="demo")
-        demande = messages[-1].contenu.lower()
+        brut = str(messages[-1].contenu)
+        if "<demande>" in brut:
+            brut = brut.rpartition("<demande>")[2].partition("</demande>")[0]
+        demande = brut.lower()
         if "chaque" in demande:
             reponse: dict[str, Any] = {
                 "reponse": "Je propose une tâche planifiée chaque lundi à 9 h.",

@@ -60,8 +60,10 @@ ETATS_EN_COURS = frozenset(
 )
 #: Longueur d'un livrable repris dans le contexte d'une nouvelle tâche.
 LONGUEUR_CONTEXTE_LIVRABLE = 1500
-#: Messages du propriétaire repris dans ce contexte, les plus récents.
-MESSAGES_CONTEXTE = 6
+#: Nombre maximal d'échanges récents examinés pour le contexte de conversation.
+ECHANGES_CONTEXTE = 12
+#: Plafond total en caractères du bloc de contexte produit.
+LONGUEUR_CONTEXTE_MAX = 8000
 PREFIXE_DECLENCHEUR = "declencheur:"
 
 
@@ -85,28 +87,44 @@ class ModificationConversation(BaseModel):
 
 
 def contexte_conversation(
-    conversation: Conversation, echanges: list[Echange], livrables: dict[str, str]
+    conversation: Conversation,
+    echanges: list[Echange],
+    livrables: dict[str, str],
+    *,
+    limite_echanges: int = ECHANGES_CONTEXTE,
+    longueur_max: int = LONGUEUR_CONTEXTE_MAX,
 ) -> str:
-    """Rappel des échanges précédents, ajouté aux consignes d'une nouvelle tâche."""
+    """Rappel borné des échanges précédents, transmis au pilotage et aux nouvelles tâches."""
     lignes: list[str] = []
-    textes = [e for e in echanges if e.nature == "texte"][-MESSAGES_CONTEXTE:]
-    for e in echanges:
-        if e in textes:
-            lignes.append(f"- Le propriétaire : {e.texte.strip()}")
-        elif e.nature == "tache" and e.carte and livrables.get(e.carte):
-            titre = e.donnees.get("titre") or "tâche"
-            texte = livrables[e.carte]
-            if len(texte) > LONGUEUR_CONTEXTE_LIVRABLE:
-                texte = texte[:LONGUEUR_CONTEXTE_LIVRABLE].rstrip() + " …"
-            lignes.append(f"- Résultat de « {titre} » ({e.agent}) :\n{texte}")
+    for e in echanges[-limite_echanges:]:
+        if e.nature == "texte" and e.texte:
+            lignes.append(f"- Propriétaire : {e.texte.strip()}")
         elif e.nature == "reponse" and e.texte:
             lignes.append(f"- Estran : {e.texte.strip()}")
+        elif e.nature == "bilan" and e.texte:
+            lignes.append(f"- Actions exécutées : {e.texte.strip()}")
+        elif e.nature == "tache" and e.carte:
+            titre = e.donnees.get("titre") or "tâche"
+            livrable = livrables.get(e.carte)
+            if livrable:
+                if len(livrable) > LONGUEUR_CONTEXTE_LIVRABLE:
+                    livrable = livrable[:LONGUEUR_CONTEXTE_LIVRABLE].rstrip() + " …"
+                lignes.append(f"- Résultat de « {titre} » ({e.agent}) :\n{livrable}")
+            else:
+                lignes.append(f"- Tâche confiée à {e.agent} : « {titre} » (sans livrable final)")
     if not lignes:
         return ""
-    return (
-        f"Contexte de la conversation « {conversation.titre} » (échanges précédents) :\n"
-        + "\n".join(lignes)
-    )
+    entete = f"Contexte de la conversation « {conversation.titre} » (échanges précédents) :\n"
+    selection: list[str] = []
+    total = len(entete)
+    for ligne in reversed(lignes):
+        ajout = len(ligne) + (1 if selection else 0)
+        if selection and total + ajout > longueur_max:
+            break
+        selection.append(ligne)
+        total += ajout
+    selection.reverse()
+    return entete + "\n".join(selection)
 
 
 def ajouter_routes_conversations(app: FastAPI, contexte: Any, pilotage: Pilotage) -> None:
@@ -115,6 +133,7 @@ def ajouter_routes_conversations(app: FastAPI, contexte: Any, pilotage: Pilotage
 
     signatures: dict[str, tuple[int, int]] = {}
     verrou = asyncio.Lock()
+    verrous_actions: dict[str, asyncio.Lock] = {}
 
     async def rattacher() -> None:
         """Rattache à une conversation chaque carte du propriétaire créée hors de l'accueil :
@@ -253,9 +272,25 @@ def ajouter_routes_conversations(app: FastAPI, contexte: Any, pilotage: Pilotage
                     return
 
         # 2. Nouvelle demande : réponse, actions proposées, et tâche confiée aussitôt.
+        livrables: dict[str, str] = {}
+        for e in precedents[-ECHANGES_CONTEXTE:]:
+            if e.nature == "tache" and e.agent and e.carte:
+                livrables.update(
+                    await asyncio.to_thread(
+                        vues.livrables_cartes,
+                        contexte.dossier,
+                        e.agent,
+                        [e.carte],
+                        LONGUEUR_CONTEXTE_LIVRABLE,
+                    )
+                )
+        rappel = contexte_conversation(conversation, precedents, livrables)
         try:
             resultat = await pilotage.analyser(
-                texte, agent_prefere=agent_force or (suite[0].agent if suite else None)
+                texte,
+                historique=rappel,
+                agent_force=agent_force,
+                agent_precedent=suite[0].agent if suite else None,
             )
         except HTTPException as exc:
             await reg.ajouter(conversation.id, "estran", "reponse", str(exc.detail),
@@ -270,19 +305,6 @@ def ajouter_routes_conversations(app: FastAPI, contexte: Any, pilotage: Pilotage
                 donnees={"actions": actions, "modele": resultat.get("modele")},
             )  # fmt: skip
         if proposition:
-            livrables: dict[str, str] = {}
-            for e in precedents:
-                if e.nature == "tache" and e.agent and e.carte:
-                    livrables.update(
-                        await asyncio.to_thread(
-                            vues.livrables_cartes,
-                            contexte.dossier,
-                            e.agent,
-                            [e.carte],
-                            LONGUEUR_CONTEXTE_LIVRABLE,
-                        )
-                    )
-            rappel = contexte_conversation(conversation, precedents, livrables)
             agent = proposition["agent"]
             try:
                 carte = await creer_carte(agent, proposition, rappel)
@@ -349,6 +371,9 @@ def ajouter_routes_conversations(app: FastAPI, contexte: Any, pilotage: Pilotage
         texte = demande.texte.strip()
         if not texte:
             raise HTTPException(422, "Le message est vide.")
+        agent_force = (demande.agent or "").strip() or None
+        if agent_force and agent_force not in contexte.dossier.agents_existants():
+            raise HTTPException(404, f"Agent inconnu : {agent_force}")
         conversation = await registre().creer(titre_de(texte))
         await envoyer(conversation, demande)
         return await detail(conversation.id)
@@ -384,22 +409,34 @@ def ajouter_routes_conversations(app: FastAPI, contexte: Any, pilotage: Pilotage
 
     @app.post("/api/conversations/{id_conversation}/actions")
     async def actions(id_conversation: str, a_faire: ActionsAFaire) -> dict[str, Any]:
-        reg = registre()
-        echanges = {e.id: e for e in await reg_echanges(id_conversation)}
-        source = echanges.get(a_faire.echange)
-        if source is None or source.nature != "reponse":
-            raise HTTPException(404, "Réponse introuvable dans cette conversation.")
-        if source.donnees.get("faites"):
-            raise HTTPException(409, "Ces actions ont déjà été traitées.")
-        resultats = await pilotage.faire(a_faire.actions)
-        await reg.modifier_echange(source.id, donnees={"faites": True})
-        faites = sum(1 for r in resultats if r.get("ok"))
-        await reg.ajouter(
-            id_conversation, "estran", "bilan",
-            f"{faites} action{'s' if faites > 1 else ''} faite{'s' if faites > 1 else ''} "
-            f"sur {len(resultats)}.",
-            donnees={"resultats": resultats, "reponse": source.id},
-        )  # fmt: skip
+        verrou_conv = verrous_actions.setdefault(id_conversation, asyncio.Lock())
+        async with verrou_conv:
+            reg = registre()
+            echanges = {e.id: e for e in await reg_echanges(id_conversation)}
+            source = echanges.get(a_faire.echange)
+            if source is None or source.nature != "reponse":
+                raise HTTPException(404, "Réponse introuvable dans cette conversation.")
+            if source.donnees.get("faites"):
+                raise HTTPException(409, "Ces actions ont déjà été traitées.")
+            proposees = [
+                (a.get("action"), a.get("parametres"))
+                for a in source.donnees.get("actions") or []
+                if isinstance(a, dict)
+            ]
+            for action in a_faire.actions:
+                if (action.action, action.parametres) not in proposees:
+                    raise HTTPException(
+                        422, f"Action non proposée dans cette réponse : {action.action}"
+                    )
+            resultats = await pilotage.faire(a_faire.actions)
+            await reg.modifier_echange(source.id, donnees={"faites": True})
+            faites = sum(1 for r in resultats if r.get("ok"))
+            await reg.ajouter(
+                id_conversation, "estran", "bilan",
+                f"{faites} action{'s' if faites > 1 else ''} faite{'s' if faites > 1 else ''} "
+                f"sur {len(resultats)}.",
+                donnees={"resultats": resultats, "reponse": source.id},
+            )  # fmt: skip
         return await detail(id_conversation)
 
     async def reg_echanges(id_conversation: str) -> list[Echange]:

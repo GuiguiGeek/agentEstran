@@ -60,6 +60,11 @@ __all__ = [
 ]
 
 BALISE_COMPACTION = "<compaction>"
+#: Taille maximale (en caractères) du texte fusionné dans un bloc ``<compaction>``.
+RESUME_MAX_CARACTERES = 4000
+#: Longueur minimale d'un résultat d'outil pour être compacté même si son tour assistant
+#: fait partie des ``thinkings_conserves``.
+OUTIL_COMPACTABLE_MIN = 200
 _MOTIF_OBJET = re.compile(r"\{[\s\S]*\}")
 
 CONSIGNES_COMPACTION = """\
@@ -190,18 +195,30 @@ def _message_resume(resume: str, references: Sequence[str]) -> MessageModele:
 
 
 def _fusionner_resumes(
-    anciens: Sequence[list[MessageModele]], resume: str, references: Sequence[str]
+    anciens: Sequence[list[MessageModele]],
+    resume: str,
+    references: Sequence[str],
+    *,
+    max_caracteres: int = RESUME_MAX_CARACTERES,
 ) -> MessageModele:
-    """Un seul message de résumé : les résumés précédents y sont repris en tête."""
+    """Un seul message de résumé borné : les résumés précédents sont repris en tête."""
     textes = []
     for g in anciens:
         brut = str(g[0].contenu)
         interieur = brut.removeprefix(BALISE_COMPACTION).removesuffix("</compaction>").strip()
         interieur = interieur.removeprefix("Résumé de ce qui a été compacté :").strip()
-        textes.append(interieur)
+        if interieur:
+            textes.append(interieur)
     if resume.strip():
         textes.append(resume.strip())
-    return _message_resume("\n".join(textes), references)
+    fusionne = "\n".join(textes)
+    if len(fusionne) > max_caracteres:
+        queue = fusionne[-(max_caracteres - 2) :]
+        coupe = queue.find("\n")
+        if 0 < coupe < len(queue) // 2:
+            queue = queue[coupe + 1 :]
+        fusionne = "…\n" + queue.lstrip()
+    return _message_resume(fusionne, references)
 
 
 def _note_troncature(nombre: int, ref: str | None) -> MessageModele:
@@ -233,15 +250,24 @@ async def tronquer(
     epingles = [g for g in groupes if not _est_resume(g) and _epingle(g)]
     autres = [g for g in groupes if not _est_resume(g) and not _epingle(g)]
     fixes = [*prefixe, *(m for r in resumes for m in r), *(m for e in epingles for m in e)]
-    gardes: list[list[MessageModele]] = []
+    n = len(autres)
+    if n <= 1:
+        return ResultatCompaction(messages=list(messages))
     # La note de troncature compte dans le budget : une référence d'archive a ~40 caractères.
-    provisoire = _note_troncature(len(autres), "0" * 26)
-    for g in reversed(autres):
-        essai = [*fixes, provisoire, *(m for x in [g, *gardes] for m in x)]
-        if gardes and await compter(essai) > budget:
-            break
-        gardes.insert(0, g)
-    retires = autres[: len(autres) - len(gardes)]
+    provisoire = _note_troncature(n, "0" * 26)
+    # Recherche dichotomique du nombre maximal ``meilleur`` d'éléments récents qui tiennent
+    # dans le budget (au moins le dernier est toujours conservé).
+    bas, haut, meilleur = 2, n, 1
+    while bas <= haut:
+        milieu = (bas + haut) // 2
+        essai = [*fixes, provisoire, *(m for x in autres[n - milieu :] for m in x)]
+        if await compter(essai) <= budget:
+            meilleur = milieu
+            bas = milieu + 1
+        else:
+            haut = milieu - 1
+    gardes = autres[n - meilleur :]
+    retires = autres[: n - meilleur]
     if not retires:
         return ResultatCompaction(messages=list(messages))
     texte = "\n\n".join(_rendu(g) for g in retires)
@@ -320,7 +346,29 @@ class CompacteurModele:
         proteges = set(range(max(0, len(autres) - recents), len(autres)))
         assistants = [i for i, g in enumerate(autres) if g[0].role == "assistant"]
         thinkings = set(assistants[max(0, len(assistants) - n_thinkings) :])
-        candidats = [i for i in range(len(autres)) if i not in proteges and not _epingle(autres[i])]
+
+        def _outils_compactables(groupe: Sequence[MessageModele]) -> list[int]:
+            return [
+                idx
+                for idx, m in enumerate(groupe)
+                if m.role == "tool"
+                and isinstance(m.contenu, str)
+                and not m.contenu.startswith("[résultat archivé")
+                and not _est_competence(m)
+                and len(m.contenu) > OUTIL_COMPACTABLE_MIN
+            ]
+
+        candidats = [
+            i
+            for i in range(len(autres))
+            if i not in proteges
+            and not _epingle(autres[i])
+            and (
+                i not in thinkings
+                or autres[i][0].role != "assistant"
+                or bool(_outils_compactables(autres[i]))
+            )
+        ]
         if not candidats:
             return ResultatCompaction(messages=list(contexte))
 
@@ -344,34 +392,65 @@ class CompacteurModele:
         )
         resume, decisions = _lire_decisions(appel.reponse.contenu)
 
-        retires: list[int] = []
+        retires: set[int] = set()
+        modifies: dict[int, list[MessageModele]] = {}
+        nb_retires = 0
         resumes_elements: list[str] = []
         references: list[str] = []
         for n, i in enumerate(candidats, start=1):
             decision, texte = decisions.get(n, ("garder", ""))
-            if i in thinkings and autres[i][0].role == "assistant" and decision != "garder":
-                # Les N derniers raisonnements restent, sauf leurs résultats volumineux déjà
-                # micro-compactés (EF-CMP-05).
-                continue
             if decision not in ("resumer", "retirer"):
+                continue
+            if i in thinkings and autres[i][0].role == "assistant":
+                # Les N derniers raisonnements assistant restent (EF-CMP-05), mais leurs
+                # résultats d'outils volumineux hors tours récents sont archivés/compactés.
+                a_compacter = set(_outils_compactables(autres[i]))
+                if not a_compacter:
+                    continue
+                nouveau_groupe: list[MessageModele] = []
+                refs_groupe: list[str] = []
+                for idx, m in enumerate(autres[i]):
+                    if idx in a_compacter:
+                        brut = str(m.contenu)
+                        ref = await self._archiver(brut, regles)
+                        if ref:
+                            ref_str = _reference(ref)
+                            references.append(ref_str)
+                            refs_groupe.append(ref_str)
+                        else:
+                            ref_str = _reference(None)
+                        contenu_court = (
+                            f"[résultat archivé {ref_str}] {texte}"
+                            if decision == "resumer" and texte
+                            else f"[résultat archivé {ref_str}, {len(brut)} caractères]"
+                        )
+                        nouveau_groupe.append(m.model_copy(update={"contenu": contenu_court}))
+                        nb_retires += 1
+                    else:
+                        nouveau_groupe.append(m)
+                modifies[i] = nouveau_groupe
+                if decision == "resumer" and texte:
+                    ref_note = f" {', '.join(refs_groupe)}" if refs_groupe else ""
+                    resumes_elements.append(f"- {texte}{ref_note}")
                 continue
             ref = await self._archiver(_rendu(autres[i]), regles)
             if ref:
                 references.append(_reference(ref))
-            retires.append(i)
+            retires.add(i)
+            nb_retires += 1
             if decision == "resumer" and texte:
                 resumes_elements.append(f"- {texte} {_reference(ref)}")
-        if not retires and not resume:
+        if not nb_retires and not resume:
             return ResultatCompaction(messages=list(contexte), modele=appel.modele)
         texte_resume = resume
         if resumes_elements:
             texte_resume += "\n" + "\n".join(resumes_elements)
         message = _fusionner_resumes(resumes, texte_resume, references)
-        gardes = [m for i, g in enumerate(autres) if i not in retires for m in g]
+        gardes = [m for i, g in enumerate(autres) if i not in retires for m in modifies.get(i, g)]
         return ResultatCompaction(
             messages=[*prefixe, message, *gardes],
             archives=[r.removeprefix("[archive:").removesuffix("]") for r in references],
-            retires=len(retires),
+            retires=nb_retires,
             modele=appel.modele,
         )
 
