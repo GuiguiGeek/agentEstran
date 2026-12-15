@@ -107,6 +107,110 @@ def test_et_don_03_le_contexte_vit_dans_le_magasin_d_objets(
     assert len(set(MagasinObjets(dossier.objets).lister()) - avant) == 1
 
 
+def _points(dossier: DossierDonnees, id_boucle: str) -> list[tuple[str, str]]:
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(dossier.agent_db(AGENT))) as cnx:
+        return cnx.execute(
+            "SELECT etape, contexte FROM point_reprise WHERE boucle_id = ? ORDER BY id",
+            (id_boucle,),
+        ).fetchall()
+
+
+def test_adr_0079_seuls_les_derniers_points_restent_et_leurs_objets_partent(
+    dossier: DossierDonnees,
+    journal: JournalBoucleSQLite,
+    id_carte: str,
+    id_boucle: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import estran.modules.journal_boucle as module
+
+    monkeypatch.setattr(module, "DELAI_EFFACEMENT_S", 0.0)
+    magasin = MagasinObjets(dossier.objets)
+    avant = set(magasin.lister())
+    for rang in range(1, 6):
+        contexte = {"rang": rang, "gros": "x" * 500}
+        run(
+            journal.ecrire_point(
+                PointReprise(boucle=id_boucle, etape=f"t{rang}", contexte=contexte)
+            )
+        )
+    points = _points(dossier, id_boucle)
+    assert [e for e, _ in points] == ["t4", "t5"]
+    # Les contextes retirés ont quitté le magasin ; les deux gardés y sont.
+    assert set(magasin.lister()) - avant == {c for _, c in points}
+    point = run(journal.dernier_point(id_boucle))
+    assert point is not None and point.contexte["rang"] == 5
+
+    a = datetime(2026, 12, 15, tzinfo=UTC)
+    recu = Recu(carte=id_carte, boucle=id_boucle, statut=StatutBoucle.TERMINEE, debut=a, fin=a)
+    run(journal.cloturer_boucle(id_boucle, StatutBoucle.TERMINEE, recu))
+    assert [e for e, _ in _points(dossier, id_boucle)] == ["t5"]
+    assert run(journal.lire_recu(id_boucle)) == recu
+
+
+def test_adr_0079_effacement_differe_pour_les_points_de_sauvegarde(
+    dossier: DossierDonnees, journal: JournalBoucleSQLite, id_boucle: str
+) -> None:
+    """Un point de sauvegarde copie les bases puis les objets : pas d'effacement immédiat."""
+    magasin = MagasinObjets(dossier.objets)
+    for rang in range(3):
+        contexte = {"rang": rang}
+        run(journal.ecrire_point(PointReprise(boucle=id_boucle, etape="t", contexte=contexte)))
+    assert len(_points(dossier, id_boucle)) == 2
+    (premier,) = [e for _, e in journal._a_effacer]
+    assert magasin.existe(premier)  # retiré de la base, encore dans le magasin
+
+
+def test_adr_0079_contexte_compresse_et_objet_partage_garde(
+    dossier: DossierDonnees, journal: JournalBoucleSQLite, id_boucle: str
+) -> None:
+    contexte = {"texte": "répété " * 2000}
+    for _ in range(4):  # même contexte, même empreinte : l'objet reste référencé
+        run(journal.ecrire_point(PointReprise(boucle=id_boucle, etape="tours",
+                                              contexte=contexte)))  # fmt: skip
+    (_, empreinte), _ = _points(dossier, id_boucle)
+    brut = MagasinObjets(dossier.objets).lire(empreinte)
+    assert len(brut) < 1000  # ~14 000 caractères de JSON compressés
+    point = run(journal.dernier_point(id_boucle))
+    assert point is not None and point.contexte == contexte
+
+
+def test_adr_0079_point_ancien_non_compresse_relu_et_elague_au_demarrage(
+    dossier: DossierDonnees,
+    journal: JournalBoucleSQLite,
+    id_carte: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sqlite3
+    import types
+    from contextlib import closing
+
+    import estran.modules.journal_boucle as module
+
+    boucles = [run(journal.ouvrir_boucle(id_carte, "standard")) for _ in range(2)]
+    # Comme avant l'ADR 0079 : JSON brut, aucun point retiré.
+    with monkeypatch.context() as m:
+        m.setattr(module, "GARDER_POINTS_OUVERTE", 100)
+        m.setattr(module, "zlib", types.SimpleNamespace(compress=lambda d, _n: d))
+        for i, id_boucle in enumerate(boucles):
+            for rang in range(4):
+                point = PointReprise(
+                    boucle=id_boucle, etape="tours", contexte={"b": i, "rang": rang}
+                )
+                run(journal.ecrire_point(point))
+    with closing(sqlite3.connect(dossier.agent_db(AGENT))) as cnx:
+        cnx.execute("UPDATE boucle SET statut = 'terminee' WHERE id = ?", (boucles[0],))
+        cnx.commit()
+    point = run(journal.dernier_point(boucles[1]))
+    assert point is not None and point.contexte == {"b": 1, "rang": 3}
+    assert journal.elaguer_points() == 8 - 1 - 2
+    assert len(_points(dossier, boucles[0])) == 1
+    assert len(_points(dossier, boucles[1])) == 2
+
+
 def test_un_tour_n_est_enregistre_qu_une_fois(journal: JournalBoucleSQLite, id_boucle: str) -> None:
     run(journal.enregistrer_tour(id_boucle, 1, [{"role": "assistant"}], []))
     run(journal.enregistrer_tour(id_boucle, 1, [{"role": "autre"}], []))  # rejeu : sans effet

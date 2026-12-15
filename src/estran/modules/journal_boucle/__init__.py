@@ -14,14 +14,19 @@ ce qui empêche une reprise de refaire ce qui est déjà fait.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import threading
+import time
+import zlib
+from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar, TypeVar
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, delete, exists, func, select
 from sqlalchemy.dialects.sqlite import insert as insert_sqlite
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -39,7 +44,12 @@ from estran.persistance.schema.agent import Action, Boucle, Objet, Tour
 from estran.persistance.schema.agent import PointReprise as LignePoint
 from estran.persistance.schema.socle import maintenant
 
-__all__ = ["TRANSITIONS_ACTION", "JournalBoucleSQLite"]
+__all__ = [
+    "GARDER_POINTS_CLOSE",
+    "GARDER_POINTS_OUVERTE",
+    "TRANSITIONS_ACTION",
+    "JournalBoucleSQLite",
+]
 
 S = StatutAction
 R = TypeVar("R")
@@ -53,6 +63,22 @@ TRANSITIONS_ACTION: dict[StatutAction, frozenset[StatutAction]] = {
     S.FAITE: frozenset(),
     S.ECHOUEE: frozenset(),
 }
+
+
+#: Points de reprise gardés par boucle (ADR 0079) : seul le dernier sert à reprendre, le
+#: précédent couvre un crash pendant l'écriture du suivant. Une boucle close garde le sien
+#: pour l'affichage et les évaluations.
+GARDER_POINTS_OUVERTE = 2
+GARDER_POINTS_CLOSE = 1
+#: Nature et type des contextes de points de reprise, compressés (ADR 0079).
+NATURE_POINT = "point_reprise"
+MEDIA_POINT = "application/json+zlib"
+#: Premier octet d'un flux zlib : un JSON ne commence jamais par lui.
+_ENTETE_ZLIB = 0x78
+#: Délai avant d'effacer du magasin le contexte d'un point retiré : un point de sauvegarde
+#: copie les bases pendant une pause, puis les objets qu'elles citent ; effacer tout de suite
+#: lui retirerait un objet entre les deux (ADR 0079).
+DELAI_EFFACEMENT_S = 3600.0
 
 
 def _json(valeur: Any) -> bytes:
@@ -74,6 +100,9 @@ class JournalBoucleSQLite:
         self._sessions = sessionmaker(bind=self._moteur, expire_on_commit=False)
         self._magasin = MagasinObjets(objets)
         self._horloge = horloge
+        #: Contextes de points retirés, effacés du magasin après ``DELAI_EFFACEMENT_S``.
+        self._a_effacer: deque[tuple[float, str]] = deque()
+        self._verrou_effacement = threading.Lock()
 
     def fermer(self) -> None:
         self._moteur.dispose()
@@ -140,7 +169,27 @@ class JournalBoucleSQLite:
 
     def _dans_transaction(self, operation: Callable[..., R], *args: Any) -> R:
         with self._transaction() as session:
-            return operation(session, *args)
+            resultat = operation(session, *args)
+            a_effacer: set[str] = session.info.pop("objets_a_effacer", set())
+        # Après validation seulement : une transaction annulée garde ses objets.
+        self._effacer_objets(a_effacer)
+        return resultat
+
+    def _effacer_objets(self, nouveaux: set[str]) -> None:
+        """Efface les contextes retirés depuis plus de ``DELAI_EFFACEMENT_S`` (ADR 0079).
+
+        Ceux qu'un redémarrage fait oublier restent dans le magasin, sans référence : une
+        perte de place bornée, jamais un objet manquant pour un point de sauvegarde.
+        """
+        maintenant = time.monotonic()
+        with self._verrou_effacement:
+            self._a_effacer.extend((maintenant, e) for e in sorted(nouveaux))
+            echus: list[str] = []
+            while self._a_effacer and maintenant - self._a_effacer[0][0] >= DELAI_EFFACEMENT_S:
+                echus.append(self._a_effacer.popleft()[1])
+        for e in echus:
+            with contextlib.suppress(OSError):
+                self._magasin.chemin(e).unlink(missing_ok=True)
 
     def _deposer(self, session: Session, donnees: bytes, nature: str, media: str) -> str:
         """Range ``donnees`` dans le magasin et l'inscrit dans la table ``objet``."""
@@ -153,7 +202,12 @@ class JournalBoucleSQLite:
         return e
 
     def _lire_json(self, e: str | None) -> Any:
-        return None if e is None else json.loads(self._magasin.lire(e))
+        if e is None:
+            return None
+        donnees = self._magasin.lire(e)
+        if donnees[:1] == bytes([_ENTETE_ZLIB]):
+            donnees = zlib.decompress(donnees)  # point de reprise compressé (ADR 0079)
+        return json.loads(donnees)
 
     @staticmethod
     def _boucle(session: Session, id_boucle: str) -> Boucle:
@@ -209,8 +263,9 @@ class JournalBoucleSQLite:
 
     def _ecrire_point(self, session: Session, point: PointReprise) -> None:
         self._boucle(session, point.boucle)
-        contexte = self._deposer(session, _json(point.contexte), "point_reprise",
-                                 "application/json")  # fmt: skip
+        contexte = self._deposer(
+            session, zlib.compress(_json(point.contexte), 6), NATURE_POINT, MEDIA_POINT
+        )
         session.add(
             LignePoint(
                 boucle_id=point.boucle,
@@ -219,6 +274,61 @@ class JournalBoucleSQLite:
                 actions_en_cours=list(point.actions_en_cours),
             )
         )
+        session.flush()
+        self._elaguer(session, point.boucle, GARDER_POINTS_OUVERTE)
+
+    def _elaguer(self, session: Session, id_boucle: str, garder: int) -> None:
+        """Ne garde que les ``garder`` derniers points de la boucle (ADR 0079).
+
+        Le contexte d'un point retiré quitte la table ``objet`` et le magasin s'il n'est plus
+        référencé nulle part dans cette base ; le fichier n'est effacé qu'après validation.
+        """
+        anciens = session.execute(
+            select(LignePoint.id, LignePoint.contexte)
+            .where(LignePoint.boucle_id == id_boucle)
+            .order_by(LignePoint.id.desc())
+            .offset(garder)
+        ).all()
+        if not anciens:
+            return
+        session.execute(delete(LignePoint).where(LignePoint.id.in_([a.id for a in anciens])))
+        empreintes = {a.contexte for a in anciens if a.contexte is not None}
+        orphelins = [e for e in sorted(empreintes) if not self._objet_reference(session, e)]
+        if orphelins:
+            session.execute(
+                delete(Objet).where(Objet.empreinte.in_(orphelins), Objet.nature == NATURE_POINT)
+            )
+            session.info.setdefault("objets_a_effacer", set()).update(orphelins)
+
+    @staticmethod
+    def _objet_reference(session: Session, e: str) -> bool:
+        return bool(
+            session.scalar(
+                select(
+                    exists().where(LignePoint.contexte == e)
+                    | exists().where(Tour.messages == e)
+                    | exists().where(Boucle.recu == e)
+                    | exists().where(Action.resultat == e)
+                )
+            )
+        )
+
+    def elaguer_points(self) -> int:
+        """Élague toutes les boucles de la base (au démarrage) ; rend les points retirés."""
+
+        def tout(session: Session) -> int:
+            avant = session.scalar(select(func.count()).select_from(LignePoint)) or 0
+            for id_boucle, statut in session.execute(select(Boucle.id, Boucle.statut)).all():
+                garder = (
+                    GARDER_POINTS_OUVERTE
+                    if statut == StatutBoucle.EN_COURS.value
+                    else GARDER_POINTS_CLOSE
+                )
+                self._elaguer(session, id_boucle, garder)
+            apres = session.scalar(select(func.count()).select_from(LignePoint)) or 0
+            return int(avant - apres)
+
+        return self._dans_transaction(tout)
 
     def _dernier_point(self, session: Session, id_boucle: str) -> PointReprise | None:
         ligne = session.scalar(
@@ -331,6 +441,7 @@ class JournalBoucleSQLite:
         ligne.recu = self._deposer(
             session, _json(recu.model_dump(mode="json")), "recu", "application/json"
         )
+        self._elaguer(session, id_boucle, GARDER_POINTS_CLOSE)
 
     def _lire_recu(self, session: Session, id_boucle: str) -> Recu | None:
         donnees = self._lire_json(self._boucle(session, id_boucle).recu)

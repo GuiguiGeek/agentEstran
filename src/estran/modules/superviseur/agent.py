@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import os
 import queue
 import signal
@@ -366,6 +367,16 @@ def assembler(
         plafond_escalades=routage.plafond_escalades,
     )
     journal_reel = JournalBoucleSQLite(base, dossier.objets)
+    try:  # anciens points de reprise, d'avant la rétention (ADR 0079)
+        retires = journal_reel.elaguer_points()
+        if retires:
+            logging.getLogger("estran.agent").info(
+                "%d ancien(s) point(s) de reprise retiré(s).", retires
+            )
+    except Exception as exc:  # l'élagage ne doit jamais empêcher l'agent de démarrer
+        logging.getLogger("estran.agent").warning(
+            "Élagage des points de reprise impossible : %s", exc
+        )
     memoire_reelle = MemoireSQLite(base, embedder=embedder_partage)
     bible_reelle = BibleSQLite(base)
     curation_reelle = JournalCurationSQLite(base)
