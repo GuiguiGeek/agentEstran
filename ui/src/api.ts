@@ -43,6 +43,12 @@ export type Carte = {
   transitions: string[];
   /** Extrait du livrable de la dernière boucle, pour une carte conclue (ADR 0057). */
   livrable?: string;
+  /** Ce qui se passe, en une ligne (ADR 0083) : « Écrit docs/a.md », « Attend votre accord… ». */
+  resume?: string;
+  /** Fichiers produits encore présents d'une carte terminée (ADR 0084). */
+  fichiers?: string[];
+  /** Carte suivie dans une conversation de l'accueil (ADR 0078). */
+  conversation?: boolean;
 };
 
 export type Kanban = {

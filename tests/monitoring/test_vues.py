@@ -484,6 +484,30 @@ def test_fichiers_produits_telecharges_et_ouverts(
         assert refus.status_code == 404
     assert ouverts == [("app", "rapport.md"), ("dossier", "vague.png")]
 
+    # Carte kanban simplifiée (ADR 0083) : ligne d'action, fichiers d'une carte terminée.
+    from estran.interfaces.types import EtatCarte
+
+    planche = client.get("/api/agents/principal/kanban").json()["cartes"]
+    lue = next(c for c in planche if c["id"] == id_carte)
+    assert lue["resume"] == "Pas encore commencée" and lue["conversation"] is True
+
+    async def lire() -> Carte:
+        kanban = KanbanSQLite(dossier.agent_db("principal"))
+        try:
+            return await kanban.lire(id_carte)
+        finally:
+            kanban.fermer()
+
+    carte = asyncio.run(lire())
+    terminee = carte.model_copy(update={"etat": EtatCarte.TERMINE})
+    en_cours = carte.model_copy(update={"etat": EtatCarte.EN_COURS})
+    assert vues.resumes_cartes(dossier, "principal", [terminee])[id_carte] == {
+        "resume": "Résultat livré", "fichiers": ["rapport.md", "vague.png"],
+    }  # fmt: skip
+    assert vues.resumes_cartes(dossier, "principal", [en_cours])[id_carte]["resume"] == (
+        "Écrit vague.png"
+    )
+
 
 def test_phrases_d_action_en_langage_courant() -> None:
     """ADR 0083 : ce que fait un agent, lisible sans connaître les noms d'outils."""

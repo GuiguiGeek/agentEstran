@@ -101,9 +101,10 @@ test("EF-TDB-06 une carte terminée affiche son détail complet", async ({ page 
   await expect(page.getByRole("article", { name: "Mesurer la recherche RAG" })).toHaveCount(0);
   await page.getByText("Afficher aussi les tâches terminées et annulées").click();
   await expect(
-    page.getByRole("article", { name: "Mesurer la recherche RAG" }).getByText("Rappel à 10 mesuré : 0,86 (cible 0,82)."),
+    page.getByRole("article", { name: "Mesurer la recherche RAG" }).getByText("Résultat livré"),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Détail de « Mesurer la recherche RAG »" }).click();
+  await page.getByRole("button", { name: "Actions de « Mesurer la recherche RAG »" }).click();
+  await page.getByRole("menuitem", { name: "Voir le détail" }).click();
   const fenetre = page.getByRole("dialog", { name: "Détail de « Mesurer la recherche RAG »" });
   // ADR 0057 et 0060 : résultat, tentatives et validations, tours, fichiers, notifications, approbations.
   await expect(fenetre.getByText("Rappel à 10 mesuré : 0,86 (cible 0,82).")).toBeVisible();
@@ -134,7 +135,8 @@ test("fichiers produits : aperçu, ouverture, dossier, téléchargement (ADR 008
   });
   await page.goto("/#/kanban");
   await page.getByText("Afficher aussi les tâches terminées et annulées").click();
-  await page.getByRole("button", { name: "Détail de « Mesurer la recherche RAG »" }).click();
+  await page.getByRole("button", { name: "Actions de « Mesurer la recherche RAG »" }).click();
+  await page.getByRole("menuitem", { name: "Voir le détail" }).click();
   const fenetre = page.getByRole("dialog", { name: "Détail de « Mesurer la recherche RAG »" });
   await fenetre.getByRole("tab", { name: "Fichiers (3)" }).click();
   // Un CSV s'affiche en tableau.

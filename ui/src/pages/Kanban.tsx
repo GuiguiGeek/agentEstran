@@ -8,9 +8,11 @@ import {
   Button,
   Checkbox,
   Dialog,
+  Header,
   Heading,
   Menu,
   MenuItem,
+  MenuSection,
   MenuTrigger,
   Modal,
   ModalOverlay,
@@ -19,7 +21,10 @@ import {
 import { api, LIBELLES_ETATS_CARTE } from "../api";
 import type { Carte, Kanban } from "../api";
 import { Liste } from "../composants/Champs";
-import { BoutonDetail } from "../composants/DetailCarte";
+import { FenetreDetail } from "../composants/DetailCarte";
+import { nomFichier } from "../composants/Fichiers";
+import { Icone } from "../icones/Icone";
+import type { NomIcone } from "../icones/Icone";
 import { NouvelleCarte } from "../composants/NouvelleCarte";
 import { useLargeur } from "../composants/Coquille";
 import { useDirect } from "../direct";
@@ -251,12 +256,6 @@ const OUVERTES_PAR_DEFAUT = ["en_cours", "en_attente_approbation", "bloque"];
 /** Colonnes masquées par défaut : le résultat d'une tâche finie se lit dans sa conversation. */
 const ETATS_FINIS = new Set(["termine", "annule"]);
 
-/** Cartes suivies dans une conversation de l'accueil (ADR 0078). */
-function aUneConversation(carte: Carte): boolean {
-  const auteur = carte.auteur ?? "proprietaire";
-  return !carte.parent && (auteur === "proprietaire" || auteur.startsWith("declencheur:"));
-}
-
 /** Cartes passées par au moins une boucle : leur détail montre résultat, tentatives, fichiers… */
 const ETATS_AVEC_DETAIL = new Set([
   "en_cours",
@@ -267,6 +266,20 @@ const ETATS_AVEC_DETAIL = new Set([
   "annule",
 ]);
 
+/** Icône marine de la ligne « ce qui se passe », selon l'état (ADR 0081). */
+const ICONES_ETATS: Record<string, NomIcone> = {
+  a_faire: "lune",
+  en_cours: "vague",
+  en_attente_approbation: "pavillon",
+  en_validation: "loupe",
+  bloque: "rocher",
+  termine: "port",
+  annule: "fermer",
+};
+
+/** Carte simplifiée (ADR 0083) : le titre, qui ouvre la conversation ; ce qui se passe, en
+ * une ligne ; l'agent et le projet, plus seulement ce qui sort de l'ordinaire (priorité 1,
+ * nouvelle tentative). Les commandes sont dans le menu « Actions » ; le reste, dans le détail. */
 function FicheCarte({
   carte,
   agent,
@@ -280,60 +293,89 @@ function FicheCarte({
   tentativesMax?: number;
   deplacer: (vers: string) => void;
 }) {
+  const [detail, setDetail] = useState(false);
   const titre = `carte-${carte.id}`;
   const tentative = (carte.nb_escalades ?? 0) + 1;
+  const conversation = carte.conversation
+    ? `#/conversation/de-carte/${encodeURIComponent(agent)}/${encodeURIComponent(carte.id)}`
+    : null;
+  const avecDetail = ETATS_AVEC_DETAIL.has(carte.etat) || carte.nb_escalades > 0;
+  const fichiers = carte.fichiers ?? [];
+  const attributs = [
+    montrerAgent ? agent : null,
+    carte.projet,
+    carte.priorite === 1 ? "priorité 1 (la plus haute)" : null,
+    carte.nb_escalades > 0 ? `tentative ${tentative}${tentativesMax ? ` sur ${tentativesMax}` : ""}` : null,
+  ].filter(Boolean);
   return (
     <article className="fiche-carte" aria-labelledby={titre}>
-      <h3 id={titre}>{carte.titre}</h3>
-      <p className="petit attenue">
-        {montrerAgent ? `${agent} · ` : ""}
-        {carte.projet} · priorité {carte.priorite}
-        {carte.priorite === 1 ? " (la plus haute)" : ""}
-        {carte.niveau ? ` · niveau ${carte.niveau}` : ""}
-        {carte.verrou_agent ? ` · tenue par ${carte.verrou_agent}` : ""}
-        {carte.nb_escalades > 0
-          ? ` · tentative ${tentative}${tentativesMax ? ` sur ${tentativesMax}` : ""}`
-          : ""}
-      </p>
-      {carte.description ? <p className="description">{carte.description}</p> : null}
-      {carte.livrable ? (
-        <div className="livrable">
-          <p className="petit">
-            <strong>Résultat</strong>
-          </p>
-          <p className="texte-preserve">{carte.livrable}</p>
-        </div>
-      ) : null}
-      {carte.motif ? <p className="petit">Motif : {carte.motif}</p> : null}
-      {aUneConversation(carte) ? (
-        <p className="petit">
-          <a href={`#/conversation/de-carte/${encodeURIComponent(agent)}/${encodeURIComponent(carte.id)}`}>
-            Ouvrir la conversation<span className="visuellement-cache"> de « {carte.titre} »</span>
-          </a>
-        </p>
-      ) : null}
-      {ETATS_AVEC_DETAIL.has(carte.etat) || carte.nb_escalades > 0 ? (
-        <BoutonDetail agent={agent} carte={carte.id} titre={carte.titre} />
-      ) : null}
-      {carte.transitions.length > 0 ? (
+      <div className="fiche-entete">
+        <h3 id={titre}>{conversation ? <a href={conversation}>{carte.titre}</a> : carte.titre}</h3>
         <MenuTrigger>
-          <Button className="bouton secondaire petit-bouton">
-            Déplacer vers…<span className="visuellement-cache"> (carte « {carte.titre} »)</span>
+          <Button className="bouton secondaire petit-bouton bouton-icone" aria-label={`Actions de « ${carte.titre} »`}>
+            <Icone nom="points" />
           </Button>
           <Popover className="surcouche">
             <Menu
               className="liste-options"
-              onAction={(cle) => deplacer(String(cle))}
-              aria-label={`Destinations de « ${carte.titre} »`}
+              aria-label={`Actions de « ${carte.titre} »`}
+              onAction={(cle) => {
+                const action = String(cle);
+                if (action === "conversation" && conversation) window.location.hash = conversation;
+                else if (action === "detail") setDetail(true);
+                else if (action.startsWith("vers:")) deplacer(action.slice(5));
+              }}
             >
-              {carte.transitions.map((t) => (
-                <MenuItem key={t} id={t} className="option">
-                  {LIBELLES_ETATS_CARTE[t] ?? t}
+              {conversation ? (
+                <MenuItem id="conversation" className="option">
+                  Ouvrir la conversation
                 </MenuItem>
-              ))}
+              ) : null}
+              {avecDetail ? (
+                <MenuItem id="detail" className="option">
+                  Voir le détail
+                </MenuItem>
+              ) : null}
+              {carte.transitions.length > 0 ? (
+                <MenuSection className="section-options">
+                  <Header className="groupe-navigation">Déplacer vers</Header>
+                  {carte.transitions.map((t) => (
+                    <MenuItem key={t} id={`vers:${t}`} className="option">
+                      {LIBELLES_ETATS_CARTE[t] ?? t}
+                    </MenuItem>
+                  ))}
+                </MenuSection>
+              ) : null}
             </Menu>
           </Popover>
         </MenuTrigger>
+      </div>
+      <p className={`fiche-action etat-carte-${carte.etat}`}>
+        <Icone nom={ICONES_ETATS[carte.etat] ?? "vague"} />
+        <span>
+          <span className="visuellement-cache">{LIBELLES_ETATS_CARTE[carte.etat] ?? carte.etat} : </span>
+          {carte.resume ?? LIBELLES_ETATS_CARTE[carte.etat] ?? carte.etat}
+        </span>
+      </p>
+      {fichiers.length && conversation ? (
+        <p className="fiche-fichier">
+          <Icone nom="fichier" />
+          <a href={conversation}>
+            {nomFichier(fichiers[0]!)}
+            {fichiers.length > 1 ? ` et ${fichiers.length - 1} autre${fichiers.length > 2 ? "s" : ""}` : ""}
+            <span className="visuellement-cache"> : fichiers produits par « {carte.titre} »</span>
+          </a>
+        </p>
+      ) : null}
+      <p className="petit attenue">{attributs.join(" · ")}</p>
+      {avecDetail ? (
+        <FenetreDetail
+          agent={agent}
+          carte={carte.id}
+          titre={carte.titre}
+          ouvert={detail}
+          fermer={() => setDetail(false)}
+        />
       ) : null}
     </article>
   );

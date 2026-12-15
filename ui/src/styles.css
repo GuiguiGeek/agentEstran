@@ -2612,3 +2612,36 @@ code.phrase {
 .coquille > .entete .nouvelle {
   padding-inline: var(--estran-espace-s);
 }
+
+/* Carte simplifiée du kanban (ADR 0083) : titre, ce qui se passe, attributs. */
+.fiche-entete {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--estran-espace-s);
+}
+
+.fiche-entete h3 a {
+  color: inherit;
+  text-decoration-thickness: 0.06em;
+}
+
+.fiche-action,
+.fiche-fichier {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--estran-espace-xs);
+  margin-bottom: var(--estran-espace-xs);
+  overflow-wrap: anywhere;
+}
+
+.fiche-action .icone,
+.fiche-fichier .icone {
+  flex: none;
+  margin-top: 0.1em;
+  color: var(--estran-couleur-texte-attenue);
+}
+
+.section-options .groupe-navigation {
+  padding: var(--estran-espace-xs) var(--estran-espace-s) 0;
+}

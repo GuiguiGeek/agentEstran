@@ -46,10 +46,10 @@ test("demande depuis l'accueil : tâche confiée, suivie dans le fil, agent modi
   await expect(fil.getByText("Confiée à veilleur, à votre demande.")).toBeVisible();
   await expect(fil.getByText("Remplace la tâche d'abord confiée à principal, annulée.")).toBeVisible();
 
-  // La tâche est dans « Travaux en cours », avec un lien vers sa conversation.
+  // La tâche est dans « Travaux en cours » ; son titre mène à sa conversation (ADR 0083).
   await page.goto("/#/kanban/veilleur");
   const carte = page.getByRole("article", { name: "Résumer les nouveautés de Tauri" });
-  await carte.getByRole("link", { name: /Ouvrir la conversation/ }).click();
+  await carte.getByRole("link", { name: "Résumer les nouveautés de Tauri" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Fais-moi un point sur les nouveautés de Tauri" })).toBeVisible();
 });
 
