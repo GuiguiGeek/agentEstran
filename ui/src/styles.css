@@ -2059,6 +2059,28 @@ code.phrase {
   margin: 0 0 var(--estran-espace-xs);
 }
 
+.suivi-plan .liste-plan {
+  margin: var(--estran-espace-xs) 0 0;
+  padding-inline-start: var(--estran-espace-l);
+}
+
+.suivi-plan .etape-fait {
+  color: var(--estran-couleur-texte-attenue);
+}
+
+.suivi-plan .etape-en_cours {
+  font-weight: 600;
+}
+
+.suivi-plan h4 {
+  margin: var(--estran-espace-xs) 0 0;
+  font-size: 1em;
+}
+
+.suivi-plan p {
+  margin: 0;
+}
+
 .suivi-tache .approbation {
   border: var(--estran-bordure-epaisseur) var(--estran-bordure-style) var(--estran-couleur-alerte);
   border-radius: var(--estran-arrondi-moyen);

@@ -19,13 +19,14 @@ import json
 import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from estran.core.plan import OUTIL_PLAN, normaliser
 from estran.interfaces.types import Carte, EtatCarte
 from estran.persistance import DossierDonnees
 from estran.persistance.moteur import connecter_lecture_seule
@@ -686,6 +687,24 @@ def _actions_carte(
     return actions
 
 
+def plan_carte(actions: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Plan coché et mémo de la dernière boucle de la carte (ADR 0087), rejoués depuis ses
+    appels réussis de l'outil plan ; ``None`` si elle n'en a pas."""
+    plan: list[dict[str, str]] = []
+    memo = ""
+    boucle: str | None = None
+    for action in actions:
+        if action["boucle"] != boucle:
+            boucle, plan, memo = action["boucle"], [], ""
+        if action["outil"] != OUTIL_PLAN or action["statut"] != "faite":
+            continue
+        with suppress(ValueError):
+            plan, memo, _ = normaliser(action["parametres"], plan, memo)
+    if not plan and not memo:
+        return None
+    return {"etapes": plan, "memo": memo}
+
+
 def fichiers_carte(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Fichiers écrits ou supprimés par la carte : dernière opération faite par chemin."""
     fichiers: dict[str, dict[str, Any]] = {}
@@ -785,6 +804,7 @@ def suivi_carte(dossier: DossierDonnees, agent: str, id_carte: str) -> dict[str,
         ],
         "approbations": _approbations_carte(dossier.commun_db, agent, id_carte),
         "livrable": livrable.get(id_carte, ""),
+        "plan": plan_carte(actions),
     }
 
 
@@ -817,6 +837,7 @@ def phrase_action(outil: str, parametres: dict[str, Any]) -> str:
         "lire_page": lambda: f"Lit une page de {hote}",
         "chercher_documents": lambda: f"Cherche dans les connaissances « {p.get('requete', '')} »",
         "lister_cartes": lambda: "Consulte le kanban",
+        OUTIL_PLAN: lambda: "Met à jour son plan",
         "creer_carte": lambda: f"Crée la carte « {p.get('titre', '')} »",
         "notifier_proprietaire": lambda: "Vous écrit un message",
         "envoyer_message_agent": lambda: f"Écrit à {p.get('destinataire', 'un autre agent')}",

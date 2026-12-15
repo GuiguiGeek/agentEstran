@@ -83,3 +83,4 @@ celle qui la remplace.
 | [0083](0083-equipage-et-kanban-de-tous-les-agents.md) | Équipage dans la barre latérale et kanban de tous les agents | proposée |
 | [0084](0084-liens-vers-les-fichiers-produits.md) | Liens vers les fichiers produits : aperçu, ouverture, dossier, téléchargement | proposée |
 | [0085](0085-carte-kanban-simplifiee.md) | Carte du kanban simplifiée : titre, ce qui se passe, menu d’actions | proposée |
+| [0087](0087-plan-et-memo-hors-historique.md) | Plan coché et mémo hors historique, affichés en direct | proposée |
