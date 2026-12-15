@@ -448,17 +448,11 @@ fn surveiller(app: AppHandle) {
     journal::definir_dossier(chemins.racine.join("journaux"));
 
     // Retour à la version précédente : restaurer les données avant de relancer (EF-INS-07).
-    loop {
-        match maj::appliquer_retour_en_attente(&app, &exe, &chemins) {
-            Ok(()) => break,
-            Err(message) => {
-                changer_statut(&app, Statut::Erreur { message });
-                attendre_relance(&app);
-                if coeur.interne.lock().unwrap().arret_demande {
-                    return;
-                }
-                continue;
-            }
+    while let Err(message) = maj::appliquer_retour_en_attente(&app, &exe, &chemins) {
+        changer_statut(&app, Statut::Erreur { message });
+        attendre_relance(&app);
+        if coeur.interne.lock().unwrap().arret_demande {
+            return;
         }
     }
 
