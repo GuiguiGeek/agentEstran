@@ -26,6 +26,8 @@ __all__ = ["ChercherWeb", "LirePage", "lire_resultats_duckduckgo", "verifier_adr
 C = CategorieAction
 AGENT_UTILISATEUR = "Estran/0.1 (agent autonome ; lecture seule)"
 REDIRECTIONS_MAX = 5
+#: En-têtes qui décrivent le corps tel que transmis, et non tel que rendu par ``obtenir``.
+_ENTETES_DE_CODAGE = frozenset({"content-encoding", "content-length", "transfer-encoding"})
 
 
 async def verifier_adresse(url: str, bloquer_privees: bool = True) -> None:
@@ -64,9 +66,16 @@ async def obtenir(client: httpx.AsyncClient, url: str, config: ConfigWeb) -> htt
                     taille += len(bloc)
                     if taille > maximum:
                         break
+                # ``aiter_bytes`` rend le corps déjà décompressé : on retire les en-têtes de
+                # codage, sinon httpx décompresserait une seconde fois (DecodingError).
+                entetes = [
+                    (cle, valeur)
+                    for cle, valeur in reponse.headers.multi_items()
+                    if cle.lower() not in _ENTETES_DE_CODAGE
+                ]
                 return httpx.Response(
                     reponse.status_code,
-                    headers=reponse.headers,
+                    headers=entetes,
                     content=b"".join(morceaux)[:maximum],
                     request=reponse.request,
                 )

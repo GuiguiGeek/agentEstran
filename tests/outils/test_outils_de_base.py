@@ -164,6 +164,37 @@ def test_lire_page_suit_les_redirections_en_les_verifiant(
         run(outil.executer({"url": "https://exemple.org/piege"}, CTX))
 
 
+@pytest.mark.parametrize("codage", ["gzip", "deflate"])
+def test_lire_page_contenu_compresse(
+    ressources: RessourcesOutils, monkeypatch: pytest.MonkeyPatch, codage: str
+) -> None:
+    """Presque tous les sites compressent : le corps ne doit être décompressé qu'une fois."""
+    import gzip
+    import zlib
+
+    html = "<h1>Titre</h1><p>Texte compressé</p>".encode()
+    corps = gzip.compress(html) if codage == "gzip" else zlib.compress(html)
+
+    def repondre(_requete: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html; charset=utf-8", "content-encoding": codage},
+            content=corps,
+        )
+
+    async def verifier(url: str, bloquer: bool = True) -> None:
+        return None
+
+    monkeypatch.setattr(module_web, "verifier_adresse", verifier)
+    outil = LirePage(ressources)
+    monkeypatch.setattr(
+        outil, "_client",
+        lambda config: httpx.AsyncClient(transport=httpx.MockTransport(repondre)),
+    )  # fmt: skip
+    texte = run(outil.executer({"url": "https://exemple.org/page"}, CTX))
+    assert "# Titre" in texte and "Texte compressé" in texte
+
+
 # --- Internes ---------------------------------------------------------------------------------
 
 

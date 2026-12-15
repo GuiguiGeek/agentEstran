@@ -103,6 +103,7 @@ from estran.interfaces.erreurs import (
     TransitionInterdite,
 )
 from estran.interfaces.types import Carte, EtatCarte, ModeValidation, StatutEvenement
+from estran.persistance.moteur import connecter_lecture_seule
 from estran.themes.catalogue import ErreurTheme
 from estran.themes.compilateur import compiler_css
 from estran.themes.modele import ConfigInterface
@@ -1538,7 +1539,7 @@ def _signature_alertes(contexte: ContexteApi) -> tuple[int, str]:
     chemin = contexte.dossier.commun_db
     if not chemin.is_file():
         return (0, "")
-    with closing(sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)) as cnx:
+    with closing(connecter_lecture_seule(chemin)) as cnx:
         try:
             ouvertes, derniere = cnx.execute(
                 "SELECT SUM(resolue_le IS NULL), MAX(modifie_le) FROM alerte"

@@ -31,6 +31,8 @@ from typing import TYPE_CHECKING, Any
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from estran.persistance.moteur import connecter_lecture_seule
+
 if TYPE_CHECKING:
     from estran.api.donnees import ContexteApi
 
@@ -86,7 +88,7 @@ def _compter(chemin: Path, requete: str) -> int:
     if not chemin.is_file():
         return 0
     try:
-        with closing(sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)) as cnx:
+        with closing(connecter_lecture_seule(chemin)) as cnx:
             (nombre,) = cnx.execute(requete).fetchone()
     except sqlite3.Error:
         return 0

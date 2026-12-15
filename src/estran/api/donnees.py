@@ -31,6 +31,7 @@ from estran.interfaces.types import Acteur, Carte, EtatCarte
 from estran.modules.kanban import KanbanSQLite
 from estran.persistance import DossierDonnees
 from estran.persistance.dossiers import verifier_nom_agent
+from estran.persistance.moteur import connecter_lecture_seule
 from estran.persistance.sauvegarde import PointsSauvegarde
 from estran.themes.catalogue import Catalogue
 from estran.themes.modele import ConfigInterface, charger_config_interface
@@ -79,7 +80,7 @@ def projets_de_la_bible(base: Path) -> list[str]:
     """Projets qui ont au moins une entrée dans la bible de l'agent, par ordre alphabétique."""
     if not base.is_file():
         return []
-    with closing(sqlite3.connect(f"file:{base.as_posix()}?mode=ro", uri=True)) as cnx:
+    with closing(connecter_lecture_seule(base)) as cnx:
         try:
             lignes = cnx.execute("SELECT DISTINCT projet FROM entree_bible ORDER BY 1").fetchall()
         except sqlite3.Error:
@@ -278,7 +279,7 @@ class ContexteApi:
         chemin = self.dossier.agent_db(agent)
         if not chemin.is_file():
             return (0, 0)
-        with closing(sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)) as cnx:
+        with closing(connecter_lecture_seule(chemin)) as cnx:
             try:
                 nombre, somme = cnx.execute(
                     "SELECT COUNT(*), COALESCE(SUM(revision), 0) FROM carte"
@@ -316,7 +317,7 @@ class ContexteApi:
             "SELECT id_span, debut, duree_ms, statut, module, nom, agent, projet, carte, "
             f"attributs FROM span {where} ORDER BY debut DESC, id_span DESC LIMIT ?"
         )
-        with closing(sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)) as cnx:
+        with closing(connecter_lecture_seule(chemin)) as cnx:
             try:
                 lignes = cnx.execute(requete, [*parametres, max(1, min(limite, 1000))]).fetchall()
             except sqlite3.Error:

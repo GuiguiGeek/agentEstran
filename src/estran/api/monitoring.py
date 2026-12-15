@@ -16,6 +16,7 @@ from typing import Any
 
 from estran.core.proactif import PREFIXE_MOTIF_PROPOSITION
 from estran.interfaces.types import Alerte, Carte, EtatCarte
+from estran.persistance.moteur import connecter_lecture_seule
 
 __all__ = [
     "POINTS_MAX",
@@ -31,7 +32,7 @@ FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 
 def _lecture(chemin: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{chemin.as_posix()}?mode=ro", uri=True)
+    return connecter_lecture_seule(chemin)
 
 
 def _iso(valeur: str | None) -> str | None:
