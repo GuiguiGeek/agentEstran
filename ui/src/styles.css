@@ -2479,3 +2479,136 @@ code.phrase {
   inline-size: 1.5em;
   block-size: 1.5em;
 }
+
+/* --- Équipage : ce que fait chaque agent (ADR 0083) ---------------------------------------- */
+.equipage {
+  padding: var(--estran-espace-xs);
+  border-radius: var(--estran-arrondi-moyen);
+  background: var(--estran-couleur-fond);
+}
+
+.equipage ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--estran-espace-xs);
+}
+
+.equipage-titre {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--estran-espace-s);
+  margin: 0;
+  padding-inline: var(--estran-espace-s);
+}
+
+.equipier {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--estran-espace-s);
+  min-height: var(--estran-cible-taille-min);
+  padding: var(--estran-espace-xs) var(--estran-espace-s);
+  border-radius: var(--estran-arrondi-petit);
+  color: var(--estran-couleur-texte);
+  text-decoration: none;
+}
+
+.equipier[data-hovered] .equipier-texte strong {
+  text-decoration: underline;
+}
+
+.equipier-icone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 50%;
+  border: var(--estran-bordure-epaisseur) solid currentColor;
+  color: var(--estran-couleur-texte-attenue);
+  background: var(--estran-couleur-surface);
+}
+
+.etat-travaille .equipier-icone {
+  color: var(--estran-couleur-accent);
+}
+
+.etat-attend .equipier-icone,
+.etat-attend .equipier-texte .petit {
+  color: var(--estran-couleur-alerte);
+}
+
+.etat-bloque .equipier-icone {
+  color: var(--estran-couleur-erreur);
+}
+
+.etat-controle .equipier-icone {
+  color: var(--estran-couleur-info);
+}
+
+.equipier-texte {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.equipier-texte .petit {
+  color: var(--estran-couleur-texte-attenue);
+}
+
+/* En rail : initiale de l'agent, l'icône d'état en médaillon. */
+.equipage-rail {
+  padding: var(--estran-espace-xs) 0;
+}
+
+.equipage-rail .equipier {
+  justify-content: center;
+  padding: 0;
+}
+
+.equipage-rail .equipier-icone {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  font-weight: var(--estran-typographie-graisse-titre);
+}
+
+.equipage-rail .equipier-icone .icone {
+  position: absolute;
+  inset-block-end: -0.3rem;
+  inset-inline-end: -0.3rem;
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+  padding: 0.1em;
+  border-radius: 50%;
+  border: var(--estran-bordure-epaisseur) solid currentColor;
+  background: var(--estran-couleur-surface);
+}
+
+/* Barre du haut du téléphone : qui attend, qui travaille. */
+.resume-equipage {
+  gap: var(--estran-espace-s);
+}
+
+.resume-equipage.attend {
+  color: var(--estran-couleur-alerte);
+}
+
+.resume-part {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--estran-espace-xs);
+}
+
+.filtre-agents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--estran-espace-xs);
+}
+
+.coquille > .entete .nouvelle {
+  padding-inline: var(--estran-espace-s);
+}

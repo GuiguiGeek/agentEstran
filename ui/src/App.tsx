@@ -10,7 +10,7 @@ import type { Etat, Menu } from "./api";
 import { Button, Dialog, Link, Modal, ModalOverlay } from "react-aria-components";
 import { useDirect } from "./direct";
 import { useAcces } from "./Portail";
-import { BudgetMois, ConversationsRecentes, useMenu } from "./composants/Barre";
+import { BudgetMois, ConversationsRecentes, Equipage, ResumeEquipage, useMenu } from "./composants/Barre";
 import { AvecBulle, Logo, useLargeur, useMenuReduit } from "./composants/Coquille";
 import { LimiteErreur } from "./composants/LimiteErreur";
 import { Icone } from "./icones/Icone";
@@ -364,6 +364,7 @@ function BarreLaterale(props: {
           </li>
         </ul>
       </nav>
+      <Equipage menu={props.menu} agents={props.etat?.agents ?? []} rail={rail} surLien={surLien} />
       {rail ? (
         <AvecBulle texte="Toutes les conversations" actif>
           <Link className="lien-rail" href="#/conversations" aria-label="Toutes les conversations">
@@ -504,6 +505,7 @@ export function App() {
                 <span className="marque-nom">Estran</span>
               </Logo>
             </p>
+            <ResumeEquipage menu={menu} ouvrir={() => setTiroir(true)} />
             <Link className="bouton petit-bouton bouton-icone" href="#/" aria-label="Nouvelle conversation">
               <Icone nom="bouteille" />
             </Link>

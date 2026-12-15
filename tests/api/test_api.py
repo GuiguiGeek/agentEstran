@@ -511,6 +511,9 @@ def test_menu_recents_et_budget_du_mois(client: TestClient) -> None:
     assert menu["recents"][0]["agent"] == "principal"
     budget = menu["budget_mois"]
     assert budget is None or (budget["limite"] > 0 and budget["consomme"] >= 0)
+    # Équipage (ADR 0083) : cartes à faire seulement, l'agent est au repos.
+    assert {"agent": "principal", "etat": "repos", "carte": None, "action": "Au repos",
+            "depuis": None, "actives": 0} in menu["equipage"]  # fmt: skip
 
 
 def test_nouvelle_carte_echeance_illisible_refusee(client: TestClient) -> None:
