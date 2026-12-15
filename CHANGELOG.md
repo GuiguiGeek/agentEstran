@@ -7,6 +7,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Leçons opérationnelles (ADR 0088) : un souvenir de nature « leçon » (correction
+  réutilisable, convention d'outil) ne perd pas de priorité avec l'âge, dans la limite de
+  `memoire.part_lecons_max` du budget d'injection (40 %). Le curateur peut en proposer ;
+  `estran memoire lister|ajouter|modifier --nature lecon`, filtre `nature` de l'API, mention
+  « leçon » dans la page Connaissances. Contrat `Memoire` 0.3.0, migration agent `0007`.
 - Carte du kanban simplifiée (ADR 0085) : le titre ouvre la conversation, une ligne dit ce
   qui se passe (« Écrit rapport.md », « Résultat livré »), le premier fichier produit est
   nommé ; priorité et tentative n'apparaissent que si elles sortent de l'ordinaire. Les

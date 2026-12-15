@@ -30,7 +30,13 @@ from sqlalchemy.orm import Session
 
 from estran.interfaces.erreurs import ErreurPermanente
 from estran.interfaces.rag import Embedder
-from estran.interfaces.types import EtageMemoire, Souvenir, SouvenirTrouve, StatutSouvenir
+from estran.interfaces.types import (
+    EtageMemoire,
+    NatureSouvenir,
+    Souvenir,
+    SouvenirTrouve,
+    StatutSouvenir,
+)
 from estran.modules.memoire._base import MagasinSQL, pertinence_texte
 from estran.persistance.schema.agent import Souvenir as Ligne
 from estran.persistance.schema.socle import maintenant
@@ -44,13 +50,16 @@ POIDS_SENS = 0.6
 #: Score minimal d'un résultat.
 SCORE_MIN = 0.15
 
-CHAMPS_MODIFIABLES = frozenset({"contenu", "confiance", "statut", "remplace_par", "sources"})
+CHAMPS_MODIFIABLES = frozenset(
+    {"contenu", "confiance", "statut", "remplace_par", "sources", "nature"}
+)
 
 
 def _modele(ligne: Ligne) -> Souvenir:
     return Souvenir(
         id=ligne.id,
         etage=EtageMemoire(ligne.etage),
+        nature=NatureSouvenir(ligne.nature or NatureSouvenir.FAIT.value),
         projet=ligne.projet,
         contenu=ligne.contenu,
         sources=list(ligne.sources),
@@ -112,7 +121,7 @@ class IndexVecteurs:
 class MemoireSQLite(MagasinSQL):
     """Mémoire d'un agent, dans son ``agent.db`` ; ``embedder`` facultatif."""
 
-    __contrats_implementes__: ClassVar[dict[str, str]] = {"Memoire": "0.2.0"}
+    __contrats_implementes__: ClassVar[dict[str, str]] = {"Memoire": "0.3.0"}
 
     def __init__(
         self,
@@ -147,8 +156,10 @@ class MemoireSQLite(MagasinSQL):
         projet: str | None = None,
         statuts: Sequence[StatutSouvenir] | None = (StatutSouvenir.ACTIF,),
         limite: int = 1000,
+        *,
+        nature: NatureSouvenir | None = None,
     ) -> list[Souvenir]:
-        return await self._executer(self._lister, etage, projet, statuts, limite)
+        return await self._executer(self._lister, etage, projet, statuts, limite, nature)
 
     async def chercher(
         self,
@@ -248,6 +259,7 @@ class MemoireSQLite(MagasinSQL):
     def _ecrire(self, session: Session, s: Souvenir) -> Souvenir:
         ligne = Ligne(
             etage=s.etage.value,
+            nature=s.nature.value,
             projet=s.projet,
             contenu=s.contenu,
             sources=list(s.sources),
@@ -288,10 +300,13 @@ class MemoireSQLite(MagasinSQL):
         projet: str | None,
         statuts: Sequence[StatutSouvenir] | None,
         limite: int,
+        nature: NatureSouvenir | None,
     ) -> list[Souvenir]:
         requete = self._filtre(None if etage is None else [etage], None, statuts)
         if projet is not None:
             requete = requete.where(Ligne.projet == projet)
+        if nature is not None:
+            requete = requete.where(Ligne.nature == nature.value)
         requete = requete.order_by(Ligne.id).limit(limite)
         return [_modele(ligne) for ligne in session.scalars(requete)]
 
@@ -313,6 +328,8 @@ class MemoireSQLite(MagasinSQL):
         for champ, valeur in changements.items():
             if champ == "statut":
                 valeur = StatutSouvenir(valeur).value
+            elif champ == "nature":
+                valeur = NatureSouvenir(valeur).value
             elif champ == "confiance" and not 0.0 <= float(valeur) <= 1.0:
                 raise ErreurPermanente("La confiance va de 0 à 1.")
             setattr(ligne, champ, valeur)
@@ -327,8 +344,11 @@ class MemoireSQLite(MagasinSQL):
         sources: list[dict[str, Any]] = []
         for s in anciens:
             sources.extend(x for x in s.sources if x not in sources)
+        # Une leçon fusionnée avec un fait reste une leçon : la correction ne se perd pas.
+        lecon = any(s.nature is NatureSouvenir.LECON for s in anciens)
         fusion = Ligne(
             etage=premier.etage.value,
+            nature=(NatureSouvenir.LECON if lecon else NatureSouvenir.FAIT).value,
             projet=premier.projet,
             contenu=texte,
             sources=sources,

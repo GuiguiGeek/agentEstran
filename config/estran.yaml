@@ -123,6 +123,7 @@ memoire:
   budget_injection_tokens: 2000     # bloc projet injecté au début de chaque boucle
   decisions_injectees_max: 10       # décisions actives de la bible injectées au plus
   demi_vie_jours: 30                # une entrée inutilisée perd la moitié de sa priorité
+  part_lecons_max: 0.4              # leçons (sans décroissance) : 40 % du budget au plus
   seuil_confiance: 0.6              # en dessous : file de validation humaine
   voisins_curation: 8               # entrées proches montrées au curateur
   reprises_par_curation: 3          # curations ratées retentées à chaque fin de boucle

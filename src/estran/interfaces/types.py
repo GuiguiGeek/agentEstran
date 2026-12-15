@@ -620,11 +620,22 @@ class StatutSouvenir(StrEnum):
     ANNULE = "annule"
 
 
+class NatureSouvenir(StrEnum):
+    """Nature d'un souvenir (ADR 0088) : elle règle la décroissance de sa priorité."""
+
+    #: Fait, préférence ou contexte : sa priorité décroît avec l'âge (EF-MEM-06).
+    FAIT = "fait"
+    #: Leçon opérationnelle (correction réutilisable, convention d'outil) : pas de
+    #: décroissance avec l'âge, sous un plafond du budget d'injection.
+    LECON = "lecon"
+
+
 class Souvenir(BaseModel):
     """Une entrée de mémoire (EF-MEM-01)."""
 
     id: str = ""
     etage: EtageMemoire
+    nature: NatureSouvenir = NatureSouvenir.FAIT
     #: Nom du projet ; ``None`` pour l'étage transprojet.
     projet: str | None = None
     contenu: str
@@ -697,6 +708,8 @@ class ElementCuration(BaseModel):
     destination: DestinationCuration
     contenu: str
     confiance: float = Field(ge=0.0, le=1.0)
+    #: Souvenir (projet, transprojet) : « lecon » pour une leçon opérationnelle (ADR 0088).
+    nature: NatureSouvenir = NatureSouvenir.FAIT
     justification: str = ""
     #: Décision : alternatives écartées.
     alternatives: list[str] = Field(default_factory=list)

@@ -437,6 +437,13 @@
           "title": "Demi Vie Jours",
           "type": "number"
         },
+        "part_lecons_max": {
+          "default": 0.4,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Part Lecons Max",
+          "type": "number"
+        },
         "seuil_confiance": {
           "default": 0.6,
           "maximum": 1,
