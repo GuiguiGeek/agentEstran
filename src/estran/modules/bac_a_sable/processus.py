@@ -13,34 +13,54 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-__all__ = ["LimitesPosix", "ResultatProcessus", "lancer", "taille_dossier"]
+__all__ = ["LANCEUR_LIMITES", "LimitesPosix", "ResultatProcessus", "lancer", "taille_dossier"]
+
+
+#: Lanceur des limites POSIX (issue #122) : ``preexec_fn`` est déconseillé dans un processus
+#: qui a des fils (interblocage possible entre ``fork`` et ``exec``). Un petit interpréteur
+#: pose les limites sur lui-même puis se remplace par la commande (``execvp``), qui en
+#: hérite. Arguments : mémoire, CPU, fichier, processus (entier ou ``-``), puis la commande.
+#: Une commande introuvable rend le code 127, comme un shell.
+LANCEUR_LIMITES = """
+import os, resource, sys
+def fixer(nom, texte):
+    if texte == "-":
+        return
+    try:
+        ressource = getattr(resource, nom)
+        valeur = int(texte)
+        dur = resource.getrlimit(ressource)[1]
+        plafond = valeur if dur == resource.RLIM_INFINITY else min(valeur, dur)
+        resource.setrlimit(ressource, (plafond, plafond))
+    except (ValueError, OSError, AttributeError):
+        pass
+fixer("RLIMIT_CORE", "0")
+fixer("RLIMIT_CPU", sys.argv[2])
+fixer("RLIMIT_FSIZE", sys.argv[3])
+fixer("RLIMIT_NPROC", sys.argv[4])
+fixer("RLIMIT_AS", sys.argv[1])  # en dernier : plus rien à allouer avant exec
+try:
+    os.execvp(sys.argv[5], sys.argv[5:])
+except OSError as erreur:
+    sys.stderr.write(sys.argv[5] + " : " + str(erreur.strerror) + "\\n")
+    sys.exit(127 if isinstance(erreur, FileNotFoundError) else 126)
+"""
 
 
 @dataclass(frozen=True)
 class LimitesPosix:
-    """Limites du noyau appliquées au processus avant ``exec`` (Linux, macOS)."""
+    """Limites du noyau posées avant ``exec`` (Linux, macOS), par :data:`LANCEUR_LIMITES`."""
 
     memoire_octets: int | None = None
     cpu_s: int | None = None
     fichier_octets: int | None = None
     processus: int | None = None
 
-    def appliquer(self) -> None:  # pragma: no cover - exécuté dans le processus enfant
-        import resource
-
-        def fixer(ressource: int, valeur: int | None) -> None:
-            if valeur is None:
-                return
-            with contextlib.suppress(ValueError, OSError):
-                _, dur = resource.getrlimit(ressource)
-                plafond = valeur if dur == resource.RLIM_INFINITY else min(valeur, dur)
-                resource.setrlimit(ressource, (plafond, plafond))
-
-        fixer(resource.RLIMIT_AS, self.memoire_octets)
-        fixer(resource.RLIMIT_CPU, self.cpu_s)
-        fixer(resource.RLIMIT_FSIZE, self.fichier_octets)
-        fixer(resource.RLIMIT_NPROC, self.processus)
-        fixer(resource.RLIMIT_CORE, 0)
+    def envelopper(self, commande: Sequence[str]) -> list[str]:
+        """``commande`` précédée du lanceur qui pose les limites puis l'exécute."""
+        valeurs = (self.memoire_octets, self.cpu_s, self.fichier_octets, self.processus)
+        texte = ["-" if v is None else str(int(v)) for v in valeurs]
+        return [sys.executable, "-I", "-S", "-c", LANCEUR_LIMITES, *texte, *commande]
 
 
 @dataclass(frozen=True)
@@ -70,16 +90,28 @@ async def _lire(
     return bytes(garde), tronque
 
 
-def _tuer(processus: asyncio.subprocess.Process) -> None:
+async def _taskkill(pid: int) -> None:
+    """Arbre entier sous Windows, sans bloquer la boucle d'événements (issue #122)."""
+    tueur = await asyncio.create_subprocess_exec(
+        "taskkill", "/T", "/F", "/PID", str(pid),
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+    )  # fmt: skip
+    try:
+        await asyncio.wait_for(tueur.wait(), 10)
+    except TimeoutError:
+        with contextlib.suppress(ProcessLookupError, OSError):
+            tueur.kill()
+
+
+async def _tuer(processus: asyncio.subprocess.Process) -> None:
     if processus.returncode is not None:
         return
     with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
         if sys.platform == "win32":
             # Arbre entier : un processus lancé par la commande ne doit pas lui survivre.
-            subprocess.run(
-                ["taskkill", "/T", "/F", "/PID", str(processus.pid)],
-                capture_output=True, check=False, timeout=10,
-            )  # fmt: skip
+            await _taskkill(processus.pid)
         else:
             os.killpg(processus.pid, signal.SIGKILL)
     with contextlib.suppress(ProcessLookupError, OSError):
@@ -107,7 +139,7 @@ async def lancer(
     else:
         options["start_new_session"] = True
         if limites is not None:
-            options["preexec_fn"] = limites.appliquer
+            commande = limites.envelopper(commande)
     processus = await asyncio.create_subprocess_exec(
         *commande,
         stdin=asyncio.subprocess.DEVNULL,
@@ -131,11 +163,12 @@ async def lancer(
         if a_l_expiration is not None:
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(a_l_expiration(), 15)
-        _tuer(processus)
+        await _tuer(processus)
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(processus.wait(), 10)
     except asyncio.CancelledError:
-        _tuer(processus)
+        # L'annulation ne doit pas laisser l'arbre vivant : on tue jusqu'au bout.
+        await asyncio.shield(_tuer(processus))
         raise
     try:
         (sortie, t1), (erreurs, t2) = await asyncio.wait_for(lectures, 10)
