@@ -1,6 +1,8 @@
 // Demande d'approbation d'un agent : ce qu'il veut faire, les conséquences, puis Approuver
 // ou Refuser, avec une consigne facultative remise au modèle en cas de refus. Utilisée dans
-// « En attente de vous » et dans le fil des conversations (ADR 0078).
+// « En attente de vous » et dans le fil des conversations (ADR 0078). Une question de l'agent
+// (nature « question », ADR 0092) se règle par une réponse écrite : l'agent continue sans
+// attendre et reçoit la réponse comme un message.
 
 import { useId, useState } from "react";
 import { Button } from "react-aria-components";
@@ -22,9 +24,20 @@ export const LIBELLES_CATEGORIES: Record<string, string> = {
   identifiants: "identifiants",
 };
 
+/** Ce qu'engage la réponse à une question (ADR 0089, 0092). */
+export const LIBELLES_ENGAGEMENTS: Record<string, string> = {
+  echeance: "date ou échéance promise",
+  montant: "chiffre ou budget engagé",
+  promesse: "promesse ou contrat",
+  avis_personne: "avis sur une personne",
+  irreversible: "décision irréversible",
+  arbitrage: "choix à arbitrer",
+};
+
 export type DemandeAAccorder = {
   id: string;
   nature: string;
+  parametres?: Record<string, unknown> | null;
   outil: string | null;
   categories: string[] | null;
   raison: string;
@@ -66,6 +79,7 @@ export function CarteApprobation(props: {
   }
 
   const Titre = props.niveau === 4 ? "h4" : "h3";
+  if (d.nature === "question") return <CarteQuestion {...props} />;
   return (
     <article aria-labelledby={`${ids}-titre`} className="approbation">
       <Titre id={`${ids}-titre`}>{props.titre}</Titre>
@@ -92,6 +106,70 @@ export function CarteApprobation(props: {
         </Button>
         <Button className="bouton secondaire" isDisabled={enCours} onPress={() => void repondre("refusee")}>
           Refuser<span className="visuellement-cache"> « {props.titre} »</span>
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+/** Question non bloquante d'un agent : réponse écrite, remise à l'agent qui continue. */
+function CarteQuestion(props: {
+  demande: DemandeAAccorder;
+  titre: string;
+  niveau?: 3 | 4;
+  apres?: (texte: string) => void;
+}) {
+  const { annoncer } = useDirect();
+  const ids = useId();
+  const d = props.demande;
+  const [reponse, setReponse] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const categorie = String(d.parametres?.categorie ?? "");
+
+  async function envoyer() {
+    if (!reponse.trim()) {
+      setErreur("Écrivez votre réponse pour l'agent.");
+      return;
+    }
+    setEnCours(true);
+    setErreur(null);
+    try {
+      const r = await api.repondreApprobation(d.id, "repondue", reponse.trim());
+      const texte = `Réponse à « ${props.titre} » envoyée${
+        r.agent_reveille ? " ; l'agent la lira au prochain tour." : " ; l'agent la lira à sa reprise."
+      }`;
+      annoncer(texte);
+      props.apres?.(texte);
+    } catch (e) {
+      setErreur((e as Error).message);
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  const Titre = props.niveau === 4 ? "h4" : "h3";
+  return (
+    <article aria-labelledby={`${ids}-titre`} className="approbation">
+      <Titre id={`${ids}-titre`}>{props.titre}</Titre>
+      <p className="texte-preserve">{d.raison}</p>
+      <p className="petit attenue">
+        Question · l'agent continue sans attendre
+        {categorie ? ` · engage : ${LIBELLES_ENGAGEMENTS[categorie] ?? categorie}` : ""}
+        {d.expiration ? ` · sans réponse le ${dateLisible(d.expiration)}, il choisira l'option prudente` : ""}
+      </p>
+      {d.consequences ? <p className="petit texte-preserve">Contexte : {d.consequences}</p> : null}
+      <ChampTexte
+        label="Votre réponse"
+        name={`reponse-${d.id}`}
+        valeur={reponse}
+        onChange={setReponse}
+        multiligne
+      />
+      {erreur ? <MessageErreur message={erreur} /> : null}
+      <div className="actions">
+        <Button className="bouton" isDisabled={enCours} onPress={() => void envoyer()}>
+          Répondre<span className="visuellement-cache"> à « {props.titre} »</span>
         </Button>
       </div>
     </article>
