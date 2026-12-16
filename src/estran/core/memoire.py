@@ -5,7 +5,9 @@
   (EF-BIB-07), puis souvenirs des étages projet et transprojet les plus utiles, dans un
   budget de tokens paramétrable (EF-MEM-02). La priorité d'un souvenir combine sa
   pertinence, sa confiance et une décroissance exponentielle depuis son dernier usage
-  (EF-MEM-06) ; un souvenir injecté compte comme utilisé.
+  (EF-MEM-06) ; un souvenir injecté compte comme utilisé. Une **leçon** opérationnelle ne
+  décroît pas avec l'âge, mais les leçons ne prennent qu'une part plafonnée du budget
+  (ADR 0088).
 - :class:`OutilRappel` est l'outil ``rappel`` du modèle : recherche dans tous les étages,
   archive comprise, et dans la bible du projet (EF-MEM-03). Risque « lecture ».
 """
@@ -24,6 +26,7 @@ from estran.interfaces.types import (
     Carte,
     EntreeBible,
     EtageMemoire,
+    NatureSouvenir,
     Souvenir,
     SouvenirTrouve,
     StatutEntreeBible,
@@ -46,11 +49,18 @@ def _maintenant() -> datetime:
 
 
 def priorite(trouve: SouvenirTrouve, maintenant: datetime, demi_vie_jours: float) -> float:
-    """Pertinence × confiance × décroissance depuis le dernier usage (ou la création)."""
+    """Pertinence × confiance × décroissance depuis le dernier usage (ou la création).
+
+    Une leçon (:attr:`NatureSouvenir.LECON`) ne décroît pas : une correction réutilisable
+    reste aussi utile dans six mois qu'aujourd'hui (ADR 0088).
+    """
     s = trouve.souvenir
-    repere = s.dernier_usage or s.cree_le or maintenant
-    age_jours = max(0.0, (maintenant - repere).total_seconds() / 86400)
-    decroissance = float(0.5 ** (age_jours / demi_vie_jours))
+    if s.nature is NatureSouvenir.LECON:
+        decroissance = 1.0
+    else:
+        repere = s.dernier_usage or s.cree_le or maintenant
+        age_jours = max(0.0, (maintenant - repere).total_seconds() / 86400)
+        decroissance = float(0.5 ** (age_jours / demi_vie_jours))
     # Un peu d'usage passé protège d'un oubli trop rapide.
     bonus_usage = 1 + 0.1 * min(s.usages, 10)
     return float(trouve.score * (0.5 + 0.5 * s.confiance) * decroissance * bonus_usage)
@@ -65,6 +75,8 @@ def _ligne_decision(e: EntreeBible) -> str:
 
 def _ligne_souvenir(s: Souvenir) -> str:
     portee = "transprojet" if s.etage is EtageMemoire.TRANSPROJET else "projet"
+    if s.nature is NatureSouvenir.LECON:
+        portee += ", leçon"
     return f"- [{s.id}] ({portee}, confiance {s.confiance:.1f}) {s.contenu}"
 
 
@@ -109,6 +121,11 @@ class InjecteurContexte:
                 parties.append("\n".join(lignes))
 
         injectes: list[str] = []
+        lecons = 0
+        # Les leçons ne décroissent pas : sans plafond, elles finiraient par occuper tout le
+        # budget et chasser les faits récents (ADR 0088).
+        plafond_lecons = int(budget * self.config.part_lecons_max)
+        utilise_lecons = 0
         candidats = await self._souvenirs(carte.projet, requete)
         if candidats:
             lignes = ["Mémoire utile (souvenirs d'autres boucles ; à vérifier si douteux) :"]
@@ -117,16 +134,22 @@ class InjecteurContexte:
                 cout = self._compter(ligne)
                 if utilise + cout > budget:
                     continue  # un souvenir plus court peut encore tenir
+                lecon = s.nature is NatureSouvenir.LECON
+                if lecon and utilise_lecons + cout > plafond_lecons:
+                    continue
                 lignes.append(ligne)
                 injectes.append(s.id)
                 utilise += cout
+                if lecon:
+                    utilise_lecons += cout
+                    lecons += 1
             if injectes:
                 parties.append("\n".join(lignes))
                 await self._memoire.noter_usage(injectes)
 
         signaler(
             "memoire.injection", projet=carte.projet, decisions=len(decisions),
-            souvenirs=len(injectes), tokens=utilise,
+            souvenirs=len(injectes), lecons=lecons, tokens=utilise,
         )  # fmt: skip
         return "\n\n".join(parties) or None
 
@@ -226,7 +249,8 @@ class OutilRappel:
             for t in trouves:
                 s = t.souvenir
                 extrait = s.contenu if len(s.contenu) <= 600 else s.contenu[:600] + " […]"
-                sorties.append(f"[{s.id}] ({s.etage.value}, score {t.score:.2f}) {extrait}")
+                genre = ", leçon" if s.nature is NatureSouvenir.LECON else ""
+                sorties.append(f"[{s.id}] ({s.etage.value}{genre}, score {t.score:.2f}) {extrait}")
             await self._memoire.noter_usage([t.souvenir.id for t in trouves])
         if etage in ("tous", "bible") and self._bible is not None and projet:
             entrees = await self._bible.chercher(

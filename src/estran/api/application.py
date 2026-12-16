@@ -978,14 +978,17 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
 
     @app.get("/api/agents/{agent}/memoire")
     async def memoire(
-        agent: str, etage: Literal["projet", "transprojet", "archive"] | None = None
+        agent: str,
+        etage: Literal["projet", "transprojet", "archive"] | None = None,
+        nature: Literal["fait", "lecon"] | None = None,
     ) -> dict[str, Any]:
-        from estran.interfaces.types import EtageMemoire
+        from estran.interfaces.types import EtageMemoire, NatureSouvenir
 
         agent_connu(agent)
         souvenirs = await contexte.magasin("memoire", agent).lister(
-            EtageMemoire(etage) if etage else None, None, None, 500
-        )
+            EtageMemoire(etage) if etage else None, None, None, 500,
+            nature=NatureSouvenir(nature) if nature else None,
+        )  # fmt: skip
         souvenirs.sort(key=lambda s: str(s.modifie_le or s.cree_le or ""), reverse=True)
         return {"agent": agent, "souvenirs": [s.model_dump(mode="json") for s in souvenirs]}
 

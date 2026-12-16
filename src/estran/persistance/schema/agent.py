@@ -187,6 +187,8 @@ class Souvenir(BaseAgent):
 
     #: projet, transprojet ou archive.
     etage: Mapped[str] = mapped_column(String(32))
+    #: fait ou lecon ; une leçon échappe à la décroissance (ADR 0088).
+    nature: Mapped[str] = mapped_column(String(32), default="fait", server_default="fait")
     #: Nom du projet (étages projet et archive) ; vide pour l'étage transprojet.
     projet: Mapped[str | None] = mapped_column(String(200), index=True)
     contenu: Mapped[str] = mapped_column(Text)

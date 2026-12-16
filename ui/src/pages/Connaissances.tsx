@@ -104,6 +104,7 @@ function Memoire() {
                   <td>
                     {LIBELLES_ETAGE[s.etage] ?? s.etage}
                     {s.projet ? ` (${s.projet})` : ""}
+                    {s.nature === "lecon" ? ", leçon" : ""}
                   </td>
                   <td>{LIBELLES_STATUT[s.statut] ?? s.statut}</td>
                   <td>{s.usages}</td>

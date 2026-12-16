@@ -299,6 +299,9 @@ class ConfigMemoire(Strict):
     #: Décroissance : la priorité d'une entrée inutilisée est divisée par deux à chaque
     #: demi-vie, sans que l'entrée soit supprimée (EF-MEM-06).
     demi_vie_jours: float = Field(default=30.0, gt=0)
+    #: Part du budget d'injection que les leçons, qui ne décroissent pas, peuvent occuper au
+    #: plus (ADR 0088). 0 : aucune leçon injectée ; 1 : pas de plafond.
+    part_lecons_max: float = Field(default=0.4, ge=0, le=1)
     #: Sous ce seuil, une proposition du curateur part en file de validation (EF-CUR-03).
     seuil_confiance: float = Field(default=0.6, ge=0, le=1)
     #: Entrées existantes les plus proches montrées au curateur (doublons, contradictions).

@@ -22,6 +22,7 @@ from estran.interfaces.types import (
     EtatCarte,
     EtatDeclencheur,
     NatureEntreeBible,
+    NatureSouvenir,
     PointReprise,
     Recu,
     ReponseApprobation,
@@ -40,7 +41,7 @@ from estran.interfaces.types import (
 
 
 @runtime_checkable
-@contrat("Memoire", "0.2.0")
+@contrat("Memoire", "0.3.0")
 class Memoire(Protocol):
     """Stocker et retrouver les souvenirs d'un agent (EF-MEM, ADR 0016).
 
@@ -61,7 +62,11 @@ class Memoire(Protocol):
         projet: str | None = None,
         statuts: Sequence[StatutSouvenir] | None = (StatutSouvenir.ACTIF,),
         limite: int = 1000,
-    ) -> list[Souvenir]: ...
+        *,
+        nature: NatureSouvenir | None = None,
+    ) -> list[Souvenir]:
+        """Entrées d'un étage, d'un projet, de statuts et d'une nature (0.3.0, ADR 0088)."""
+        ...
 
     async def chercher(
         self,
@@ -79,7 +84,10 @@ class Memoire(Protocol):
         ...
 
     async def modifier(self, id_souvenir: str, changements: dict[str, Any]) -> Souvenir:
-        """Change ``contenu``, ``confiance``, ``statut`` ou ``remplace_par`` (EF-MEM-07)."""
+        """Change ``contenu``, ``confiance``, ``statut``, ``nature`` ou ``remplace_par``.
+
+        EF-MEM-07 ; ``nature`` depuis 0.3.0 (ADR 0088).
+        """
         ...
 
     async def supprimer(self, id_souvenir: str) -> None: ...

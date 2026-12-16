@@ -713,6 +713,8 @@ export type Bible = {
 export type Souvenir = {
   id: string;
   etage: "projet" | "transprojet" | "archive";
+  /** « lecon » : leçon opérationnelle, sans décroissance avec l'âge (ADR 0088). */
+  nature: "fait" | "lecon";
   projet: string | null;
   contenu: string;
   confiance: number;

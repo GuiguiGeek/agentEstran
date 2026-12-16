@@ -21,6 +21,7 @@ from estran.interfaces.types import (
     EntreeBible,
     EtageMemoire,
     NatureEntreeBible,
+    NatureSouvenir,
     Souvenir,
     StatutSouvenir,
     StatutValidation,
@@ -46,11 +47,13 @@ def ajouter_commandes(sous: Any) -> None:
     sm = memoire.add_subparsers(dest="action", required=True)
     etages = [e.value for e in EtageMemoire]
     statuts = [s.value for s in StatutSouvenir]
+    natures = [n.value for n in NatureSouvenir]
 
     c = sm.add_parser("lister", help="Lister les souvenirs")
     c.add_argument("--etage", choices=etages)
     c.add_argument("--projet")
     c.add_argument("--statut", choices=[*statuts, "tous"], default="actif")
+    c.add_argument("--nature", choices=natures, help="lecon : leçons sans décroissance")
     c = sm.add_parser("chercher", help="Chercher dans tous les étages (texte et sens)")
     c.add_argument("requete")
     c.add_argument("--projet")
@@ -60,11 +63,16 @@ def ajouter_commandes(sous: Any) -> None:
     c.add_argument("--etage", choices=etages, default=EtageMemoire.TRANSPROJET.value)
     c.add_argument("--projet")
     c.add_argument("--confiance", type=float, default=1.0)
+    c.add_argument(
+        "--nature", choices=natures, default=NatureSouvenir.FAIT.value,
+        help="lecon : correction réutilisable, sans décroissance avec l'âge (ADR 0088)",
+    )  # fmt: skip
     c = sm.add_parser("modifier", help="Modifier un souvenir")
     c.add_argument("id")
     c.add_argument("--contenu")
     c.add_argument("--confiance", type=float)
     c.add_argument("--statut", choices=statuts)
+    c.add_argument("--nature", choices=natures)
     c = sm.add_parser("supprimer", help="Supprimer définitivement un souvenir")
     c.add_argument("id")
     c = sm.add_parser("exporter", help="Exporter tous les souvenirs en JSON Lines")
@@ -166,9 +174,10 @@ async def _memoire(
     if action == "lister":
         statuts = None if args.statut == "tous" else [StatutSouvenir(args.statut)]
         etage = EtageMemoire(args.etage) if args.etage else None
-        for s in await memoire.lister(etage, args.projet, statuts):
-            print(f"{s.id}\t{s.etage.value}\t{s.projet or '-'}\t{s.statut.value}\t"
-                  f"{s.confiance:.2f}\t{s.contenu}")  # fmt: skip
+        nature = NatureSouvenir(args.nature) if args.nature else None
+        for s in await memoire.lister(etage, args.projet, statuts, nature=nature):
+            print(f"{s.id}\t{s.etage.value}\t{s.nature.value}\t{s.projet or '-'}\t"
+                  f"{s.statut.value}\t{s.confiance:.2f}\t{s.contenu}")  # fmt: skip
     elif action == "chercher":
         for t in await memoire.chercher(args.requete, projet=args.projet, k=args.k):
             s = t.souvenir
@@ -177,7 +186,8 @@ async def _memoire(
         etage = EtageMemoire(args.etage)
         cree = await memoire.ecrire(
             Souvenir(etage=etage, projet=args.projet, contenu=args.contenu,
-                     confiance=args.confiance, sources=[{"type": "humain"}])
+                     nature=NatureSouvenir(args.nature), confiance=args.confiance,
+                     sources=[{"type": "humain"}])
         )  # fmt: skip
         print(cree.id)
     elif action == "modifier":
@@ -188,6 +198,8 @@ async def _memoire(
             changements["confiance"] = args.confiance
         if args.statut is not None:
             changements["statut"] = args.statut
+        if args.nature is not None:
+            changements["nature"] = args.nature
         _afficher(_vers_json(await memoire.modifier(args.id, changements)))
     elif action == "supprimer":
         await memoire.supprimer(args.id)

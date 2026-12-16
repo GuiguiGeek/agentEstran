@@ -85,4 +85,5 @@ celle qui la remplace.
 | [0085](0085-carte-kanban-simplifiee.md) | Carte du kanban simplifiée : titre, ce qui se passe, menu d’actions | proposée |
 | [0086](0086-compaction-en-rafale.md) | Compaction en rafale, doubles lectures et requête de compaction bornée | proposée |
 | [0087](0087-plan-et-memo-hors-historique.md) | Plan coché et mémo hors historique, affichés en direct | proposée |
+| [0088](0088-lecons-sans-decroissance.md) | Leçons opérationnelles sans décroissance, sous un plafond du budget d'injection | proposée |
 | [0089](0089-categories-d-engagement-du-controleur.md) | Catégories d’engagement du contrôleur indépendant | proposée |
