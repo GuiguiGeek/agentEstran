@@ -50,6 +50,13 @@ from estran.core.non_progres import DetecteurNonProgres
 from estran.core.ordonnanceur import Ordonnanceur
 from estran.core.plan import OUTIL_PLAN, bloc_plan, normaliser
 from estran.core.registre_modeles import Role
+from estran.core.tiroirs import (
+    NOYAU,
+    OUTIL_OUVRIR_TIROIR,
+    definition_ouvrir_tiroir,
+    repartir,
+    tiroir_de,
+)
 from estran.interfaces.communication import Canal
 from estran.interfaces.erreurs import (
     ConflitConcurrent,
@@ -622,6 +629,8 @@ class _Etat:
     #: Plan coché et mémo de l'outil plan, hors historique (ADR 0087).
     plan: list[dict[str, str]] = field(default_factory=list)
     memo: str = ""
+    #: Tiroirs d'outils ouverts dans la boucle (issue #134, ADR 0091).
+    tiroirs: list[str] = field(default_factory=list)
 
     def vers_dict(self) -> dict[str, Any]:
         return {
@@ -654,6 +663,7 @@ class _Etat:
             "ecritures": dict(self.ecritures),
             "plan": [dict(e) for e in self.plan],
             "memo": self.memo,
+            "tiroirs": list(self.tiroirs),
         }
 
     @classmethod
@@ -692,6 +702,7 @@ class _Etat:
                 if isinstance(e, Mapping)
             ],
             memo=str(d.get("memo", "")),
+            tiroirs=[str(t) for t in d.get("tiroirs", [])],
         )
 
 
@@ -1019,13 +1030,51 @@ class BoucleAgentique:
                 consequences="La carte démarre et consomme du budget de modèles.",
             )
 
-    def _definitions_pour(self, projet: str | None) -> list[dict[str, Any]]:
-        """Outils présentés au modèle : ceux que l'agent et le projet peuvent utiliser."""
-        return [
-            definition
-            for nom, definition in self._definitions.items()
-            if self._politique.outil_permis(nom, self.agent, projet)
-        ]
+    def _tiroirs_permis(self, projet: str | None) -> dict[str, list[str]]:
+        """Outils permis à l'agent et au projet, rangés par tiroir (ADR 0091)."""
+        return repartir(
+            self._descriptions, lambda nom: self._politique.outil_permis(nom, self.agent, projet)
+        )
+
+    def _definitions_pour(
+        self, projet: str | None, etat: _Etat | None = None
+    ) -> list[dict[str, Any]]:
+        """Outils présentés au modèle : ceux que l'agent et le projet peuvent utiliser.
+
+        Avec les tiroirs (``boucle.outils_par_tiroirs``), seuls le noyau et les tiroirs
+        ouverts sont présentés, plus ``ouvrir_tiroir`` tant qu'un tiroir reste fermé.
+        """
+        if not self.config.outils_par_tiroirs:
+            return [
+                definition
+                for nom, definition in self._definitions.items()
+                if self._politique.outil_permis(nom, self.agent, projet)
+            ]
+        ouverts = {NOYAU, *(etat.tiroirs if etat is not None else ())}
+        tiroirs = self._tiroirs_permis(projet)
+        visibles = {nom for t, noms in tiroirs.items() if t in ouverts for nom in noms}
+        definitions = {n: d for n, d in self._definitions.items() if n in visibles}
+        fermes = {t: noms for t, noms in tiroirs.items() if t not in ouverts}
+        if fermes:
+            definitions[OUTIL_OUVRIR_TIROIR] = definition_outil(definition_ouvrir_tiroir(fermes))
+        return [definitions[n] for n in sorted(definitions)]
+
+    def _ouvrir_tiroir(self, carte: Carte, etat: _Etat, arguments: Mapping[str, Any]) -> str:
+        """Ouvre un tiroir permis ; rien n'est exécuté, l'état suit le point de reprise."""
+        nom = str(arguments.get("nom", "")).strip()
+        tiroirs = self._tiroirs_permis(carte.projet)
+        if nom == NOYAU or nom not in tiroirs:
+            etat.erreurs_outils += 1
+            disponibles = ", ".join(sorted(t for t in tiroirs if t != NOYAU)) or "aucun"
+            signaler("boucle.tiroir", tiroir=nom, statut=StatutEvenement.ERREUR)
+            return (
+                f"Erreur : tiroir « {nom} » inconnu ou non autorisé pour cet agent ou ce "
+                f"projet. Tiroirs disponibles : {disponibles}."
+            )
+        if nom not in etat.tiroirs:
+            etat.tiroirs.append(nom)
+        signaler("boucle.tiroir", tiroir=nom)
+        return f"Tiroir « {nom} » ouvert : {', '.join(tiroirs[nom])} disponibles."
 
     async def _point(self, id_boucle: str, etape: EtapeBoucle, etat: _Etat) -> None:
         en_cours: list[str] = []
@@ -1304,7 +1353,7 @@ class BoucleAgentique:
                 )
             )
         modele_force = (etat.routage or {}).get("modele") or ""
-        definitions = self._definitions_pour(carte.projet)
+        definitions = self._definitions_pour(carte.projet, etat)
         envoyes = etat.messages
         bloc = bloc_plan(etat.plan, etat.memo)
         if bloc is not None:
@@ -1374,6 +1423,11 @@ class BoucleAgentique:
         nom = str(appel.get("nom", ""))
         arguments = appel.get("arguments", {})
         outil = self._outils.get(nom)
+        if outil is None and nom == OUTIL_OUVRIR_TIROIR and self.config.outils_par_tiroirs:
+            if not isinstance(arguments, dict):
+                etat.erreurs_outils += 1
+                return f"Erreur : paramètres illisibles pour « {nom} » (objet JSON attendu)."
+            return self._ouvrir_tiroir(carte, etat, arguments)
         if outil is None:
             etat.erreurs_outils += 1
             return f"Erreur : outil inconnu « {nom} »."
@@ -1383,6 +1437,11 @@ class BoucleAgentique:
 
         cle = cle_idempotence(id_boucle, rang, index, nom, arguments)
         description = self._descriptions[nom]
+        tiroir = tiroir_de(nom, description)
+        if self.config.outils_par_tiroirs and tiroir != NOYAU and tiroir not in etat.tiroirs:
+            # Outil d'un tiroir fermé appelé quand même : la politique juge l'appel plus bas ;
+            # le tiroir s'ouvre pour que ses schémas suivent (pas de tour perdu).
+            etat.tiroirs.append(tiroir)
         ctx = {
             "agent": self.agent, "projet": carte.projet, "carte": carte.id, "boucle": id_boucle,
             "cle": cle, "titre": carte.titre, "consigne": carte.description,

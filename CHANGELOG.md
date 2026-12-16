@@ -18,6 +18,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   fichiers, sans rien publier. Nouvel outil `git_integrer` : après relecture par `git_etat`
   (paramètre `branche`), fusion sur la branche du parent puis tests dans le bac à sable,
   annulée s'ils échouent.
+- Tiroirs d'outils (ADR 0091, issue #134) : le modèle reçoit d'abord le noyau (fichiers,
+  exécution, mémoire, plan, compétences, notification) et ouvre à la demande, par
+  `ouvrir_tiroir`, les tiroirs `web`, `git`, `rag`, `coordination` ou `mcp:<serveur>` permis
+  par la politique, pour le reste de la tâche. `boucle.outils_par_tiroirs: false` garde
+  l'ancien mode (tous les outils à chaque tour).
 - Plan coché et mémo de l'agent (ADR 0087, issue #137) : outil `plan` pour tenir ses
   étapes (à faire, en cours, fait) et un mémo court (décisions, chemins, pièges), gardés dans
   le point de reprise et remis en fin de contexte à chaque appel du modèle, hors historique :
@@ -356,6 +361,9 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Modifié
 
+- Bac à sable (issue #119) : les ports que le mandataire laisse joindre se règlent par
+  `bac_a_sable.ports` dans `config/outils.yaml` (80 et 443 par défaut) ; le refus 403
+  « Port non autorisé » cite les ports permis et ce réglage.
 - Points de reprise (ADR 0079) : une boucle ne garde que ses deux derniers points (un seul
   une fois close), les contextes retirés quittent le magasin d'objets, et le contexte est
   compressé (zlib). Les anciens points sont élagués au démarrage de l'agent. Le disque et le
@@ -369,6 +377,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Corrigé
 
+- Bac à sable (issue #122) : les limites POSIX (mémoire, CPU, fichiers, processus) sont
+  posées par un petit lanceur Python qui se remplace ensuite par la commande (`execvp`), et
+  non plus par `preexec_fn`, déconseillé dans un processus qui a des fils. Sous Windows,
+  `taskkill` ne bloque plus la boucle d'événements (jusqu'à 10 s auparavant).
 - Workflow « Installateurs » : la version brouillon échouait quand une seule cible était
   construite (download-artifact extrait alors l'artefact sans dossier `estran-<cible>`) ; les
   artefacts gardent maintenant leur sous-dossier de cible. Publication refusée si une seule des
