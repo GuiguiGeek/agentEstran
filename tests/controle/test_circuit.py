@@ -341,6 +341,18 @@ def test_validation_humaine_refusee_escalade(banc: Banc) -> None:
 # --- Permissions d'outils (EF-OUT-02) --------------------------------------------------------
 
 
+def test_interpellation_interdite_par_la_politique(banc: Banc) -> None:
+    banc.politique = ConfigPolitique.model_validate(
+        {"outils_interdits": ["interpeller_proprietaire"]}
+    )
+    banc.carte()
+    modele = FauxModele([outils(appel("interpeller_proprietaire", question="?")), finale()])
+    run(banc.boucle(modele, [FauxOutil("lire", ["lecture"])]).executer_une_carte())
+    assert modele.outils_vus[0] == ["lire"]
+    assert "outil inconnu" in str(modele.recus[1][-1].contenu)
+    assert run(banc.approbations().en_attente()) == []
+
+
 def test_out_02_outils_non_permis_caches_au_modele(banc: Banc) -> None:
     banc.politique = ConfigPolitique.model_validate(
         {"projets": {"Estran": {"outils_interdits": ["publier"]}}}
@@ -350,7 +362,7 @@ def test_out_02_outils_non_permis_caches_au_modele(banc: Banc) -> None:
     banc.carte()
     modele = FauxModele([outils(appel("publier")), finale()])
     run(banc.boucle(modele, [lire, publier]).executer_une_carte())
-    assert modele.outils_vus[0] == ["lire"]
+    assert modele.outils_vus[0] == ["interpeller_proprietaire", "lire"]
     assert publier.executions == [] and "non autorisé" in str(modele.recus[1][-1].contenu)
 
 

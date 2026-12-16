@@ -193,7 +193,7 @@ class DemandeTransition(BaseModel):
 class ReponseInterface(BaseModel):
     """Réponse du propriétaire à une demande d'approbation, depuis l'interface (EF-GUI-04)."""
 
-    reponse: Literal["approuvee", "refusee", "modifiee"]
+    reponse: Literal["approuvee", "refusee", "modifiee", "repondue"]
     commentaire: str = Field(default="", max_length=4000)
 
 
@@ -907,10 +907,24 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     @app.post("/api/approbations/{id_demande}")
     async def repondre_approbation(id_demande: str, reponse: ReponseInterface) -> dict[str, Any]:
         """Tranche la demande, remet la carte « En cours » et réveille l'agent."""
-        from estran.interfaces.types import ReponseApprobation
+        from estran.core.interpellation import message_reponse
+        from estran.interfaces.types import NatureDemande, ReponseApprobation
 
         if reponse.reponse == "modifiee" and not reponse.commentaire.strip():
             raise HTTPException(422, "Une modification demande une consigne pour l'agent.")
+        existante = await contexte.magasin("approbations").lire(id_demande)
+        if existante is None:
+            raise HTTPException(404, "Demande introuvable.")
+        question = existante.nature is NatureDemande.QUESTION
+        if question != (reponse.reponse == "repondue"):
+            raise HTTPException(
+                422,
+                "Une question se règle par une réponse écrite."
+                if question
+                else "Cette demande attend un accord ou un refus, pas une réponse.",
+            )
+        if question and not reponse.commentaire.strip():
+            raise HTTPException(422, "Écrivez votre réponse pour l'agent.")
         try:
             demande = await contexte.magasin("approbations").repondre(
                 id_demande, ReponseApprobation(reponse.reponse), auteur="proprietaire",
@@ -921,6 +935,15 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
         except ConflitConcurrent as exc:
             raise HTTPException(409, str(exc)) from None
         reveille = False
+        if question:
+            # Question non bloquante (ADR 0092) : la carte n'a pas quitté « En cours » ; la
+            # réponse est remise à sa boucle comme un message du propriétaire.
+            if contexte.commander is not None:
+                reveille = await contexte.commander(
+                    demande.agent, TypeMessage.MESSAGE,
+                    {"texte": message_reponse(demande), "carte": demande.carte},
+                )  # fmt: skip
+            return {"demande": demande.model_dump(mode="json"), "agent_reveille": reveille}
         if demande.agent in contexte.dossier.agents_existants():
             tableau = contexte.kanban(demande.agent)
             with contextlib.suppress(CarteIntrouvable, ConflitConcurrent, TransitionInterdite):
