@@ -35,6 +35,7 @@ _PAR_NOM: dict[str, str] = {
     "git_etat": "git",
     "git_enregistrer": "git",
     "git_publier": "git",
+    "git_integrer": "git",
     "chercher_documents": "rag",
     "lister_cartes": "coordination",
     "creer_carte": "coordination",
@@ -51,7 +52,7 @@ _PAR_NOM: dict[str, str] = {
 #: Ce que contient chaque tiroir, pour la description de l'outil.
 TIROIRS_CONNUS: dict[str, str] = {
     "web": "recherche sur le web et lecture de pages",
-    "git": "dépôts Git déclarés : préparer, état, enregistrer, publier",
+    "git": "dépôts Git déclarés : préparer, état, enregistrer, publier, intégrer",
     "rag": "recherche dans les documents indexés (RAG)",
     "coordination": "kanban, autres agents, délégation, forum, sous-agents",
 }

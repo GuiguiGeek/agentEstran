@@ -91,3 +91,4 @@ celle qui la remplace.
 | [0091](0091-tiroirs-d-outils.md) | Tiroirs d’outils ouverts à la demande | proposée |
 | [0092](0092-interpellation-non-bloquante.md) | Interpellation non bloquante du propriétaire | proposée |
 | [0093](0093-epopees-a-statut-calcule.md) | Épopées du kanban à statut et avancement calculés | proposée |
+| [0094](0094-sous-agents-sur-arbres-git-ephemeres.md) | Sous-agents sur arbres git éphémères et intégration contrôlée | proposée |

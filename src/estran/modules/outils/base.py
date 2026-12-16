@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar, Protocol
 
@@ -15,7 +15,7 @@ from estran.interfaces.outils import BacASable
 from estran.interfaces.stockage import Kanban
 from estran.interfaces.types import CategorieAction
 
-__all__ = ["EnvoiDirect", "OutilBase", "RessourcesOutils", "SourceRag"]
+__all__ = ["EnvoiDirect", "MissionSousAgent", "OutilBase", "RessourcesOutils", "SourceRag"]
 
 
 class EnvoiDirect(Protocol):
@@ -30,6 +30,17 @@ class SourceRag(Protocol):
     """Ce que l'outil RAG attend du moteur : ``MoteurRag`` le fournit."""
 
     async def contexte(self, requete: str, budget_tokens: int = 2000, k: int = 10) -> str: ...
+
+
+@dataclass
+class MissionSousAgent:
+    """Outils d'un sous-agent : chaque dépôt git touché a son arbre éphémère (ADR 0094)."""
+
+    id: str
+    #: Projet du parent (celui de ses dossiers de travail et de ses dépôts préparés).
+    projet: str | None
+    #: Dépôts ouverts dans un arbre éphémère : nom → commit de départ.
+    arbres_git: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -50,6 +61,11 @@ class RessourcesOutils:
     file_cpu: Callable[[], AbstractAsyncContextManager[Any]] | None = None
     #: Lecture d'un secret du coffre (jetons des dépôts git, ADR 0070) ; ``None`` = aucun.
     lire_secret: Callable[[str], str | None] | None = None
+    #: Renseigné dans le processus d'un sous-agent : git travaille dans un arbre éphémère.
+    sous_agent: MissionSousAgent | None = None
+    #: Branches de sous-agents relues avec ``git_etat`` (« dépôt:commit »), préalable à
+    #: ``git_integrer``.
+    relus_git: set[str] = field(default_factory=set)
 
     def dossier_travail(self, projet: str | None) -> Path:
         return self.dossier_agent / "travail" / nom_sur(projet or "general")
