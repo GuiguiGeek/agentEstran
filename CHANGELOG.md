@@ -12,6 +12,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `memoire.part_lecons_max` du budget d'injection (40 %). Le curateur peut en proposer ;
   `estran memoire lister|ajouter|modifier --nature lecon`, filtre `nature` de l'API, mention
   « leçon » dans la page Connaissances. Contrat `Memoire` 0.3.0, migration agent `0007`.
+- Tiroirs d'outils (ADR 0091, issue #134) : le modèle reçoit d'abord le noyau (fichiers,
+  exécution, mémoire, plan, compétences, notification) et ouvre à la demande, par
+  `ouvrir_tiroir`, les tiroirs `web`, `git`, `rag`, `coordination` ou `mcp:<serveur>` permis
+  par la politique, pour le reste de la tâche. `boucle.outils_par_tiroirs: false` garde
+  l'ancien mode (tous les outils à chaque tour).
 - Plan coché et mémo de l'agent (ADR 0087, issue #137) : outil `plan` pour tenir ses
   étapes (à faire, en cours, fait) et un mémo court (décisions, chemins, pièges), gardés dans
   le point de reprise et remis en fin de contexte à chaque appel du modèle, hors historique :
