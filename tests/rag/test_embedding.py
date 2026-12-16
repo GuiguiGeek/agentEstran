@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import io
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -191,6 +192,51 @@ def test_embedder_lots_prefixes_et_ordre(tmp_path: Path) -> None:
 def test_fils_plafonnes(tmp_path: Path) -> None:
     e, *_ = embedder(tmp_path, fils=10_000)
     assert e.fils == (os.cpu_count() or 1)
+
+
+def test_session_sans_arene_sur_le_pi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #121 : l'arène mémoire d'ONNX Runtime est coupée sur un Raspberry Pi."""
+    ort = pytest.importorskip("onnxruntime")
+    from estran.modules.rag import embedding as mod
+
+    options_vues: list[Any] = []
+
+    def session(chemin: str, sess_options: Any = None, providers: Any = None) -> object:
+        options_vues.append(sess_options)
+        return object()
+
+    monkeypatch.setattr(ort, "InferenceSession", session)
+    for pi in (True, False):
+        monkeypatch.setattr(mod, "_sur_raspberry_pi", lambda pi=pi: pi)
+        _session_onnx(tmp_path / "model.onnx", 2)
+    assert [o.enable_cpu_mem_arena for o in options_vues] == [False, True]
+
+
+def test_embedder_libere_apres_inactivite(tmp_path: Path) -> None:
+    """Issue #121 : l'API libère le modèle après ``liberer_apres_s`` sans usage."""
+    e, *_ = embedder(tmp_path, liberer_apres_s=0.05)
+    e.vectoriser_sync(["a"])
+    assert e.charge
+    time.sleep(0.03)
+    e.vectoriser_sync(["b"])  # l'usage repousse la libération
+    time.sleep(0.03)
+    assert e.charge
+    for _ in range(100):
+        if not e.charge:
+            break
+        time.sleep(0.01)
+    assert not e.charge
+    assert len(e.vectoriser_sync(["c"])[0]) == 3  # rechargé au besoin
+    e.decharger()
+
+
+def test_un_seul_embedder_par_processus(tmp_path: Path) -> None:
+    from estran.modules.rag.embedding import embedder_onnx_partage
+
+    premier = embedder_onnx_partage(tmp_path, liberer_apres_s=60)
+    assert embedder_onnx_partage(tmp_path / ".") is premier
+    assert premier.liberer_apres_s == 60
+    assert embedder_onnx_partage(tmp_path, catalogue()) is not premier
 
 
 def test_modele_absent(tmp_path: Path) -> None:

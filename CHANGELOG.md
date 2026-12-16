@@ -360,6 +360,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Modifié
 
+- RAG plus économe sur le Pi (ADR 0090, issue #121) : un seul modèle d'embedding par
+  processus, libéré par l'API après dix minutes sans recherche, arène mémoire d'ONNX Runtime
+  coupée sur le Raspberry Pi ; les recherches lisent par une seconde connexion en lecture
+  seule et n'attendent plus la fin d'une indexation ; le RAG et l'embedding ont leur propre
+  exécuteur au lieu du pool partagé de `asyncio.to_thread`.
 - Bac à sable (issue #119) : les ports que le mandataire laisse joindre se règlent par
   `bac_a_sable.ports` dans `config/outils.yaml` (80 et 443 par défaut) ; le refus 403
   « Port non autorisé » cite les ports permis et ce réglage.

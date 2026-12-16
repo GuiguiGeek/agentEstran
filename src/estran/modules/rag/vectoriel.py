@@ -86,7 +86,7 @@ class IndexVectorielSQLite:
         self.modele = modele
         self.dimension = dimension
         self.table = nom_table(modele)
-        self.base.lire(charger_extension)
+        self.base.etendre(charger_extension)
         self.base.script(_REGISTRE)
         with self.base.transaction() as c:
             ligne = c.execute(
