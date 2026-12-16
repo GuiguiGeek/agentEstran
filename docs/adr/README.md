@@ -87,3 +87,4 @@ celle qui la remplace.
 | [0087](0087-plan-et-memo-hors-historique.md) | Plan coché et mémo hors historique, affichés en direct | proposée |
 | [0088](0088-lecons-sans-decroissance.md) | Leçons opérationnelles sans décroissance, sous un plafond du budget d'injection | proposée |
 | [0089](0089-categories-d-engagement-du-controleur.md) | Catégories d’engagement du contrôleur indépendant | proposée |
+| [0093](0093-epopees-a-statut-calcule.md) | Épopées du kanban à statut et avancement calculés | proposée |

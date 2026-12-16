@@ -40,6 +40,8 @@ export type Carte = {
   verrou_agent?: string | null;
   auteur?: string;
   parent?: string | null;
+  /** Épopée de rattachement (ADR 0093). */
+  epopee?: string | null;
   transitions: string[];
   /** Extrait du livrable de la dernière boucle, pour une carte conclue (ADR 0057). */
   livrable?: string;
@@ -51,11 +53,27 @@ export type Carte = {
   conversation?: boolean;
 };
 
+/** Objectif de plusieurs cartes ; statut et avancement calculés des cartes (ADR 0093). */
+export type Epopee = {
+  id: string;
+  projet: string;
+  titre: string;
+  description: string;
+  dependances: string[];
+  statut: "a_faire" | "en_cours" | "bloque" | "termine";
+  terminees: number;
+  total: number;
+  avancement: number;
+  /** Agent dont le kanban porte l'épopée (ajouté par la planche commune). */
+  agent?: string;
+};
+
 export type Kanban = {
   agent: string;
   etats: { id: string; libelle: string }[];
   projets: string[];
   cartes: Carte[];
+  epopees?: Epopee[];
   /** Tentatives au plus par carte : la première, plus les escalades de routage.yaml. */
   tentatives_max?: number;
 };

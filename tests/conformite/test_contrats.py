@@ -29,6 +29,8 @@ ATTENDUS = {
     "SessionsProactives",
     # Ajouté au lot 5 (ADR 0035) : alertes du superviseur.
     "RegistreAlertes",
+    # Ajouté pour l'issue #139 (ADR 0093) : épopées du kanban.
+    "Epopees",
 }  # fmt: skip
 
 

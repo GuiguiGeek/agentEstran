@@ -3,7 +3,7 @@
 // « Travaux en cours » ne montre que les tâches actives (ADR 0078) : une tâche finie quitte
 // le tableau, son résultat se lit dans sa conversation ; une case les réaffiche.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -19,7 +19,7 @@ import {
   Popover,
 } from "react-aria-components";
 import { api, LIBELLES_ETATS_CARTE } from "../api";
-import type { Carte, Kanban } from "../api";
+import type { Carte, Epopee, Kanban } from "../api";
 import { Liste } from "../composants/Champs";
 import { FenetreDetail } from "../composants/DetailCarte";
 import { nomFichier } from "../composants/Fichiers";
@@ -141,6 +141,15 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
       {erreur ? (
         <MessageErreur message={erreur} />
       ) : null}
+      {kanban ? (
+        <ListeEpopees
+          epopees={(kanban.epopees ?? []).filter(
+            (e) => (tous || e.agent === courant) && (projet === TOUS || e.projet === projet),
+          )}
+          cartes={kanban.cartes}
+          finies={finies}
+        />
+      ) : null}
       {!kanban ? (
         <p>Chargement du kanban…</p>
       ) : (
@@ -238,6 +247,65 @@ export function PageKanban({ agentInitial }: { agentInitial?: string } = {}) {
   );
 }
 
+const LIBELLES_STATUTS_EPOPEE: Record<Epopee["statut"], string> = {
+  a_faire: "à faire",
+  en_cours: "en cours",
+  bloque: "bloquée",
+  termine: "terminée",
+};
+
+/** Épopées et leur avancement, calculés des cartes (ADR 0093). */
+function ListeEpopees({ epopees, cartes, finies }: { epopees: Epopee[]; cartes: Carte[]; finies: boolean }) {
+  const ids = useId();
+  const visibles = epopees.filter((e) => finies || e.statut !== "termine");
+  if (!visibles.length) return null;
+  const titres = new Map(epopees.map((e) => [e.id, e.titre]));
+  return (
+    <section aria-labelledby={`${ids}-titre`} className="epopees carte-surface">
+      <h2 id={`${ids}-titre`}>Épopées</h2>
+      <ul className="liste-epopees">
+        {visibles.map((e) => {
+          const pourcent = Math.round(e.avancement * 100);
+          const ouvertes = cartes.filter((c) => c.epopee === e.id && !ETATS_FINIS.has(c.etat)).length;
+          return (
+            <li key={`${e.agent}-${e.id}`}>
+              <span className="epopee-titre">{e.titre}</span>{" "}
+              <span className={`pastille ${CLASSES_STATUTS_EPOPEE[e.statut]}`}>
+                {LIBELLES_STATUTS_EPOPEE[e.statut]}
+              </span>
+              <div className="petit attenue">
+                {e.projet}
+                {e.agent ? ` · ${e.agent}` : ""} · {e.terminees} sur {e.total} carte{e.total > 1 ? "s" : ""}{" "}
+                terminée{e.terminees > 1 ? "s" : ""}
+                {ouvertes ? ` · ${ouvertes} en cours ou à faire` : ""}
+                {e.dependances.length
+                  ? ` · attend : ${e.dependances.map((d) => titres.get(d) ?? d).join(", ")}`
+                  : ""}
+              </div>
+              <meter
+                min={0}
+                max={100}
+                value={pourcent}
+                aria-label={`Avancement de « ${e.titre} »`}
+                aria-valuetext={`${pourcent} %, ${e.terminees} sur ${e.total}`}
+              >
+                {pourcent} %
+              </meter>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+const CLASSES_STATUTS_EPOPEE: Record<Epopee["statut"], string> = {
+  a_faire: "attenue",
+  en_cours: "info",
+  bloque: "erreur",
+  termine: "succes",
+};
+
 /** Une planche pour plusieurs agents : chaque carte garde son agent. */
 function fusionner(planches: Kanban[]): Kanban {
   const premiere = planches[0]!;
@@ -246,6 +314,7 @@ function fusionner(planches: Kanban[]): Kanban {
     etats: premiere.etats,
     projets: [...new Set(planches.flatMap((k) => k.projets))].sort(),
     cartes: planches.flatMap((k) => k.cartes.map((c) => ({ ...c, agent: c.agent ?? k.agent }))),
+    epopees: planches.flatMap((k) => (k.epopees ?? []).map((e) => ({ ...e, agent: k.agent }))),
     tentatives_max: Math.max(...planches.map((k) => k.tentatives_max ?? 0)) || undefined,
   };
 }

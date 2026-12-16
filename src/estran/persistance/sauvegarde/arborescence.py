@@ -9,6 +9,8 @@
         kanban/projets.jsonl
         kanban/cartes/<id>.json        une carte par fichier
         kanban/dependances.jsonl
+        kanban/epopees.jsonl           épopées (statut calculé, jamais stocké) ; leurs
+        kanban/epopees_dependances.jsonl  dépendances
         boucles/<AAAA-MM>/<table>.jsonl  boucles, tours, actions, approbations, par mois
         reprise/<AAAA-MM>.jsonl        points de reprise des boucles
         objets.jsonl                   index des objets (le contenu est sous assets/, archive/)
@@ -80,6 +82,10 @@ def emplacement(prefixe: str, table: str, id_ligne: str | None, cree_le: str | N
         return Emplacement(f"{prefixe}/kanban/projets.jsonl")
     if table == "dependance":
         return Emplacement(f"{prefixe}/kanban/dependances.jsonl")
+    if table == "epopee":
+        return Emplacement(f"{prefixe}/kanban/epopees.jsonl")
+    if table == "epopee_dependance":
+        return Emplacement(f"{prefixe}/kanban/epopees_dependances.jsonl")
     if table in TABLES_HISTORIQUE:
         return Emplacement(f"{prefixe}/boucles/{mois}/{table}.jsonl")
     if table == "point_reprise":

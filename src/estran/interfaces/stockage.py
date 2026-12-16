@@ -18,6 +18,7 @@ from estran.interfaces.types import (
     EcritureCuration,
     EntreeBible,
     EntreePlanification,
+    Epopee,
     EtageMemoire,
     EtatCarte,
     EtatDeclencheur,
@@ -315,6 +316,28 @@ class Kanban(Protocol):
         l'agent. Ajouté en 0.3.0.
         """
         ...
+
+
+@runtime_checkable
+@contrat("Epopees", "0.1.0")
+class Epopees(Protocol):
+    """Épopées d'un kanban : objectifs de plusieurs cartes, à statut calculé (ADR 0093).
+
+    Le statut et l'avancement d'une épopée se déduisent de ses cartes ; aucune opération ne
+    les fixe. Une carte dont l'épopée requiert une épopée non terminée ne démarre pas.
+    """
+
+    async def creer_epopee(self, epopee: Epopee) -> str: ...
+
+    async def lire_epopee(self, id_epopee: str) -> Epopee: ...
+
+    async def lister_epopees(self, projet: str | None = None) -> list[Epopee]: ...
+
+    async def ajouter_dependance_epopee(self, id_epopee: str, id_requise: str) -> None:
+        """``id_epopee`` attend ``id_requise`` ; refuse un cycle."""
+        ...
+
+    async def retirer_dependance_epopee(self, id_epopee: str, id_requise: str) -> None: ...
 
 
 @runtime_checkable
