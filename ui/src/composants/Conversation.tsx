@@ -9,8 +9,10 @@ import { Button, Checkbox, CheckboxGroup, Form, Label, TextArea, TextField } fro
 import { apiConversations, dateLisible } from "../api";
 import type {
   ApprobationTache,
+  EtapePlan,
   DetailConversation,
   EchangeConversation,
+  PlanTache,
   ReglagesVoix,
   ResultatAction,
   SuiviTache,
@@ -432,6 +434,42 @@ const CLASSES_ETATS: Record<string, string> = {
   annule: "attenue",
 };
 
+const LIBELLES_ETAPES: Record<EtapePlan["statut"], string> = {
+  a_faire: "à faire",
+  en_cours: "en cours",
+  fait: "fait",
+};
+const SYMBOLES_ETAPES: Record<EtapePlan["statut"], string> = { a_faire: "○", en_cours: "◐", fait: "✓" };
+
+/** Plan coché et mémo que l'agent tient pendant la tâche (ADR 0087). */
+function PlanTacheVue({ plan, ouvert }: { plan: PlanTache; ouvert: boolean }) {
+  const faites = plan.etapes.filter((e) => e.statut === "fait").length;
+  return (
+    <details className="suivi-plan" open={ouvert}>
+      <summary>
+        Plan de l'agent{plan.etapes.length ? ` (${faites} sur ${plan.etapes.length} faites)` : ""}
+      </summary>
+      {plan.etapes.length ? (
+        <ol className="petit liste-plan">
+          {plan.etapes.map((e, i) => (
+            <li key={i} className={`etape-${e.statut}`}>
+              <span aria-hidden="true">{SYMBOLES_ETAPES[e.statut] ?? "○"} </span>
+              {e.titre}
+              <span className="attenue"> · {LIBELLES_ETAPES[e.statut] ?? e.statut}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {plan.memo ? (
+        <div className="petit">
+          <h4>Mémo</h4>
+          <p className="texte-preserve">{plan.memo}</p>
+        </div>
+      ) : null}
+    </details>
+  );
+}
+
 function SuiviTacheVue({ agent, suivi, recharger }: { agent: string; suivi: SuiviTache; recharger: () => void }) {
   const ids = useId();
   const voix = useReglagesVoix();
@@ -455,6 +493,7 @@ function SuiviTacheVue({ agent, suivi, recharger }: { agent: string; suivi: Suiv
       {carte.motif && (carte.etat === "bloque" || carte.etat === "annule") ? (
         <p className="message alerte">Motif : {carte.motif}</p>
       ) : null}
+      {suivi.plan ? <PlanTacheVue plan={suivi.plan} ouvert={suivi.en_cours} /> : null}
       {suivi.actions.length && !suivi.livrable ? (
         <details className="suivi-actions" open={suivi.en_cours}>
           <summary>Dernières actions</summary>

@@ -7,6 +7,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Plan coché et mémo de l'agent (ADR 0087, issue #137) : outil `plan` pour tenir ses
+  étapes (à faire, en cours, fait) et un mémo court (décisions, chemins, pièges), gardés dans
+  le point de reprise et remis en fin de contexte à chaque appel du modèle, hors historique :
+  ils survivent à la compaction et à un redémarrage. La conversation affiche le plan en direct.
 - Carte du kanban simplifiée (ADR 0085) : le titre ouvre la conversation, une ligne dit ce
   qui se passe (« Écrit rapport.md », « Résultat livré »), le premier fichier produit est
   nommé ; priorité et tentative n'apparaissent que si elles sortent de l'ordinaire. Les
