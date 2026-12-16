@@ -46,6 +46,12 @@ from estran.core.appel_modeles import ResultatAppel
 from estran.core.budgets import GardienBudgets
 from estran.core.config import ConfigBoucle
 from estran.core.evenements import bus, contexte, signaler, span
+from estran.core.interpellation import (
+    OUTIL_INTERPELLER,
+    definition_interpeller,
+    lire_arguments,
+    texte_notification,
+)
 from estran.core.non_progres import DetecteurNonProgres
 from estran.core.ordonnanceur import Ordonnanceur
 from estran.core.plan import OUTIL_PLAN, bloc_plan, normaliser
@@ -325,17 +331,22 @@ class FileMessagesProprietaire:
     """
 
     def __init__(self) -> None:
-        self._messages: list[str] = []
+        #: (texte, carte visée ou ``None`` pour la carte en cours, quelle qu'elle soit).
+        self._messages: list[tuple[str, str | None]] = []
         self._verrou = threading.Lock()
 
-    def deposer(self, texte: str) -> None:
+    def deposer(self, texte: str, carte: str | None = None) -> None:
+        """Dépose un message ; adressé à ``carte``, il attend que cette carte tourne
+        (réponse à une question non bloquante, ADR 0092)."""
         with self._verrou:
-            self._messages.append(texte)
+            self._messages.append((texte, carte))
 
-    def vider(self) -> list[str]:
+    def vider(self, carte: str | None = None) -> list[str]:
+        """Messages pour la carte en cours : ceux sans adresse et ceux adressés à ``carte``."""
         with self._verrou:
-            messages, self._messages = self._messages, []
-        return messages
+            pris = [t for t, c in self._messages if c is None or c == carte]
+            self._messages = [(t, c) for t, c in self._messages if c is not None and c != carte]
+        return pris
 
     def __len__(self) -> int:
         return len(self._messages)
@@ -1045,11 +1056,14 @@ class BoucleAgentique:
         ouverts sont présentés, plus ``ouvrir_tiroir`` tant qu'un tiroir reste fermé.
         """
         if not self.config.outils_par_tiroirs:
-            return [
-                definition
+            plates = {
+                nom: definition
                 for nom, definition in self._definitions.items()
                 if self._politique.outil_permis(nom, self.agent, projet)
-            ]
+            }
+            if self._interpellation_permise(projet):
+                plates[OUTIL_INTERPELLER] = definition_outil(definition_interpeller())
+            return [plates[n] for n in sorted(plates)]
         ouverts = {NOYAU, *(etat.tiroirs if etat is not None else ())}
         tiroirs = self._tiroirs_permis(projet)
         visibles = {nom for t, noms in tiroirs.items() if t in ouverts for nom in noms}
@@ -1057,7 +1071,49 @@ class BoucleAgentique:
         fermes = {t: noms for t, noms in tiroirs.items() if t not in ouverts}
         if fermes:
             definitions[OUTIL_OUVRIR_TIROIR] = definition_outil(definition_ouvrir_tiroir(fermes))
+        if self._interpellation_permise(projet):
+            definitions[OUTIL_INTERPELLER] = definition_outil(definition_interpeller())
         return [definitions[n] for n in sorted(definitions)]
+
+    def _interpellation_permise(self, projet: str | None) -> bool:
+        """``interpeller_proprietaire`` : avec un registre, si la politique le permet."""
+        return (
+            self._approbations is not None
+            and OUTIL_INTERPELLER not in self._outils
+            and self._politique.outil_permis(OUTIL_INTERPELLER, self.agent, projet)
+        )
+
+    async def _interpeller(
+        self, carte: Carte, id_boucle: str, etat: _Etat, cle: str, arguments: Mapping[str, Any]
+    ) -> str:
+        """Question non bloquante au propriétaire (ADR 0092) : une demande de nature
+        « question », sans changer l'état de la carte ; idempotente par sa clé."""
+        assert self._approbations is not None
+        try:
+            question, categorie, contexte_question = lire_arguments(arguments)
+        except ValueError as exc:
+            etat.erreurs_outils += 1
+            return f"Erreur : {exc}."
+        demande = await self._approbations.derniere(id_boucle, cle)
+        if demande is None:
+            demande = await self._approbations.creer(
+                DemandeApprobation(
+                    agent=self.agent, projet=carte.projet, carte=carte.id,
+                    titre_carte=carte.titre, boucle=id_boucle, nature=NatureDemande.QUESTION,
+                    cle=cle, outil=OUTIL_INTERPELLER,
+                    parametres={"categorie": categorie},
+                    raison=question, consequences=contexte_question,
+                    expiration=self._horloge() + self._delai_approbation(),
+                )
+            )  # fmt: skip
+            signaler("boucle.interpellation", demande=demande.id, categorie=categorie)
+            await self._notifier(texte_notification(demande))
+        etat.erreurs_outils = 0
+        return (
+            f"Question transmise au propriétaire (demande {demande.id}). Ne l'attends pas : "
+            "avance sur ce qui n'en dépend pas. Sa réponse t'arrivera dans un message "
+            "<message_proprietaire> ; ne prends pas l'engagement d'ici là."
+        )
 
     def _ouvrir_tiroir(self, carte: Carte, etat: _Etat, arguments: Mapping[str, Any]) -> str:
         """Ouvre un tiroir permis ; rien n'est exécuté, l'état suit le point de reprise."""
@@ -1344,7 +1400,7 @@ class BoucleAgentique:
         return notifie and len(texte) < LONGUEUR_ANNONCE_MAX
 
     async def _appeler_modele(self, carte: Carte, id_boucle: str, etat: _Etat, niveau: str) -> None:
-        for texte in self.messages.vider():
+        for texte in self.messages.vider(carte.id):
             etat.messages_proprietaire.append(texte)
             etat.messages.append(
                 MessageModele(
@@ -1423,6 +1479,16 @@ class BoucleAgentique:
         nom = str(appel.get("nom", ""))
         arguments = appel.get("arguments", {})
         outil = self._outils.get(nom)
+        if (
+            outil is None
+            and nom == OUTIL_INTERPELLER
+            and self._interpellation_permise(carte.projet)
+        ):
+            if not isinstance(arguments, dict):
+                etat.erreurs_outils += 1
+                return f"Erreur : paramètres illisibles pour « {nom} » (objet JSON attendu)."
+            cle = cle_idempotence(id_boucle, rang, index, nom, arguments)
+            return await self._interpeller(carte, id_boucle, etat, cle, arguments)
         if outil is None and nom == OUTIL_OUVRIR_TIROIR and self.config.outils_par_tiroirs:
             if not isinstance(arguments, dict):
                 etat.erreurs_outils += 1

@@ -28,6 +28,7 @@ from typing import Any, Protocol
 
 from estran.core.budgets import PREFIXE_MOTIF_BUDGET, GardienBudgets
 from estran.core.evenements import signaler
+from estran.core.interpellation import message_reponse, message_sans_reponse
 from estran.core.liaison import TypeMessage
 from estran.interfaces.communication import Canal
 from estran.interfaces.erreurs import ConflitConcurrent, ErreurEstran, TransitionInterdite
@@ -38,6 +39,7 @@ from estran.interfaces.types import (
     DemandeApprobation,
     EtatCarte,
     MessageEntrant,
+    NatureDemande,
     ReponseApprobation,
     StatutEvenement,
 )
@@ -70,6 +72,7 @@ AIDE = """Commandes d'Estran :
 /priorite <carte> <1 à 5> : changer la priorité (1 = la plus haute)
 /approbations : demandes en attente
 /approuver <demande> ; /refuser <demande> [motif] ; /modifier <demande> <consigne>
+/repondre <demande> <réponse> : répondre à une question d'un agent
 /budget : consommation et plafonds
 /declencheurs : tâches planifiées, prochaines échéances et coût mensuel estimé
 /pause [@agent] ; /reprise [@agent] ; /arret : arrêter Estran
@@ -88,6 +91,7 @@ _NATURES = {
     "action_inconnue": "Action interrompue par une panne",
     "validation_humaine": "Validation du résultat",
     "confirmation_budget": "Confirmation de démarrage (coût)",
+    "question": "Question de l'agent (il continue sans attendre)",
 }
 
 
@@ -198,6 +202,9 @@ class CentreControle:
                 signaler("controle.rechargement", statut=StatutEvenement.ERREUR, erreur=str(exc))
         try:
             for demande in await self._approbations.expirer(self._horloge()):
+                if demande.nature is NatureDemande.QUESTION:
+                    await self._remettre_reponse(demande, message_sans_reponse(demande))
+                    continue
                 await self._reprendre_carte(demande)
                 await self.notifier(
                     f"Demande {demande.id} expirée sans réponse : refusée "
@@ -328,6 +335,12 @@ class CentreControle:
             return await self._priorite(args)
         if commande == "approbations":
             return await self._lister_approbations()
+        if commande == "repondre":
+            if len(args) < 2:
+                return "Usage : /repondre <demande> <réponse>"
+            return await self.repondre(
+                args[0], ReponseApprobation.REPONDUE, auteur, canal, " ".join(args[1:])
+            )
         if commande in ("approuver", "refuser", "modifier"):
             if not args:
                 return f"Usage : /{commande} <demande> [texte]"
@@ -364,12 +377,22 @@ class CentreControle:
         self, id_demande: str, reponse: ReponseApprobation, auteur: str, canal: str,
         commentaire: str = "",
     ) -> str:  # fmt: skip
+        existante = await self._approbations.lire(id_demande)
+        question = existante is not None and existante.nature is NatureDemande.QUESTION
+        if question and (reponse is not ReponseApprobation.REPONDUE or not commentaire.strip()):
+            return f"La demande {id_demande} est une question : /repondre {id_demande} <réponse>"
+        if not question and reponse is ReponseApprobation.REPONDUE:
+            return f"La demande {id_demande} attend un accord : /approuver ou /refuser."
         try:
             demande = await self._approbations.repondre(
                 id_demande, reponse, auteur=auteur, canal=canal, commentaire=commentaire
             )
         except ConflitConcurrent as exc:
             return str(exc)
+        if question:
+            await self._remettre_reponse(demande, message_reponse(demande))
+            signaler("controle.reponse", demande=demande.id, reponse=reponse.value)
+            return f"Réponse transmise à {demande.agent} (carte « {demande.titre_carte} »)."
         await self._reprendre_carte(demande)
         signaler("controle.reponse", demande=demande.id, reponse=reponse.value)
         libelle = {
@@ -377,8 +400,16 @@ class CentreControle:
             ReponseApprobation.REFUSEE: "refusée",
             ReponseApprobation.MODIFIEE: "refusée avec consigne",
             ReponseApprobation.EXPIREE: "expirée",
+            ReponseApprobation.REPONDUE: "répondue",
         }[reponse]
         return f"Demande {demande.id} {libelle} ; la carte « {demande.titre_carte} » reprend."
+
+    async def _remettre_reponse(self, demande: DemandeApprobation, texte: str) -> None:
+        """Question non bloquante (ADR 0092) : la réponse va à la boucle de la carte, qui
+        n'a jamais quitté « En cours »."""
+        await self._pilote.commander(
+            demande.agent, TypeMessage.MESSAGE, texte=texte, carte=demande.carte
+        )
 
     async def _reprendre_carte(self, demande: DemandeApprobation) -> None:
         """Remet la carte « En cours » : l'agent la reprend et lit la réponse."""

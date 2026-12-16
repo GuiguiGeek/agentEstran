@@ -917,7 +917,11 @@ export const api = {
       body: JSON.stringify({ valeur }),
     }),
   approbations: () => requete<{ demandes: DemandeApprobation[] }>("/api/approbations"),
-  repondreApprobation: (id: string, reponse: "approuvee" | "refusee" | "modifiee", commentaire = "") =>
+  repondreApprobation: (
+    id: string,
+    reponse: "approuvee" | "refusee" | "modifiee" | "repondue",
+    commentaire = "",
+  ) =>
     requete<{ agent_reveille: boolean }>(`/api/approbations/${encodeURIComponent(id)}`, {
       method: "POST",
       body: JSON.stringify({ reponse, commentaire }),
