@@ -584,11 +584,15 @@ def _source_rag(
 
     def ouvrir() -> SourceRag:
         if not moteur:
-            from estran.modules.rag.embedding import E5_SMALL_INT8, EmbedderONNX, dossier_modele
+            from estran.modules.rag.embedding import (
+                E5_SMALL_INT8,
+                dossier_modele,
+                embedder_onnx_partage,
+            )
             from estran.modules.rag.file_embedding import FileEmbedding
             from estran.modules.rag.pipeline import MoteurRag
 
-            onnx = EmbedderONNX(dossier_modele(dossier.racine, E5_SMALL_INT8))
+            onnx = embedder_onnx_partage(dossier_modele(dossier.racine, E5_SMALL_INT8))
             onnx.charger()
             embedder = FileEmbedding.pour_racine(onnx, dossier.racine, file)
             moteur.append(MoteurRag(base_rag, embedder))
@@ -673,15 +677,15 @@ def _embedder(dossier: DossierDonnees) -> Embedder | None:
     """Embedding local du RAG s'il est téléchargé ; sinon recherche plein texte seule."""
     from estran.modules.rag.embedding import (
         E5_SMALL_INT8,
-        EmbedderONNX,
         dossier_modele,
+        embedder_onnx_partage,
         modele_present,
     )
 
     chemin = dossier_modele(dossier.racine, E5_SMALL_INT8)
     if not modele_present(E5_SMALL_INT8, chemin):
         return None
-    return EmbedderONNX(chemin)
+    return embedder_onnx_partage(chemin)
 
 
 def executer_agent(

@@ -12,6 +12,9 @@ refusé (même prudence que pour les dépendances Python).
 - Nombre de cœurs plafonné (``fils``, 2 par défaut) pour ne pas affamer les boucles des
   agents, en particulier sur un Raspberry Pi (ET-RAG-02).
 - Textes triés par longueur avant les lots : moins de remplissage, donc plus rapide.
+- Un seul exemplaire du modèle par processus (:func:`embedder_onnx_partage`, issue #121) ;
+  l'API le libère après une période sans usage (``liberer_apres_s``). Sur un Raspberry Pi,
+  l'arène mémoire d'ONNX Runtime est coupée : elle garde des tampons après chaque lot.
 
 Sans ONNX Runtime (macOS Intel, pour lequel il n'existe plus de roue), :class:`EmbedderReseau`
 délègue à un serveur d'embedding du réseau (Ollama, vLLM…) par LiteLLM.
@@ -19,9 +22,10 @@ délègue à un serveur d'embedding du réseau (Ollama, vLLM…) par LiteLLM.
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import os
+import threading
+import time
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -31,6 +35,7 @@ from typing import Any, ClassVar, Protocol, cast
 import numpy as np
 
 from estran.interfaces.erreurs import ErreurConfiguration, ErreurPermanente, ErreurTemporaire
+from estran.modules.rag.stockage import en_fil_rag
 
 FILS_PAR_DEFAUT = 2
 TAILLE_LOT = 16
@@ -181,6 +186,7 @@ def _session_onnx(chemin: Path, fils: int) -> Session:
             "d'embedding du réseau (EmbedderReseau)."
         ) from erreur
     options = ort.SessionOptions()
+    options.enable_cpu_mem_arena = not _sur_raspberry_pi()
     options.intra_op_num_threads = fils
     options.inter_op_num_threads = 1
     options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
@@ -188,6 +194,12 @@ def _session_onnx(chemin: Path, fils: int) -> Session:
         str(chemin), sess_options=options, providers=["CPUExecutionProvider"]
     )
     return session
+
+
+def _sur_raspberry_pi() -> bool:
+    from estran.modules.plateforme import detecter_systeme
+
+    return detecter_systeme() == "raspberrypi"
 
 
 def _tokenizer_hf(chemin: Path, longueur_max: int) -> Tokenizer:
@@ -224,10 +236,53 @@ class EmbedderONNX:
     _session: Session | None = field(default=None, init=False, repr=False)
     _tokenizer: Tokenizer | None = field(default=None, init=False, repr=False)
     _entrees: set[str] = field(default_factory=set, init=False, repr=False)
+    #: Libère le modèle après autant de secondes sans usage (``None`` : jamais).
+    liberer_apres_s: float | None = None
+    _verrou: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
+    _dernier_usage: float = field(default=0.0, init=False, repr=False)
+    _minuterie: threading.Timer | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.dossier = Path(self.dossier)
         self.fils = max(1, min(self.fils, os.cpu_count() or 1))
+
+    @property
+    def charge(self) -> bool:
+        return self._session is not None
+
+    def decharger(self) -> None:
+        """Libère la session et le tokenizer ; le prochain usage les recharge."""
+        with self._verrou:
+            self._session = None
+            self._tokenizer = None
+            self._entrees = set()
+            if self._minuterie is not None:
+                self._minuterie.cancel()
+                self._minuterie = None
+
+    def _programmer_liberation(self) -> None:
+        if self.liberer_apres_s is None:
+            return
+        with self._verrou:
+            self._dernier_usage = time.monotonic()
+            if self._minuterie is None:
+                self._armer(self.liberer_apres_s)
+
+    def _armer(self, delai_s: float) -> None:
+        minuterie = threading.Timer(delai_s, self._verifier_inactivite)
+        minuterie.daemon = True
+        self._minuterie = minuterie
+        minuterie.start()
+
+    def _verifier_inactivite(self) -> None:
+        assert self.liberer_apres_s is not None
+        with self._verrou:
+            self._minuterie = None
+            reste = self._dernier_usage + self.liberer_apres_s - time.monotonic()
+            if reste > 0:
+                self._armer(reste)
+            else:
+                self.decharger()
 
     @property
     def dimension(self) -> int:
@@ -239,6 +294,10 @@ class EmbedderONNX:
 
     def charger(self) -> None:
         """Charge le modèle (une fois) ; les fichiers doivent avoir été téléchargés."""
+        with self._verrou:
+            self._charger()
+
+    def _charger(self) -> None:
         if self._session is not None:
             return
         if not modele_present(self.catalogue, self.dossier):
@@ -257,7 +316,14 @@ class EmbedderONNX:
     def vectoriser_sync(self, textes: Sequence[str], requete: bool = False) -> list[list[float]]:
         if not textes:
             return []
-        self.charger()
+        with self._verrou:
+            self._charger()
+            try:
+                return self._vectoriser(textes, requete)
+            finally:
+                self._programmer_liberation()
+
+    def _vectoriser(self, textes: Sequence[str], requete: bool) -> list[list[float]]:
         assert self._session is not None and self._tokenizer is not None
         prefixe = self.catalogue.prefixe_requete if requete else self.catalogue.prefixe_passage
         ordre = sorted(range(len(textes)), key=lambda i: len(textes[i]))
@@ -277,7 +343,31 @@ class EmbedderONNX:
         return resultat
 
     async def vectoriser(self, textes: Sequence[str], requete: bool = False) -> list[list[float]]:
-        return await asyncio.to_thread(self.vectoriser_sync, list(textes), requete)
+        return await en_fil_rag(self.vectoriser_sync, list(textes), requete)
+
+
+_partages: dict[tuple[str, str], EmbedderONNX] = {}
+_verrou_partages = threading.Lock()
+
+
+def embedder_onnx_partage(
+    dossier: Path,
+    catalogue: CatalogueModele = E5_SMALL_INT8,
+    *,
+    liberer_apres_s: float | None = None,
+) -> EmbedderONNX:
+    """L'exemplaire du processus pour ce modèle (issue #121) : un seul modèle en mémoire,
+    que l'ouvrent la boucle, la surveillance des sources, le forum ou l'API.
+
+    ``liberer_apres_s`` ne s'applique qu'à la création (l'API le donne, pas les agents).
+    """
+    cle = (str(Path(dossier).resolve()), catalogue.identifiant)
+    with _verrou_partages:
+        embedder = _partages.get(cle)
+        if embedder is None:
+            embedder = EmbedderONNX(Path(dossier), catalogue, liberer_apres_s=liberer_apres_s)
+            _partages[cle] = embedder
+        return embedder
 
 
 @dataclass

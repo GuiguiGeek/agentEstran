@@ -350,6 +350,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Modifié
 
+- RAG plus économe sur le Pi (ADR 0090, issue #121) : un seul modèle d'embedding par
+  processus, libéré par l'API après dix minutes sans recherche, arène mémoire d'ONNX Runtime
+  coupée sur le Raspberry Pi ; les recherches lisent par une seconde connexion en lecture
+  seule et n'attendent plus la fin d'une indexation ; le RAG et l'embedding ont leur propre
+  exécuteur au lieu du pool partagé de `asyncio.to_thread`.
 - Points de reprise (ADR 0079) : une boucle ne garde que ses deux derniers points (un seul
   une fois close), les contextes retirés quittent le magasin d'objets, et le contexte est
   compressé (zlib). Les anciens points sont élagués au démarrage de l'agent. Le disque et le
