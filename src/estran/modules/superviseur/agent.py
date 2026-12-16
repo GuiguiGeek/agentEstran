@@ -45,6 +45,7 @@ from estran.core.liaison import TypeMessage, decoder, encoder
 from estran.core.memoire import InjecteurContexte, OutilRappel
 from estran.core.multi_agents import ConfigAgents, charger_agents, dossier_profils
 from estran.core.outils import CatalogueOutils, ConfigOutils, charger_config_outils
+from estran.core.plan import OutilPlan
 from estran.core.politique import (
     ConfigPolitique,
     ControleurIndependant,
@@ -494,6 +495,7 @@ def assembler(
     boucles: list[BoucleAgentique] = []
     supplementaires = [
         OutilRappel(memoire, bible),
+        OutilPlan(),
         OutilCompetence(competences, agent),
         *outils_coordination(coordinateur, bus_agent),
     ]

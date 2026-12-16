@@ -48,6 +48,7 @@ from estran.core.config import ConfigBoucle
 from estran.core.evenements import bus, contexte, signaler, span
 from estran.core.non_progres import DetecteurNonProgres
 from estran.core.ordonnanceur import Ordonnanceur
+from estran.core.plan import OUTIL_PLAN, bloc_plan, normaliser
 from estran.core.registre_modeles import Role
 from estran.interfaces.communication import Canal
 from estran.interfaces.erreurs import (
@@ -135,8 +136,9 @@ CONSIGNES_GUIDEES = (
     "les tours nécessaires, mieux vaut vérifier deux fois que livrer une erreur.\n"
     "1. Relis la carte et reformule en une ou deux phrases ce qui est demandé et ce qui "
     "prouvera que c'est fait.\n"
-    "2. Écris un plan numéroté de petites étapes. Si la tâche est grosse, crée des "
-    "sous-cartes (creer_carte) et traite-les une par une.\n"
+    "2. Écris un plan numéroté de petites étapes (avec l'outil plan s'il est disponible, "
+    "en cochant chaque étape faite et en notant au mémo décisions, chemins et pièges). Si "
+    "la tâche est grosse, crée des sous-cartes (creer_carte) et traite-les une par une.\n"
     "3. Avant de modifier un fichier, lis-le. Fais une seule modification à la fois, puis "
     "relis le fichier pour vérifier qu'elle est juste.\n"
     "4. Après chaque étape, vérifie le résultat : lance les tests ou la commande prévue "
@@ -499,6 +501,14 @@ def appels_complets(
     return gardes, coupes + dernier
 
 
+def _noter_plan(nom: str, arguments: Mapping[str, Any], etat: _Etat) -> None:
+    """Garde dans l'état le plan et le mémo d'un appel réussi de l'outil plan (ADR 0087)."""
+    if nom != OUTIL_PLAN:
+        return
+    with contextlib.suppress(ValueError):  # l'outil a déjà accepté ces paramètres
+        etat.plan, etat.memo, _ = normaliser(arguments, etat.plan, etat.memo)
+
+
 def _tronquer(texte: str, maximum: int, action: str | None = None) -> str:
     """Coupe un résultat pour le contexte ; le journal garde le texte entier (EF-OUT-06)."""
     if len(texte) <= maximum:
@@ -609,6 +619,9 @@ class _Etat:
     texte_tronque: str = ""
     #: Fichiers écrits par ecrire_fichier dans la boucle → caractères écrits (ADR 0076).
     ecritures: dict[str, int] = field(default_factory=dict)
+    #: Plan coché et mémo de l'outil plan, hors historique (ADR 0087).
+    plan: list[dict[str, str]] = field(default_factory=list)
+    memo: str = ""
 
     def vers_dict(self) -> dict[str, Any]:
         return {
@@ -639,6 +652,8 @@ class _Etat:
             "continuations": self.continuations,
             "texte_tronque": self.texte_tronque,
             "ecritures": dict(self.ecritures),
+            "plan": [dict(e) for e in self.plan],
+            "memo": self.memo,
         }
 
     @classmethod
@@ -671,6 +686,12 @@ class _Etat:
             continuations=int(d.get("continuations", 0)),
             texte_tronque=str(d.get("texte_tronque", "")),
             ecritures={str(k): int(v) for k, v in dict(d.get("ecritures", {})).items()},
+            plan=[
+                {"titre": str(e.get("titre", "")), "statut": str(e.get("statut", "a_faire"))}
+                for e in d.get("plan", [])
+                if isinstance(e, Mapping)
+            ],
+            memo=str(d.get("memo", "")),
         )
 
 
@@ -1284,14 +1305,20 @@ class BoucleAgentique:
             )
         modele_force = (etat.routage or {}).get("modele") or ""
         definitions = self._definitions_pour(carte.projet)
+        envoyes = etat.messages
+        bloc = bloc_plan(etat.plan, etat.memo)
+        if bloc is not None:
+            # En fin de contexte, sans entrer dans l'historique : ni compacté ni dupliqué,
+            # et le préfixe déjà calculé par le modèle reste valable (ADR 0087).
+            envoyes = [*etat.messages, MessageModele(role="user", contenu=bloc)]
         with span("boucle.tour", rang=etat.rang + 1) as s:
             if modele_force and isinstance(self._generateur, GenerateurModele):
                 appel = await self._generateur.generer_pour_modele(
-                    modele_force, etat.messages, definitions, agent=self.agent
+                    modele_force, envoyes, definitions, agent=self.agent
                 )
             else:
                 appel = await self._generateur.generer_pour_niveau(
-                    niveau, etat.messages, definitions, agent=self.agent
+                    niveau, envoyes, definitions, agent=self.agent
                 )
             # Taille du contexte envoyé (vue « Contexte », EF-VIS-04).
             s.definir(
@@ -1369,6 +1396,7 @@ class BoucleAgentique:
             await self._journal.marquer_action(action.id, StatutAction.ECHOUEE, texte)
             return "Erreur : " + texte
         if action.statut is StatutAction.FAITE:
+            _noter_plan(nom, arguments, etat)
             return _tronquer(await self._journal.lire_resultat(action.id) or "", maximum, action.id)
         if action.statut is StatutAction.ECHOUEE:
             return "Erreur : " + (await self._journal.lire_resultat(action.id) or "échec")
@@ -1450,6 +1478,7 @@ class BoucleAgentique:
                 return "Erreur : " + _tronquer(texte, maximum)
             etat.erreurs_outils = 0
             noter_ecriture(nom, arguments, etat.ecritures)
+            _noter_plan(nom, arguments, etat)
             _cout_annexe(etat, ctx)
             texte = _texte(brut)
             await self._journal.marquer_action(action.id, StatutAction.FAITE, texte)
