@@ -84,3 +84,4 @@ celle qui la remplace.
 | [0084](0084-liens-vers-les-fichiers-produits.md) | Liens vers les fichiers produits : aperçu, ouverture, dossier, téléchargement | proposée |
 | [0085](0085-carte-kanban-simplifiee.md) | Carte du kanban simplifiée : titre, ce qui se passe, menu d’actions | proposée |
 | [0088](0088-lecons-sans-decroissance.md) | Leçons opérationnelles sans décroissance, sous un plafond du budget d'injection | proposée |
+| [0089](0089-categories-d-engagement-du-controleur.md) | Catégories d’engagement du contrôleur indépendant | proposée |
