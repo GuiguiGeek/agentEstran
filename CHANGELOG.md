@@ -366,6 +366,10 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Corrigé
 
+- Bac à sable (issue #122) : les limites POSIX (mémoire, CPU, fichiers, processus) sont
+  posées par un petit lanceur Python qui se remplace ensuite par la commande (`execvp`), et
+  non plus par `preexec_fn`, déconseillé dans un processus qui a des fils. Sous Windows,
+  `taskkill` ne bloque plus la boucle d'événements (jusqu'à 10 s auparavant).
 - Workflow « Installateurs » : la version brouillon échouait quand une seule cible était
   construite (download-artifact extrait alors l'artefact sans dossier `estran-<cible>`) ; les
   artefacts gardent maintenant leur sous-dossier de cible. Publication refusée si une seule des
