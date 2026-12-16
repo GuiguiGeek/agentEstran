@@ -28,6 +28,7 @@ Commandes du squelette :
   estran bureau preparer | exporter --dossier D   (application de bureau)
   estran interface [--racine DOSSIER] [--port N] [--ouvrir] [--mot-de-passe]
   estran journaux afficher|niveaux|niveau|fichiers  (journaux de débogage, ADR 0054)
+  estran epopees lister|creer|dependance|rattacher [--agent NOM]  (ADR 0093)
   estran assistant [--reseau] [--port N] [--ouvrir] [--reprendre]
   estran rag modele telecharger | etat [--racine DOSSIER]
   estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL | --web URL) [--nom SOURCE]
@@ -55,6 +56,7 @@ from estran.cli_competences import executer as executer_competences
 from estran.cli_controle import ajouter_analyseur as ajouter_analyseur_controle
 from estran.cli_emplacement import ajouter_options as ajouter_options_emplacement
 from estran.cli_emplacement import avant_lancement, code_de_sortie, commande_emplacement
+from estran.cli_epopees import ajouter_analyseur as ajouter_analyseur_epopees
 from estran.cli_journaux import ajouter_analyseur as ajouter_analyseur_journaux
 from estran.cli_memoire import ajouter_commandes
 from estran.cli_memoire import executer as executer_memoire
@@ -393,6 +395,7 @@ def _analyseur() -> argparse.ArgumentParser:
     ajouter_analyseur_proactif(sous)
     ajouter_analyseurs_multi_agents(sous)
     ajouter_analyseur_alertes(sous)
+    ajouter_analyseur_epopees(sous)
     ajouter_analyseur_journaux(sous)
     ajouter_analyseur_bureau(sous)
     ajouter_analyseurs_migration(sous)
@@ -1250,6 +1253,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_alertes import commande_alertes
 
         return commande_alertes(args)
+    if args.commande == "epopees":
+        from estran.cli_epopees import commande_epopees
+
+        return commande_epopees(args)
     if args.commande in ("agents", "forum"):
         from estran.cli_multi_agents import commande_agents, commande_forum
 

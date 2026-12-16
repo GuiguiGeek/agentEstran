@@ -103,6 +103,7 @@ from estran.core.planification import avec_sources, duree
 from estran.interfaces.erreurs import (
     CarteIntrouvable,
     ConflitConcurrent,
+    DependanceCyclique,
     ErreurConfiguration,
     ErreurPermanente,
     TransitionInterdite,
@@ -151,6 +152,19 @@ class EssaiRag(BaseModel):
     source: str | None = Field(default=None, max_length=200)
 
 
+class NouvelleEpopee(BaseModel):
+    projet: str = Field(min_length=1, max_length=200)
+    titre: str = Field(min_length=1, max_length=500)
+    description: str = Field(default="", max_length=20_000)
+    dependances: list[str] = Field(default_factory=list, max_length=50)
+
+
+class Rattachement(BaseModel):
+    """Épopée d'une carte ; ``None`` la détache."""
+
+    epopee: str | None = Field(default=None, max_length=26)
+
+
 class NouvelleCarte(BaseModel):
     projet: str = Field(min_length=1, max_length=200)
     titre: str = Field(min_length=1, max_length=500)
@@ -164,6 +178,8 @@ class NouvelleCarte(BaseModel):
     echeance: str | None = Field(default=None, max_length=20)
     mode_validation: ModeValidation | None = None
     sources: list[str] = Field(default_factory=list, max_length=50)
+    #: Épopée de rattachement (ADR 0093).
+    epopee: str | None = Field(default=None, max_length=26)
 
     @field_validator("echeance")
     @classmethod
@@ -650,13 +666,53 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             "etats": [{"id": e.value, "libelle": LIBELLES_ETATS[e]} for e in EtatCarte],
             "projets": sorted({c.projet for c in cartes}),
             "cartes": donnees_cartes,
+            # Statut et avancement calculés à partir des cartes (ADR 0093).
+            "epopees": [
+                {**e.model_dump(mode="json"), "avancement": e.avancement}
+                for e in await contexte.kanban(agent).lister_epopees(projet)
+            ],
         }
+
+    @app.post("/api/agents/{agent}/epopees", status_code=201)
+    async def creer_epopee(agent: str, nouvelle: NouvelleEpopee) -> dict[str, Any]:
+        from estran.interfaces.types import Epopee
+
+        agent_connu(agent)
+        tableau = contexte.kanban(agent)
+        try:
+            id_epopee = await tableau.creer_epopee(
+                Epopee(projet=nouvelle.projet.strip(), titre=nouvelle.titre.strip(),
+                       description=nouvelle.description, dependances=nouvelle.dependances)
+            )  # fmt: skip
+        except DependanceCyclique as exc:
+            raise HTTPException(409, str(exc)) from None
+        except ErreurPermanente as exc:
+            raise HTTPException(422, str(exc)) from None
+        return (await tableau.lire_epopee(id_epopee)).model_dump(mode="json")
+
+    @app.post("/api/agents/{agent}/cartes/{id_carte}/epopee")
+    async def rattacher_epopee(agent: str, id_carte: str, demande: Rattachement) -> dict[str, Any]:
+        agent_connu(agent)
+        try:
+            carte = await contexte.kanban(agent).modifier(id_carte, {"epopee": demande.epopee})
+        except CarteIntrouvable:
+            raise HTTPException(404, "Carte introuvable.") from None
+        except (TransitionInterdite, ConflitConcurrent) as exc:
+            raise HTTPException(409, str(exc)) from None
+        except ErreurPermanente as exc:
+            raise HTTPException(422, str(exc)) from None
+        return carte_vers_dict(carte)
 
     @app.post("/api/agents/{agent}/cartes", status_code=201)
     async def creer_carte(agent: str, nouvelle: NouvelleCarte) -> dict[str, Any]:
         agent_connu(agent)
         tableau = contexte.kanban(agent)
         criteres = [c.strip() for c in nouvelle.criteres if c.strip()]
+        if nouvelle.epopee:
+            try:
+                await tableau.lire_epopee(nouvelle.epopee)
+            except ErreurPermanente as exc:
+                raise HTTPException(422, str(exc)) from None
         id_carte = await tableau.creer(
             Carte(
                 projet=nouvelle.projet.strip(),
@@ -670,6 +726,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
                 if nouvelle.echeance
                 else None,
                 mode_validation=nouvelle.mode_validation,
+                epopee=nouvelle.epopee or None,
             )
         )
         return carte_vers_dict(await tableau.lire(id_carte))

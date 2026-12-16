@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 
 from estran.interfaces.erreurs import TransitionInterdite
-from estran.interfaces.types import Acteur, EtatCarte, ModeValidation
+from estran.interfaces.types import Acteur, EtatCarte, ModeValidation, StatutEpopee
 
 E = EtatCarte
 A = Acteur
@@ -159,3 +159,27 @@ def apres_echec_validation(nb_escalades: int, plafond: int) -> tuple[EtatCarte, 
     """
     nouveau = nb_escalades + 1
     return (E.BLOQUE if nouveau > plafond else E.EN_COURS), nouveau
+
+
+# --- Épopées (issue #139, ADR 0093) ----------------------------------------------------------
+
+
+def statut_epopee(etats: Iterable[EtatCarte]) -> tuple[StatutEpopee, int, int]:
+    """Statut, cartes terminées et total d'une épopée, d'après l'état de ses cartes.
+
+    Les cartes annulées ne comptent pas. Terminée seulement si toutes les autres le sont (et
+    qu'il y en a au moins une) ; bloquée si l'une l'est ; en cours dès qu'une a démarré ;
+    à faire sinon, y compris sans carte.
+    """
+    comptees = [e for e in etats if e is not E.ANNULE]
+    terminees = sum(e is E.TERMINE for e in comptees)
+    total = len(comptees)
+    if total and terminees == total:
+        statut = StatutEpopee.TERMINE
+    elif any(e is E.BLOQUE for e in comptees):
+        statut = StatutEpopee.BLOQUE
+    elif any(e is not E.A_FAIRE for e in comptees):
+        statut = StatutEpopee.EN_COURS
+    else:
+        statut = StatutEpopee.A_FAIRE
+    return statut, terminees, total

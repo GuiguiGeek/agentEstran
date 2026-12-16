@@ -2667,3 +2667,20 @@ code.phrase {
 .section-options .groupe-navigation {
   padding: var(--estran-espace-xs) var(--estran-espace-s) 0;
 }
+
+/* Épopées du kanban (ADR 0093) : titre, statut calculé, avancement. */
+.liste-epopees {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--estran-espace-m);
+}
+.liste-epopees meter {
+  width: 100%;
+  max-width: 28rem;
+  height: 0.75rem;
+}
+.epopee-titre {
+  font-weight: 600;
+}
