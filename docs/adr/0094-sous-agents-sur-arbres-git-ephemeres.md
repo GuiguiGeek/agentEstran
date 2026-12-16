@@ -54,4 +54,4 @@ relire le travail et à passer les tests avant de l'intégrer sur sa branche `es
   n'y est pas.
 - Le suivi des relectures est en mémoire du processus de l'agent : après un redémarrage, il
   faut relire la branche avant de l'intégrer.
-- Avec les tiroirs d'outils (ADR 0091), `git_integrer` rejoint le tiroir « git ».
+- `git_integrer` est rangé dans le tiroir « git » (ADR 0091).
