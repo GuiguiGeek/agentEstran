@@ -37,6 +37,15 @@ class EtatCarte(StrEnum):
     ANNULE = "annule"
 
 
+class StatutEpopee(StrEnum):
+    """Statut d'une épopée, toujours calculé à partir de ses cartes (ADR 0093)."""
+
+    A_FAIRE = "a_faire"
+    EN_COURS = "en_cours"
+    BLOQUE = "bloque"
+    TERMINE = "termine"
+
+
 class ModeValidation(StrEnum):
     """Façon de valider une carte avant « Terminé » (EF-KAN-06)."""
 
@@ -74,6 +83,8 @@ class Carte(BaseModel):
     auteur: str = "proprietaire"
     agent: str | None = None
     parent: str | None = None
+    #: Épopée de rattachement (ADR 0093).
+    epopee: str | None = None
     dependances: list[str] = Field(default_factory=list)
     nb_escalades: int = 0
     rang: int = 0
@@ -81,6 +92,29 @@ class Carte(BaseModel):
     verrou_agent: str | None = None
     verrou_echeance: datetime | None = None
     revision: int = 0
+
+
+class Epopee(BaseModel):
+    """Objectif de plusieurs cartes (issue #139, ADR 0093).
+
+    ``statut``, ``terminees`` et ``total`` sont calculés par le kanban à partir des cartes
+    rattachées (les cartes annulées ne comptent pas) et ignorés à la création : personne ne
+    les fixe à la main.
+    """
+
+    id: str = ""
+    projet: str
+    titre: str
+    description: str = ""
+    #: Épopées qui doivent être terminées avant qu'une carte de celle-ci démarre.
+    dependances: list[str] = Field(default_factory=list)
+    statut: StatutEpopee = StatutEpopee.A_FAIRE
+    terminees: int = 0
+    total: int = 0
+
+    @property
+    def avancement(self) -> float:
+        return self.terminees / self.total if self.total else 0.0
 
 
 class MessageModele(BaseModel):

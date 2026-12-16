@@ -431,6 +431,7 @@ def test_migration_0002_conserve_les_cartes_de_l_etape_1_1(tmp_path: Path) -> No
         )
         c.commit()
     assert migrer(chemin, Base.AGENT, cible="0002").actuelle == "0002"
+    migrer(chemin, Base.AGENT)  # colonnes des migrations suivantes (épopée, ADR 0093)
     k = KanbanSQLite(chemin)
     try:
         carte = run(k.lire("C"))

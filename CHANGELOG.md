@@ -36,6 +36,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   qui se passe (« Écrit rapport.md », « Résultat livré »), le premier fichier produit est
   nommé ; priorité et tentative n'apparaissent que si elles sortent de l'ordinaire. Les
   commandes (conversation, détail, déplacer) passent dans un menu « Actions ».
+- Épopées du kanban (ADR 0093, issue #139) : un objectif de plusieurs cartes dont le statut
+  (à faire, en cours, bloquée, terminée) et l'avancement se calculent toujours des cartes ;
+  une épopée peut en attendre une autre, et ses cartes ne démarrent qu'après. Section
+  « Épopées » de la page Kanban, API, `estran epopees`. Contrat `Epopees` 0.1.0, migration
+  agent `0008`.
 - Équipage (ADR 0083) : la barre latérale dit ce que fait chaque agent (« Écrit
   docs/adr/0083.md », « Attend votre accord : … », « Au repos ») et mène à la conversation de
   sa tâche ; résumé dans la barre du haut sur téléphone. « Travaux en cours » montre par
@@ -366,6 +371,11 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Modifié
 
+- RAG plus économe sur le Pi (ADR 0090, issue #121) : un seul modèle d'embedding par
+  processus, libéré par l'API après dix minutes sans recherche, arène mémoire d'ONNX Runtime
+  coupée sur le Raspberry Pi ; les recherches lisent par une seconde connexion en lecture
+  seule et n'attendent plus la fin d'une indexation ; le RAG et l'embedding ont leur propre
+  exécuteur au lieu du pool partagé de `asyncio.to_thread`.
 - Bac à sable (issue #119) : les ports que le mandataire laisse joindre se règlent par
   `bac_a_sable.ports` dans `config/outils.yaml` (80 et 443 par défaut) ; le refus 403
   « Port non autorisé » cite les ports permis et ce réglage.

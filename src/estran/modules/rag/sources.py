@@ -166,8 +166,8 @@ async def reconstruire(
     from estran.modules.memoire import MemoireSQLite
     from estran.modules.rag.embedding import (
         E5_SMALL_INT8,
-        EmbedderONNX,
         dossier_modele,
+        embedder_onnx_partage,
         modele_present,
     )
     from estran.modules.rag.file_embedding import FileEmbedding
@@ -181,7 +181,7 @@ async def reconstruire(
             "« estran rag reconstruire »."
         )
         return bilan
-    onnx = EmbedderONNX(dossier)
+    onnx = embedder_onnx_partage(dossier)
     onnx.charger()
     embedder = FileEmbedding.pour_racine(onnx, racine)
     sources = charger(dossier_config).sources

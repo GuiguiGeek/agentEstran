@@ -53,6 +53,10 @@ class Carte(BaseAgent):
 
     projet_id: Mapped[str] = mapped_column(ForeignKey("projet.id"), index=True)
     parent_id: Mapped[str | None] = mapped_column(ForeignKey("carte.id"))
+    #: Épopée de rattachement (issue #139, ADR 0093) ; son statut se calcule des cartes.
+    epopee_id: Mapped[str | None] = mapped_column(
+        ForeignKey("epopee.id", ondelete="SET NULL"), index=True
+    )
     titre: Mapped[str] = mapped_column(String(500))
     description: Mapped[str] = mapped_column(Text, default="")
     priorite: Mapped[int] = mapped_column(default=3)
@@ -90,6 +94,29 @@ class TransitionCarte(BaseAgent):
     de: Mapped[str | None] = mapped_column(String(32))
     vers: Mapped[str] = mapped_column(String(32))
     le: Mapped[datetime] = mapped_column(index=True)
+
+
+class Epopee(BaseAgent):
+    """Épopée : un objectif de plusieurs cartes. Ni statut ni avancement stockés : ils se
+    calculent toujours à partir des cartes rattachées (issue #139, ADR 0093)."""
+
+    __tablename__ = "epopee"
+
+    projet_id: Mapped[str] = mapped_column(ForeignKey("projet.id"), index=True)
+    titre: Mapped[str] = mapped_column(String(500))
+    description: Mapped[str] = mapped_column(Text, default="")
+
+
+class EpopeeDependance(BaseAgent):
+    """Arête « épopée requiert épopée_requise » ; graphe acyclique vérifié par le kanban."""
+
+    __tablename__ = "epopee_dependance"
+    __table_args__ = (UniqueConstraint("epopee_id", "epopee_requise_id"),)
+
+    epopee_id: Mapped[str] = mapped_column(ForeignKey("epopee.id", ondelete="CASCADE"), index=True)
+    epopee_requise_id: Mapped[str] = mapped_column(
+        ForeignKey("epopee.id", ondelete="CASCADE"), index=True
+    )
 
 
 class Dependance(BaseAgent):

@@ -57,6 +57,9 @@ LIBELLES_ETATS: Mapping[EtatCarte, str] = {
     EtatCarte.ANNULE: "Annulé",
 }
 
+#: Secondes sans recherche après lesquelles l'API libère le modèle d'embedding (issue #121).
+LIBERER_EMBEDDING_S = 600.0
+
 
 def transitions_proprietaire(depart: EtatCarte) -> list[EtatCarte]:
     """États où le propriétaire peut envoyer une carte depuis ``depart``, dans l'ordre."""
@@ -163,8 +166,8 @@ class ContexteApi:
             base = self.dossier.dossier_agent(agent) / "rag.db"
             from estran.modules.rag.embedding import (
                 E5_SMALL_INT8,
-                EmbedderONNX,
                 dossier_modele,
+                embedder_onnx_partage,
                 modele_present,
             )
 
@@ -174,8 +177,9 @@ class ContexteApi:
             from estran.modules.rag.file_embedding import FileEmbedding
             from estran.modules.rag.pipeline import MoteurRag
 
-            onnx = EmbedderONNX(chemin)
-            onnx.charger()
+            # Un seul modèle pour tous les agents, chargé à la première recherche et libéré
+            # après LIBERER_EMBEDDING_S sans usage (issue #121).
+            onnx = embedder_onnx_partage(chemin, liberer_apres_s=LIBERER_EMBEDDING_S)
             moteur = MoteurRag(base, FileEmbedding.pour_racine(onnx, self.dossier.racine))
             self._moteurs_rag[agent] = moteur
             return moteur

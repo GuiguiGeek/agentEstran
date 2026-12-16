@@ -37,6 +37,7 @@ from estran.core.kanban import (
     cree_un_cycle,
     mode_par_defaut,
     niveau_superieur,
+    statut_epopee,
     verifier_transition,
     verifier_transition_generique,
 )
@@ -48,10 +49,17 @@ from estran.interfaces.erreurs import (
     TransitionInterdite,
 )
 from estran.interfaces.types import Acteur, Carte, EtatCarte, ModeValidation
+from estran.interfaces.types import Epopee as ModeleEpopee
 from estran.persistance.identifiants import nouvel_ulid
 from estran.persistance.magasin import MagasinSQLite
 from estran.persistance.schema.agent import Carte as LigneCarte
-from estran.persistance.schema.agent import Dependance, Projet, TransitionCarte
+from estran.persistance.schema.agent import (
+    Dependance,
+    Epopee,
+    EpopeeDependance,
+    Projet,
+    TransitionCarte,
+)
 from estran.persistance.schema.socle import maintenant
 
 __all__ = ["CHAMPS_MODIFIABLES", "KanbanSQLite"]
@@ -59,7 +67,7 @@ __all__ = ["CHAMPS_MODIFIABLES", "KanbanSQLite"]
 #: Champs qu'un propriétaire (ou l'agent qui tient le verrou) peut modifier (EF-KAN-05).
 CHAMPS_MODIFIABLES = frozenset(
     {"titre", "description", "priorite", "niveau", "budget", "echeance", "criteres",
-     "mode_validation", "agent"}
+     "mode_validation", "agent", "epopee"}
 )  # fmt: skip
 
 #: Transitions après lesquelles plus aucune boucle ne tient la carte.
@@ -76,7 +84,7 @@ _ETATS_CONSIGNABLES = frozenset({EtatCarte.TERMINE, EtatCarte.BLOQUE})
 class KanbanSQLite(MagasinSQLite):
     """Kanban d'un agent, stocké dans son ``agent.db`` (déjà migrée)."""
 
-    __contrats_implementes__: ClassVar[dict[str, str]] = {"Kanban": "0.3.0"}
+    __contrats_implementes__: ClassVar[dict[str, str]] = {"Kanban": "0.3.0", "Epopees": "0.1.0"}
 
     def __init__(
         self,
@@ -167,6 +175,27 @@ class KanbanSQLite(MagasinSQLite):
     async def consigner(self, carte: Carte, agent: str) -> str:
         return await asyncio.to_thread(self._dans_transaction, self._consigner, carte, agent)
 
+    # --- Épopées (contrat Epopees, ADR 0093) ------------------------------------------------
+
+    async def creer_epopee(self, epopee: ModeleEpopee) -> str:
+        return await asyncio.to_thread(self._dans_transaction, self._creer_epopee, epopee)
+
+    async def lire_epopee(self, id_epopee: str) -> ModeleEpopee:
+        return await asyncio.to_thread(self._dans_lecture, self._lire_epopee, id_epopee)
+
+    async def lister_epopees(self, projet: str | None = None) -> list[ModeleEpopee]:
+        return await asyncio.to_thread(self._dans_lecture, self._lister_epopees, projet)
+
+    async def ajouter_dependance_epopee(self, id_epopee: str, id_requise: str) -> None:
+        await asyncio.to_thread(
+            self._dans_transaction, self._ajouter_dependance_epopee, id_epopee, id_requise
+        )
+
+    async def retirer_dependance_epopee(self, id_epopee: str, id_requise: str) -> None:
+        await asyncio.to_thread(
+            self._dans_transaction, self._retirer_dependance_epopee, id_epopee, id_requise
+        )
+
     # --- Outils internes ------------------------------------------------------------------
 
     @staticmethod
@@ -213,6 +242,7 @@ class KanbanSQLite(MagasinSQLite):
                 auteur=ligne.auteur,
                 agent=ligne.agent,
                 parent=ligne.parent_id,
+                epopee=ligne.epopee_id,
                 dependances=deps[ligne.id],
                 nb_escalades=ligne.nb_escalades,
                 rang=ligne.rang,
@@ -290,11 +320,14 @@ class KanbanSQLite(MagasinSQLite):
             raise TransitionInterdite("Une carte naît « À faire ».")
         if carte.parent is not None:
             self._ligne(session, carte.parent)
+        if carte.epopee is not None:
+            self._ligne_epopee(session, carte.epopee)
         rang = session.scalar(select(func.coalesce(func.max(LigneCarte.rang), -1)))
         ligne = LigneCarte(
             id=carte.id or nouvel_ulid(),
             projet_id=self._id_projet(session, carte.projet),
             parent_id=carte.parent,
+            epopee_id=carte.epopee,
             titre=carte.titre,
             description=carte.description,
             priorite=carte.priorite,
@@ -362,6 +395,10 @@ class KanbanSQLite(MagasinSQLite):
         actuelle = self._modele(session, ligne).model_dump()
         valide = Carte.model_validate({**actuelle, **champs})
         valeurs = {nom: getattr(valide, nom) for nom in champs}
+        if "epopee" in valeurs:
+            if valeurs["epopee"] is not None:
+                self._ligne_epopee(session, valeurs["epopee"])
+            valeurs["epopee_id"] = valeurs.pop("epopee")
         if "mode_validation" in valeurs:
             mode = valeurs["mode_validation"] or mode_par_defaut(valide.niveau, self._modes)
             valeurs["mode_validation"] = ModeValidation(mode).value
@@ -456,7 +493,8 @@ class KanbanSQLite(MagasinSQLite):
                     LigneCarte.etat.in_(actifs) & self._libre_pour(None, a),
                     (LigneCarte.etat == EtatCarte.A_FAIRE.value)
                     & self._libre_pour(agent, a)
-                    & dependances_terminees,
+                    & dependances_terminees
+                    & ~self._epopee_en_attente(),
                 ),
             )
             # Reprise d'abord (bail expiré), puis priorité, échéance la plus proche (les
@@ -477,6 +515,33 @@ class KanbanSQLite(MagasinSQLite):
                 Projet.nom == projet
             )
         return requete
+
+    @staticmethod
+    def _epopee_en_attente() -> Any:
+        """Vrai si l'épopée de la carte requiert une épopée non terminée (ADR 0093).
+
+        Une épopée est terminée quand elle a au moins une carte non annulée et que toutes
+        ses cartes non annulées sont terminées.
+        """
+        comptee = aliased(LigneCarte)
+        restante = aliased(LigneCarte)
+        annule, termine = EtatCarte.ANNULE.value, EtatCarte.TERMINE.value
+        sans_carte = ~exists(
+            select(comptee.id).where(
+                comptee.epopee_id == EpopeeDependance.epopee_requise_id, comptee.etat != annule
+            )
+        )
+        inachevee = exists(
+            select(restante.id).where(
+                restante.epopee_id == EpopeeDependance.epopee_requise_id,
+                restante.etat.notin_([annule, termine]),
+            )
+        )
+        return exists(
+            select(EpopeeDependance.id).where(
+                EpopeeDependance.epopee_id == LigneCarte.epopee_id, or_(sans_carte, inachevee)
+            )
+        )
 
     def _prendre_prochaine(
         self, session: Session, agent: str, bail_s: int, projet: str | None
@@ -551,3 +616,96 @@ class KanbanSQLite(MagasinSQLite):
             .values(verrou_agent=None, verrou_echeance=None, revision=LigneCarte.revision + 1)
             .execution_options(synchronize_session=False)
         )
+
+    # --- Épopées ------------------------------------------------------------------------------
+
+    @staticmethod
+    def _ligne_epopee(session: Session, id_epopee: str) -> Epopee:
+        ligne = session.get(Epopee, id_epopee, populate_existing=True)
+        if ligne is None:
+            raise ErreurPermanente(f"Épopée introuvable : {id_epopee}")
+        return ligne
+
+    def _modeles_epopees(self, session: Session, lignes: Sequence[Epopee]) -> list[ModeleEpopee]:
+        ids = [ligne.id for ligne in lignes]
+        noms = dict(session.execute(select(Projet.id, Projet.nom)).all())
+        deps: dict[str, list[str]] = {i: [] for i in ids}
+        for epopee_id, requise in session.execute(
+            select(EpopeeDependance.epopee_id, EpopeeDependance.epopee_requise_id)
+            .where(EpopeeDependance.epopee_id.in_(ids))
+            .order_by(EpopeeDependance.epopee_requise_id)
+        ):
+            deps[epopee_id].append(requise)
+        etats: dict[str, list[EtatCarte]] = {i: [] for i in ids}
+        for rattachee, etat in session.execute(
+            select(LigneCarte.epopee_id, LigneCarte.etat).where(LigneCarte.epopee_id.in_(ids))
+        ):
+            if rattachee is not None:
+                etats[rattachee].append(EtatCarte(etat))
+        modeles = []
+        for ligne in lignes:
+            statut, terminees, total = statut_epopee(etats[ligne.id])
+            modeles.append(
+                ModeleEpopee(
+                    id=ligne.id, projet=noms[ligne.projet_id], titre=ligne.titre,
+                    description=ligne.description, dependances=deps[ligne.id], statut=statut,
+                    terminees=terminees, total=total,
+                )
+            )  # fmt: skip
+        return modeles
+
+    def _creer_epopee(self, session: Session, epopee: ModeleEpopee) -> str:
+        titre = epopee.titre.strip()
+        if not titre:
+            raise ErreurPermanente("Une épopée a un titre.")
+        ligne = Epopee(
+            id=epopee.id or nouvel_ulid(),
+            projet_id=self._id_projet(session, epopee.projet),
+            titre=titre[:500],
+            description=epopee.description,
+        )
+        session.add(ligne)
+        session.flush()
+        for requise in dict.fromkeys(epopee.dependances):
+            self._ajouter_dependance_epopee(session, ligne.id, requise)
+        return ligne.id
+
+    def _lire_epopee(self, session: Session, id_epopee: str) -> ModeleEpopee:
+        return self._modeles_epopees(session, [self._ligne_epopee(session, id_epopee)])[0]
+
+    def _lister_epopees(self, session: Session, projet: str | None) -> list[ModeleEpopee]:
+        requete = select(Epopee).order_by(Epopee.cree_le, Epopee.id)
+        if projet is not None:
+            requete = requete.join(Projet, Projet.id == Epopee.projet_id).where(
+                Projet.nom == projet
+            )
+        return self._modeles_epopees(session, list(session.scalars(requete)))
+
+    def _ajouter_dependance_epopee(self, session: Session, id_epopee: str, id_requise: str) -> None:
+        ligne = self._ligne_epopee(session, id_epopee)
+        requise = self._ligne_epopee(session, id_requise)
+        aretes: dict[str, list[str]] = {}
+        for epopee_id, requise_id in session.execute(
+            select(EpopeeDependance.epopee_id, EpopeeDependance.epopee_requise_id)
+        ):
+            aretes.setdefault(epopee_id, []).append(requise_id)
+        if id_requise in aretes.get(id_epopee, ()):
+            return
+        if cree_un_cycle(aretes, id_epopee, id_requise):
+            raise DependanceCyclique(
+                f"L'épopée « {ligne.titre} » ne peut pas attendre « {requise.titre} » : "
+                "cela fermerait un cycle."
+            )
+        session.add(EpopeeDependance(epopee_id=id_epopee, epopee_requise_id=id_requise))
+        session.flush()
+
+    def _retirer_dependance_epopee(self, session: Session, id_epopee: str, id_requise: str) -> None:
+        arete = session.scalar(
+            select(EpopeeDependance).where(
+                EpopeeDependance.epopee_id == id_epopee,
+                EpopeeDependance.epopee_requise_id == id_requise,
+            )
+        )
+        if arete is not None:
+            session.delete(arete)
+            session.flush()

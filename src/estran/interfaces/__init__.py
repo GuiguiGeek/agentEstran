@@ -39,6 +39,7 @@ from estran.interfaces.rag import (
 from estran.interfaces.stockage import (
     Bible,
     Competences,
+    Epopees,
     JournalBoucle,
     JournalCuration,
     Kanban,
@@ -68,6 +69,7 @@ __all__ = [
     "Decoupeur",
     "DependanceCyclique",
     "Embedder",
+    "Epopees",
     "ErreurConfiguration",
     "ErreurEstran",
     "ErreurPermanente",
