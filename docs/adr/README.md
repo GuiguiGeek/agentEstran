@@ -89,3 +89,4 @@ celle qui la remplace.
 | [0089](0089-categories-d-engagement-du-controleur.md) | Catégories d’engagement du contrôleur indépendant | proposée |
 | [0090](0090-rag-econome-sur-le-pi.md) | RAG économe sur le Pi : un embedding par processus, lecteur séparé, exécuteur dédié | proposée |
 | [0091](0091-tiroirs-d-outils.md) | Tiroirs d’outils ouverts à la demande | proposée |
+| [0092](0092-interpellation-non-bloquante.md) | Interpellation non bloquante du propriétaire | proposée |

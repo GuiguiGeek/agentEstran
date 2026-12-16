@@ -39,6 +39,7 @@ const LIBELLES_REPONSES: Record<string, string> = {
   refusee: "refusée",
   modifiee: "modifiée",
   expiree: "expirée",
+  repondue: "répondue",
 };
 
 /** Heure courte d'un message : « 22 h 10 » aujourd'hui, date complète sinon. */
@@ -521,7 +522,11 @@ function SuiviTacheVue({ agent, suivi, recharger }: { agent: string; suivi: Suiv
         <CarteApprobation
           key={a.id}
           demande={versDemande(a)}
-          titre={`${agent} demande votre accord : ${a.outil ?? a.nature}`}
+          titre={
+            a.nature === "question"
+              ? `${agent} vous pose une question`
+              : `${agent} demande votre accord : ${a.outil ?? a.nature}`
+          }
           niveau={4}
           apres={recharger}
         />
@@ -530,9 +535,19 @@ function SuiviTacheVue({ agent, suivi, recharger }: { agent: string; suivi: Suiv
         <ul className="petit attenue liste-tranchees">
           {tranchees.map((a) => (
             <li key={a.id}>
-              Accord pour {a.outil ?? a.nature} : {LIBELLES_REPONSES[a.reponse ?? ""] ?? a.reponse}
-              {a.repondu_le ? ` le ${dateLisible(a.repondu_le)}` : ""}
-              {a.commentaire ? ` (consigne : ${a.commentaire})` : ""}
+              {a.nature === "question" ? (
+                <>
+                  Question « {a.raison} » : {LIBELLES_REPONSES[a.reponse ?? ""] ?? a.reponse}
+                  {a.repondu_le ? ` le ${dateLisible(a.repondu_le)}` : ""}
+                  {a.commentaire ? ` (réponse : ${a.commentaire})` : ""}
+                </>
+              ) : (
+                <>
+                  Accord pour {a.outil ?? a.nature} : {LIBELLES_REPONSES[a.reponse ?? ""] ?? a.reponse}
+                  {a.repondu_le ? ` le ${dateLisible(a.repondu_le)}` : ""}
+                  {a.commentaire ? ` (consigne : ${a.commentaire})` : ""}
+                </>
+              )}
             </li>
           ))}
         </ul>
@@ -573,6 +588,7 @@ function versDemande(a: ApprobationTache) {
   return {
     id: a.id,
     nature: a.nature,
+    parametres: a.parametres,
     outil: a.outil,
     categories: a.categories,
     raison: a.raison,
