@@ -350,6 +350,9 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Modifié
 
+- Bac à sable (issue #119) : les ports que le mandataire laisse joindre se règlent par
+  `bac_a_sable.ports` dans `config/outils.yaml` (80 et 443 par défaut) ; le refus 403
+  « Port non autorisé » cite les ports permis et ce réglage.
 - Points de reprise (ADR 0079) : une boucle ne garde que ses deux derniers points (un seul
   une fois close), les contextes retirés quittent le magasin d'objets, et le contexte est
   compressé (zlib). Les anciens points sont élagués au démarrage de l'agent. Le disque et le

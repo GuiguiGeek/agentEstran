@@ -94,6 +94,7 @@ def creer_bac_a_sable(
         bac = BacWSL(racine, config.limites)
     else:
         bac = BacRestreint(racine, config.limites)
+    bac.ports_autorises = frozenset(config.ports)
     signaler(
         "bac.mecanisme", mecanisme=bac.mecanisme, isolation_forte=bac.isolation_forte,
         disponibles=",".join(disponibles),
