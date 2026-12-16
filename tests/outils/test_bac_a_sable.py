@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from estran.core.bac_a_sable import (
     Mecanisme,
@@ -289,7 +290,22 @@ def test_mandataire_analyse_connect_et_filtre_les_ports(monkeypatch: pytest.Monk
         finally:
             await mandataire.arreter()
 
-    assert run(scenario()).startswith(b"HTTP/1.1 403")
+    reponse = run(scenario())
+    assert reponse.startswith(b"HTTP/1.1 403")
+    assert b"bac_a_sable.ports" in reponse
+
+
+def test_ports_du_mandataire_configurables(tmp_path: Path) -> None:
+    """Issue #119 : ``bac_a_sable.ports`` atteint le bac et ses mandataires."""
+    assert ConfigBac().ports == [80, 443]
+    config = ConfigBac(mecanisme="restreint", ports=[8443, 80, 443, 8443])
+    assert config.ports == [80, 443, 8443]
+    bac = creer_bac_a_sable(config, tmp_path, "linux", ["restreint"])
+    assert bac.ports_autorises == frozenset({80, 443, 8443})
+    with pytest.raises(ValidationError):
+        ConfigBac(ports=[0])
+    with pytest.raises(ValidationError):
+        ConfigBac(ports=[])
 
 
 def test_relais_half_close_et_python_gele(monkeypatch: pytest.MonkeyPatch) -> None:

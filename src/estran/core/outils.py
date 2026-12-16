@@ -118,6 +118,16 @@ class ConfigBac(_Strict):
     mecanisme: Mecanisme = "auto"
     image: str = IMAGE_PAR_DEFAUT
     limites: LimitesBac = Field(default_factory=LimitesBac)
+    #: Ports que le mandataire laisse joindre (domaines de la liste blanche seulement).
+    ports: list[int] = Field(default_factory=lambda: [80, 443], min_length=1)
+
+    @field_validator("ports")
+    @classmethod
+    def _ports_valides(cls, valeur: list[int]) -> list[int]:
+        for port in valeur:
+            if not 1 <= port <= 65535:
+                raise ValueError(f"Port hors de 1-65535 : {port}")
+        return sorted(set(valeur))
 
     @field_validator("image")
     @classmethod

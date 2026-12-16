@@ -41,6 +41,14 @@
         },
         "limites": {
           "$ref": "#/$defs/LimitesBac"
+        },
+        "ports": {
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Ports",
+          "type": "array"
         }
       },
       "title": "ConfigBac",

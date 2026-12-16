@@ -40,6 +40,9 @@ bac_a_sable:
     disque_mo: 1024
     processus: 128
     sortie_ko: 1024       # sortie standard et d'erreur gardées, chacune
+  # Ports que les commandes peuvent joindre, vers les domaines autorisés seulement.
+  # Ajoutez par exemple 8080 ou 8443 pour un registre ou une API sur un port non standard.
+  ports: [80, 443]
 
 web:
   moteur: duckduckgo      # gratuit et sans compte ; ou searxng avec searxng_url

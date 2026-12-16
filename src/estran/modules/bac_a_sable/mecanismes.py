@@ -24,7 +24,7 @@ from estran.core.bac_a_sable import DemandeBac, Mecanisme, lire_demande
 from estran.core.evenements import signaler
 from estran.core.outils import LimitesBac
 from estran.interfaces.erreurs import ErreurConfiguration, ErreurPermanente
-from estran.modules.bac_a_sable.mandataire import MandataireFiltrant
+from estran.modules.bac_a_sable.mandataire import PORTS_AUTORISES, MandataireFiltrant
 from estran.modules.bac_a_sable.processus import (
     LimitesPosix,
     ResultatProcessus,
@@ -126,6 +126,8 @@ class BacBase:
     def __init__(self, racine: Path, limites: LimitesBac | None = None) -> None:
         self.racine = racine
         self.limites = limites or LimitesBac()
+        #: Ports permis au mandataire (``bac_a_sable.ports``) ; 80 et 443 par défaut.
+        self.ports_autorises: frozenset[int] = PORTS_AUTORISES
         self._mecanisme: Mecanisme = type(self).MECANISME
         self._bacs: dict[str, _Bac] = {}
 
@@ -231,7 +233,10 @@ class BacBase:
 
     async def _ouvrir(self, bac: _Bac) -> None:
         if bac.demande.reseau:
-            bac.mandataire = MandataireFiltrant(bac.demande.reseau, await self._hote_mandataire())
+            bac.mandataire = MandataireFiltrant(
+                bac.demande.reseau, await self._hote_mandataire(),
+                ports_autorises=self.ports_autorises,
+            )  # fmt: skip
             try:
                 await bac.mandataire.demarrer()
             except OSError as exc:
@@ -462,7 +467,9 @@ class BacBubblewrap(BacBase):
         # et un relais interne la rend joignable en TCP local. Rien d'autre ne sort.
         dossier = Path(tempfile.mkdtemp(prefix="estran-mandataire-"))
         bac.socket_unix = dossier / "mandataire.sock"
-        bac.mandataire = MandataireFiltrant(bac.demande.reseau)
+        bac.mandataire = MandataireFiltrant(
+            bac.demande.reseau, ports_autorises=self.ports_autorises
+        )
         await bac.mandataire.demarrer(socket_unix=str(bac.socket_unix))
 
     async def _lancement(self, bac: _Bac, commande: list[str]) -> _Lancement:
