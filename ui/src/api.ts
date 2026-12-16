@@ -1389,7 +1389,12 @@ export type SuiviTache = {
   notifications: { texte: string; statut: string; date: string | null }[];
   approbations: ApprobationTache[];
   livrable: string;
+  /** Plan coché et mémo de l'agent, tenus avec l'outil plan (ADR 0087). */
+  plan?: PlanTache | null;
 };
+
+export type EtapePlan = { titre: string; statut: "a_faire" | "en_cours" | "fait" };
+export type PlanTache = { etapes: EtapePlan[]; memo: string };
 
 export type EchangeConversation = {
   id: string;
