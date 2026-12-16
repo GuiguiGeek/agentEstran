@@ -367,7 +367,15 @@ async def evaluer_scenario(
     messages = construire_contexte(scenario)
     avant = estimer_messages(messages)
     seuil = max(1, math.floor(avant * jeu.ratio_cible))
-    config = ConfigCompaction().model_copy(update={**jeu.compaction, "seuil_tokens": seuil})
+    # La cible basse (ADR 0086) est alignée sur le seuil : on mesure la perte à ratio_cible.
+    base = ConfigCompaction()
+    config = base.model_copy(
+        update={
+            "cible_pourcentage": base.seuil_pourcentage,
+            **jeu.compaction,
+            "seuil_tokens": seuil,
+        }
+    )
     archive = ArchiveEnMemoire()
     generateur: Any = compacteur_modele if compacteur_modele is not None else _SansModele()
     compaction = Compaction(CompacteurModele(generateur, archive), archive, config)

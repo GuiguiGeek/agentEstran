@@ -149,6 +149,13 @@
           "default": null,
           "title": "Seuil Tokens"
         },
+        "cible_pourcentage": {
+          "default": 45.0,
+          "exclusiveMinimum": 0,
+          "maximum": 95,
+          "title": "Cible Pourcentage",
+          "type": "number"
+        },
         "fenetre_par_defaut": {
           "default": 128000,
           "minimum": 4000,
@@ -183,6 +190,12 @@
           "default": 2,
           "minimum": 1,
           "title": "Tours Recents",
+          "type": "integer"
+        },
+        "element_max_caracteres": {
+          "default": 1500,
+          "minimum": 200,
+          "title": "Element Max Caracteres",
           "type": "integer"
         }
       },

@@ -13,14 +13,17 @@ import pytest
 
 from estran.core.compaction import (
     BALISE_COMPACTION,
+    LOTS_MAX,
     RESUME_MAX_CARACTERES,
     ArchiveMemoire,
     CompacteurModele,
     Compaction,
     _fusionner_resumes,
+    _sans_archive,
     debut_variable,
     estimer_messages,
     grouper,
+    resume_conversationnel,
     tronquer,
 )
 from estran.core.config import ConfigCompaction
@@ -363,3 +366,201 @@ def test_tronquer_dichotomique_reduit_les_appels_compter(memoire: MemoireSQLite)
     assert estimer_messages(r.messages) <= 1_500
     assert r.retires > 0
     assert appels <= 7  # O(log2(30)) au lieu de ~30 appels linéaires
+
+
+# --- Hystérésis, doubles lectures, forme du résumé, requête bornée (ADR 0086) ------------------
+
+
+def test_hysteresis_compacte_jusqu_a_la_cible_puis_laisse_l_historique(
+    memoire: MemoireSQLite, puits: PuitsMemoire
+) -> None:
+    """60 % franchi : descente sous 45 %, puis plus rien ne bouge tant que 60 % tient."""
+    fenetre = 10_000
+
+    async def compteur(ms: Sequence[MessageModele], ctx: dict[str, Any]) -> tuple[int, int]:
+        return estimer_messages(ms), fenetre
+
+    c = Compaction(None, ArchiveMemoire(memoire), ConfigCompaction(), compteur=compteur)
+    messages = contexte(12, taille=1_300)  # ~5 500 tokens
+    assert 4_500 < estimer_messages(messages) <= 6_000
+    assert run(c.reduire(messages, REGLES)) == messages  # sous le seuil : intact
+
+    messages += contexte(1, taille=1_300)[3:]  # franchit 60 %
+    reduit = run(c.reduire(messages, REGLES))
+    assert estimer_messages(reduit) <= 4_500  # cible 45 %, pas juste sous 60 %
+    (journal,) = [e for e in puits.evenements if e.nom == "compaction.journal"]
+    assert (journal.attributs["seuil"], journal.attributs["cible"]) == (6_000, 4_500)
+
+    # Les tours suivants s'ajoutent sans retoucher l'historique compacté.
+    suite = list(reduit)
+    for _ in range(2):
+        suite += contexte(1, taille=1_300)[3:]
+        assert run(c.reduire(suite, REGLES)) == suite
+
+
+def test_cible_ramenee_au_seuil_et_proportionnelle_au_seuil_fixe() -> None:
+    async def compteur(ms: Sequence[MessageModele], ctx: dict[str, Any]) -> tuple[int, int]:
+        return 0, 10_000
+
+    async def mesurer(config: ConfigCompaction) -> tuple[int, int]:
+        m = await Compaction(None, _sans_archive, config, compteur=compteur)._mesurer([], {})
+        return m.seuil, m.cible
+
+    assert run(mesurer(ConfigCompaction(seuil_pourcentage=40))) == (4_000, 4_000)
+    assert run(mesurer(ConfigCompaction(seuil_tokens=8_000))) == (8_000, 6_000)
+
+
+def _lecture(ident: str, chemin: str, contenu: str, **args: Any) -> list[MessageModele]:
+    return [
+        msg(
+            "assistant",
+            f"Je lis {chemin}",
+            appels_outils=[
+                {"id": ident, "nom": "lire_fichier", "arguments": {"chemin": chemin, **args}}
+            ],
+        ),
+        msg("tool", contenu, id_appel=ident),
+    ]
+
+
+def test_micro_elide_les_lectures_refaites_a_l_identique(memoire: MemoireSQLite) -> None:
+    generateur = FauxGenerateur(AssertionError("aucun modèle"))
+    compacteur = CompacteurModele(generateur, ArchiveMemoire(memoire))
+    messages = [
+        *contexte(0),
+        *_lecture("l1", "src/a.py", "version 1 du fichier a"),
+        *_lecture("l2", "src/b.py", "fichier b"),
+        *_lecture("l3", "src/a.py", "lignes 401 et plus", premiere_ligne=401),
+        # Arguments en chaîne JSON (llama.cpp) : même lecture que l1.
+        msg(
+            "assistant",
+            "Je relis a",
+            appels_outils=[
+                {"id": "l4", "nom": "lire_fichier", "arguments": '{"chemin": "src/a.py"}'}
+            ],
+        ),
+        msg("tool", "version 2 du fichier a", id_appel="l4"),
+    ]
+    r = run(compacteur.micro_compacter(messages, {**REGLES, "age_micro_tours": 99}))
+    sorties = {m.id_appel: str(m.contenu) for m in r.messages if m.role == "tool"}
+    assert sorties["l1"].startswith("[lecture remplacée par une relecture plus récente de src/a.py")
+    assert "[archive:" in sorties["l1"]
+    assert sorties["l2"] == "fichier b"
+    assert sorties["l3"] == "lignes 401 et plus"  # autre plage : gardée
+    assert sorties["l4"] == "version 2 du fichier a"
+    assert r.retires == 1 and len(r.archives) == 1
+    assert "version 1" in run(memoire.lire(r.archives[0])).contenu
+    assert generateur.recus == []
+    # Déjà élidée : une deuxième passe ne change plus rien (historique stable).
+    assert run(compacteur.micro_compacter(r.messages, REGLES)).retires == 0
+
+
+@pytest.mark.parametrize(
+    "texte",
+    [
+        "Bien sûr, voici le résumé de ce que nous avons fait.",
+        "D'accord ! J'ai lu les fichiers.",
+        "Here is the summary of the work.",
+        "Le rapport est écrit. Veux-tu que je l'envoie ?",
+        "Rapport rédigé, reste la relecture. N'hésite pas à demander.",
+    ],
+)
+def test_resume_conversationnel_detecte(texte: str) -> None:
+    assert resume_conversationnel(texte)
+
+
+def test_memo_factuel_accepte() -> None:
+    assert not resume_conversationnel("")
+    assert not resume_conversationnel("Lu src/a.py (42 lignes). Reste : écrire les tests.")
+    assert not resume_conversationnel("Voie rapide abandonnée ; décision : SQLite.")
+
+
+def _decisions(resume: str, element: str = "Lu 42 lignes.") -> str:
+    return json.dumps(
+        {
+            "resume": resume,
+            "elements": [{"numero": 1, "decision": "resumer", "resume": element}],
+        }
+    )
+
+
+@dataclass
+class GenerateurSequence:
+    reponses: list[str]
+    recus: list[list[MessageModele]] = field(default_factory=list)
+
+    async def generer_pour_role(self, role: Role, messages: Any, **_: Any) -> Resultat:
+        self.recus.append(list(messages))
+        return Resultat(Reponse(self.reponses[min(len(self.recus), len(self.reponses)) - 1]))
+
+
+def test_resume_en_dialogue_redemande_une_fois(memoire: MemoireSQLite) -> None:
+    generateur = GenerateurSequence(
+        [_decisions("Bien sûr ! Voici où nous en sommes."), _decisions("Plan établi.")]
+    )
+    r = run(CompacteurModele(generateur, ArchiveMemoire(memoire)).compacter(contexte(5), REGLES))
+    assert len(generateur.recus) == 2
+    relance = generateur.recus[1]
+    assert relance[-2].role == "assistant" and "réplique de chat" in str(relance[-1].contenu)
+    resume = next(m for m in r.messages if str(m.contenu).startswith(BALISE_COMPACTION))
+    assert "Plan établi." in str(resume.contenu) and "Bien sûr" not in str(resume.contenu)
+
+
+def test_resume_en_dialogue_deux_fois_est_ecarte(
+    memoire: MemoireSQLite, puits: PuitsMemoire
+) -> None:
+    generateur = GenerateurSequence(
+        [_decisions("Voici le résumé !", "Bien sûr, j'ai lu le fichier, tu veux la suite ?")]
+    )
+    r = run(CompacteurModele(generateur, ArchiveMemoire(memoire)).compacter(contexte(5), REGLES))
+    assert len(generateur.recus) == 2
+    resume = next(m for m in r.messages if str(m.contenu).startswith(BALISE_COMPACTION))
+    assert "Voici" not in str(resume.contenu) and "Bien sûr" not in str(resume.contenu)
+    assert r.retires == 1 and "[archive:" in str(resume.contenu)  # retiré mais retrouvable
+    assert any(e.nom == "compaction.resume_rejete" for e in puits.evenements)
+
+
+def test_reponse_illisible_redemandee_une_fois(memoire: MemoireSQLite) -> None:
+    generateur = GenerateurSequence(["pas de JSON", _decisions("Plan établi.")])
+    r = run(CompacteurModele(generateur, ArchiveMemoire(memoire)).compacter(contexte(5), REGLES))
+    assert len(generateur.recus) == 2 and r.retires == 1
+
+
+def test_requete_bornee_et_decoupee_selon_la_fenetre_du_compacteur(
+    memoire: MemoireSQLite,
+) -> None:
+    """Issue #120 : messages tronqués, lots à la taille de la fenêtre du modèle de compaction."""
+    generateur = FauxGenerateur(json.dumps({"resume": "", "elements": []}))
+    compacteur = CompacteurModele(generateur, ArchiveMemoire(memoire), fenetre=lambda: 6_000)
+    messages = contexte(12, taille=20_000)
+    run(compacteur.compacter(messages, {**REGLES, "element_max_caracteres": 1_500}))
+    assert 2 <= len(generateur.recus) <= LOTS_MAX
+    vus = 0
+    for _, envoyes in generateur.recus:
+        demande = str(envoyes[-1].contenu)
+        assert estimer_messages(envoyes) <= 6_000
+        assert "caractères omis" in demande
+        vus += demande.count("<element numero=")
+    assert vus == 10  # 12 tours moins les 2 récents protégés
+    # Fenêtre large : un seul appel.
+    large = FauxGenerateur(json.dumps({"resume": "", "elements": []}))
+    run(
+        CompacteurModele(large, ArchiveMemoire(memoire), fenetre=lambda: 200_000).compacter(
+            messages, REGLES
+        )
+    )
+    assert len(large.recus) == 1
+
+
+def test_decisions_par_lot_renumerotees(memoire: MemoireSQLite) -> None:
+    """Chaque lot numérote à partir de 1 ; la décision s'applique au bon élément."""
+    retirer_premier = json.dumps(
+        {"resume": "Lot traité.", "elements": [{"numero": 1, "decision": "retirer"}]}
+    )
+    generateur = FauxGenerateur(retirer_premier)
+    compacteur = CompacteurModele(generateur, ArchiveMemoire(memoire), fenetre=lambda: 6_000)
+    messages = contexte(12, taille=20_000)
+    r = run(compacteur.compacter(messages, REGLES))
+    lots = len(generateur.recus)
+    assert lots >= 2 and r.retires == lots
+    assert sum("Raisonnement 0" in str(m.contenu) for m in r.messages) == 0
