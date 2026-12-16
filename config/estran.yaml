@@ -114,6 +114,7 @@ boucle:
   relances_livrable_max: 1          # réponse finale sans livrable : relancée au plus N fois
   continuations_max: 6              # réponse coupée par la limite de sortie : suite demandée au plus N fois
   boucles_simultanees: 1            # cartes traitées en même temps par agent (EF-PLA-05)
+  outils_par_tiroirs: true          # noyau d'outils d'emblée, tiroirs web/git/rag/MCP ouverts à la demande
   profil_guide:                     # modèle au profil « guide », un modèle local (ADR 0075)
     tours_max: 80
     relances_livrable_max: 3

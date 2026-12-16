@@ -258,6 +258,10 @@ class ConfigBoucle(Strict):
     boucles_simultanees: int = Field(default=1, ge=1, le=8)
     #: Limites quand le modèle de la carte a le profil « guide » (ADR 0075).
     profil_guide: LimitesGuidees = Field(default_factory=LimitesGuidees)
+    #: Outils présentés par tiroirs (ADR 0091) : le noyau d'emblée, le reste (web, git,
+    #: coordination, rag, serveurs MCP) ouvert à la demande par ``ouvrir_tiroir``. ``false``
+    #: présente tous les outils permis à chaque tour, comme avant.
+    outils_par_tiroirs: bool = True
 
 
 class ConfigCompaction(Strict):

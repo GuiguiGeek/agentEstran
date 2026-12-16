@@ -88,3 +88,4 @@ celle qui la remplace.
 | [0088](0088-lecons-sans-decroissance.md) | Leçons opérationnelles sans décroissance, sous un plafond du budget d'injection | proposée |
 | [0089](0089-categories-d-engagement-du-controleur.md) | Catégories d’engagement du contrôleur indépendant | proposée |
 | [0090](0090-rag-econome-sur-le-pi.md) | RAG économe sur le Pi : un embedding par processus, lecteur séparé, exécuteur dédié | proposée |
+| [0091](0091-tiroirs-d-outils.md) | Tiroirs d’outils ouverts à la demande | proposée |

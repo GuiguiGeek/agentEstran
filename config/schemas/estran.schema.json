@@ -107,6 +107,11 @@
         },
         "profil_guide": {
           "$ref": "#/$defs/LimitesGuidees"
+        },
+        "outils_par_tiroirs": {
+          "default": true,
+          "title": "Outils Par Tiroirs",
+          "type": "boolean"
         }
       },
       "title": "ConfigBoucle",
