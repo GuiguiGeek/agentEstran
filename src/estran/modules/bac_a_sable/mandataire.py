@@ -163,7 +163,12 @@ class MandataireFiltrant:
             hote, port = morceaux.hostname, morceaux.port or 80
         if port not in self.ports_autorises:
             signaler("bac.reseau_refuse", hote=hote, port=port, statut=StatutEvenement.ERREUR)
-            return await self._repondre(ecrivain, 403, f"Port non autorisé : {port}")
+            permis = ", ".join(str(p) for p in sorted(self.ports_autorises))
+            return await self._repondre(
+                ecrivain, 403,
+                f"Port non autorisé : {port} (permis : {permis} ; réglage "
+                "bac_a_sable.ports de config/outils.yaml)",
+            )  # fmt: skip
         if not domaine_autorise(hote, self.domaines):
             signaler("bac.reseau_refuse", hote=hote, statut=StatutEvenement.ERREUR)
             return await self._repondre(ecrivain, 403, f"Domaine non autorisé : {hote}")

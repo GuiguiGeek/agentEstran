@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from estran.core.bac_a_sable import (
     Mecanisme,
@@ -289,7 +290,22 @@ def test_mandataire_analyse_connect_et_filtre_les_ports(monkeypatch: pytest.Monk
         finally:
             await mandataire.arreter()
 
-    assert run(scenario()).startswith(b"HTTP/1.1 403")
+    reponse = run(scenario())
+    assert reponse.startswith(b"HTTP/1.1 403")
+    assert b"bac_a_sable.ports" in reponse
+
+
+def test_ports_du_mandataire_configurables(tmp_path: Path) -> None:
+    """Issue #119 : ``bac_a_sable.ports`` atteint le bac et ses mandataires."""
+    assert ConfigBac().ports == [80, 443]
+    config = ConfigBac(mecanisme="restreint", ports=[8443, 80, 443, 8443])
+    assert config.ports == [80, 443, 8443]
+    bac = creer_bac_a_sable(config, tmp_path, "linux", ["restreint"])
+    assert bac.ports_autorises == frozenset({80, 443, 8443})
+    with pytest.raises(ValidationError):
+        ConfigBac(ports=[0])
+    with pytest.raises(ValidationError):
+        ConfigBac(ports=[])
 
 
 def test_relais_half_close_et_python_gele(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -324,3 +340,84 @@ def test_processus_conserve_tampon_sur_timeout_vidange(
     import contextlib
 
     assert run(scenario()) == b"debut utile\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="limites POSIX")
+def test_limites_posees_par_le_lanceur_sans_preexec_fn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #122 : pas de ``preexec_fn`` ; le lanceur pose les limites puis ``exec``."""
+    from estran.modules.bac_a_sable import processus as mod_proc
+
+    vus: list[dict[str, Any]] = []
+    origine = asyncio.create_subprocess_exec
+
+    async def espion(*args: Any, **options: Any) -> Any:
+        vus.append(options)
+        return await origine(*args, **options)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", espion)
+    limites = mod_proc.LimitesPosix(cpu_s=7, fichier_octets=4096, memoire_octets=2**31)
+    lire = (
+        "import resource as r; print(r.getrlimit(r.RLIMIT_CPU)[0],"
+        " r.getrlimit(r.RLIMIT_FSIZE)[0], r.getrlimit(r.RLIMIT_CORE)[0])"
+    )
+    resultat = run(
+        mod_proc.lancer(
+            [sys.executable, "-c", lire], dossier=None, env=None, duree_s=30,
+            sortie_max=4096, limites=limites,
+        )
+    )  # fmt: skip
+    assert resultat.code == 0, resultat.erreurs
+    assert resultat.sortie.split() == ["7", "4096", "0"]
+    assert all("preexec_fn" not in options for options in vus)
+    introuvable = run(
+        mod_proc.lancer(
+            ["commande-estran-introuvable"], dossier=None, env=None, duree_s=30,
+            sortie_max=4096, limites=limites,
+        )
+    )  # fmt: skip
+    assert introuvable.code == 127 and "commande-estran-introuvable" in introuvable.erreurs
+
+
+def test_taskkill_ne_bloque_pas_la_boucle(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #122 : sous Windows, ``taskkill`` passe par un sous-processus asynchrone."""
+    from estran.modules.bac_a_sable import processus as mod_proc
+
+    lances: list[tuple[str, ...]] = []
+
+    class FauxTueur:
+        async def wait(self) -> int:
+            await asyncio.sleep(0.2)
+            return 0
+
+    async def faux_exec(*args: str, **_options: Any) -> FauxTueur:
+        lances.append(args)
+        return FauxTueur()
+
+    class FauxProcessus:
+        pid = 4242
+        returncode = None
+
+        def kill(self) -> None:
+            pass
+
+    monkeypatch.setattr(mod_proc.sys, "platform", "win32")
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", faux_exec)
+
+    async def scenario() -> int:
+        battements = 0
+
+        async def battre() -> None:
+            nonlocal battements
+            while True:
+                battements += 1
+                await asyncio.sleep(0.01)
+
+        tache = asyncio.create_task(battre())
+        await mod_proc._tuer(FauxProcessus())  # type: ignore[arg-type]
+        tache.cancel()
+        return battements
+
+    assert run(scenario()) >= 5  # la boucle a continué pendant taskkill
+    assert lances == [("taskkill", "/T", "/F", "/PID", "4242")]
