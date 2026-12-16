@@ -847,6 +847,7 @@ def phrase_action(outil: str, parametres: dict[str, Any]) -> str:
         "git_etat": lambda: f"Consulte l'état du dépôt{depot}",
         "git_enregistrer": lambda: f"Enregistre « {p.get('message', '')} »",
         "git_publier": lambda: f"Publie « {p.get('titre', '')} »",
+        "git_integrer": lambda: f"Intègre {p.get('branche', 'le travail d’un sous-agent')}",
     }
     construire = phrases.get(outil)
     return construire() if construire else f"Utilise l'outil {outil}"

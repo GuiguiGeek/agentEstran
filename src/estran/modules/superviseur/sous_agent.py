@@ -6,8 +6,9 @@ s'arrête. Le contexte vit dans ``agents/<parent>/sous-agents/<mission>/`` (kanb
 temporaires), effacé à la fin quelle que soit l'issue (EF-COO-02).
 
 Le sous-agent agit sous le nom de son parent (mêmes règles de politique, mêmes dossiers de
-travail, même RAG en lecture) mais avec un profil réduit : les outils de la mission, aucun
-outil de coordination ni de mémoire, aucune attente d'approbation (ET-BUS-08). Sa
+travail, même RAG en lecture ; sur un dépôt git, un arbre éphémère à lui, ADR 0094) mais
+avec un profil réduit : les outils de la mission, aucun outil de coordination ni de
+mémoire, aucune attente d'approbation (ET-BUS-08). Sa
 consommation est rattachée à la carte du parent et payée par le payeur de la mission.
 """
 
@@ -52,7 +53,8 @@ from estran.modules.controle import RegistreConsommationSQLite
 from estran.modules.journal_boucle import JournalBoucleSQLite
 from estran.modules.kanban import KanbanSQLite
 from estran.modules.modeles.passerelle import fabrique_modeles
-from estran.modules.outils import RessourcesOutils, construire_catalogue
+from estran.modules.outils import MissionSousAgent, RessourcesOutils, construire_catalogue
+from estran.modules.outils.git import cloturer_arbres_git, nettoyer_arbres_mission
 from estran.modules.plateforme import detecter_systeme
 from estran.modules.ressources import FileRessourcesSQLite
 from estran.persistance import DossierDonnees
@@ -120,6 +122,8 @@ async def executer_mission(
         raise ErreurConfiguration(f"Mission {mission.id} déjà lancée.")
     ici.mkdir(parents=True)
     a_fermer: list[Callable[[], None]] = []
+    # Arbres git éphémères du sous-agent (ADR 0094), résumés puis supprimés à la fin.
+    espace_git: list[RessourcesOutils] = []
     try:
         base = ici / "agent.db"
         migrer(base, Base.AGENT)
@@ -169,7 +173,9 @@ async def executer_mission(
             systeme=systeme, bac=instrumenter(bac, BacASable),
             rag=ouvrir_rag if source_rag is not None else None,
             file_cpu=lambda: files.utiliser(CPU, mission.parent),
+            sous_agent=MissionSousAgent(mission.id, mission.projet),
         )  # fmt: skip
+        espace_git.append(ressources)
         catalogue = construire_catalogue(ressources)
         outils_catalogue = catalogue.outils()
         noms, _refuses = restreindre_outils(
@@ -235,22 +241,42 @@ async def executer_mission(
         )  # fmt: skip
         statut, motif = await _derouler(boucle, kanban, id_carte, mission, debut, horloge)
         episode = _episode(mission, capture, statut, motif, noms, horloge() - debut)
-        return episode.model_copy(
-            update={
-                "cout": generateur.cout, "tokens_entree": generateur.tokens_entree,
-                "tokens_sortie": generateur.tokens_sortie,
-            }
+        return await _cloturer_git(
+            espace_git,
+            episode.model_copy(
+                update={
+                    "cout": generateur.cout, "tokens_entree": generateur.tokens_entree,
+                    "tokens_sortie": generateur.tokens_sortie,
+                }
+            ),
         )  # fmt: skip
     except Exception as exc:  # l'épisode rend toujours la main au parent
-        return Episode(
-            mission=mission.id, statut=StatutEpisode.ECHEC,
-            motif=f"{type(exc).__name__} : {exc}", duree_s=horloge() - debut,
+        return await _cloturer_git(
+            espace_git,
+            Episode(
+                mission=mission.id, statut=StatutEpisode.ECHEC,
+                motif=f"{type(exc).__name__} : {exc}", duree_s=horloge() - debut,
+            ),
         )  # fmt: skip
     finally:
         for fermer in reversed(a_fermer):
             with contextlib.suppress(Exception):
                 fermer()
         shutil.rmtree(ici, ignore_errors=True)
+
+
+async def _cloturer_git(espace: list[RessourcesOutils], episode: Episode) -> Episode:
+    """Rend le résumé des arbres git du sous-agent après les avoir supprimés."""
+    if not espace:
+        return episode
+    try:
+        resumes = await cloturer_arbres_git(espace[0])
+    except Exception as exc:
+        mission = espace[0].sous_agent
+        if mission is not None:
+            nettoyer_arbres_mission(espace[0].dossier_agent, mission.id)
+        resumes = [{"erreur": f"Nettoyage git : {exc}"}]
+    return episode.model_copy(update={"git": resumes}) if resumes else episode
 
 
 async def _derouler(
@@ -384,6 +410,8 @@ class LanceurProcessus:
             shutil.rmtree(
                 dossier_mission(self._dossier, mission.parent, mission.id), ignore_errors=True
             )
+            # Arbres git éphémères laissés par le processus arrêté (ADR 0094).
+            nettoyer_arbres_mission(self._dossier.dossier_agent(mission.parent), mission.id)
             return Episode(
                 mission=mission.id, statut=StatutEpisode.DELAI,
                 motif="Sous-agent arrêté : délai dépassé.", duree_s=time.monotonic() - debut,

@@ -73,6 +73,18 @@ def test_outils_restreints_jamais_elargis() -> None:
     )  # fmt: skip
 
 
+def test_git_le_sous_agent_ne_publie_ni_n_integre_et_rend_sa_branche() -> None:
+    # ADR 0094 : le sous-agent travaille sur une branche éphémère rendue au parent.
+    parent = ["git_preparer", "git_etat", "git_enregistrer", "git_publier", "git_integrer"]
+    assert restreindre_outils(parent, None)[0] == ["git_enregistrer", "git_etat", "git_preparer"]
+    episode = Episode(
+        mission="m1", statut=StatutEpisode.REUSSI,
+        git=[{"depot": "projet", "branche": "estran/sa-m1", "commits": ["abc Écrit a.txt"],
+              "fichiers": ["A\ta.txt"], "non_enregistre": False}],
+    )  # fmt: skip
+    assert episode.resume()["git"] == [{"depot": "projet", "branche": "estran/sa-m1", "commits": 1}]
+
+
 def test_plafond_borne_par_la_config_et_le_reste_de_la_carte() -> None:
     assert plafond_mission(None, 0.5, None) == 0.5
     assert plafond_mission(2.0, 0.5, None) == 0.5

@@ -12,6 +12,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
   `memoire.part_lecons_max` du budget d'injection (40 %). Le curateur peut en proposer ;
   `estran memoire lister|ajouter|modifier --nature lecon`, filtre `nature` de l'API, mention
   « leçon » dans la page Connaissances. Contrat `Memoire` 0.3.0, migration agent `0007`.
+- Sous-agents sur arbres git éphémères (ADR 0094, issue #135) : sur un dépôt préparé, chaque
+  sous-agent travaille dans son propre `git worktree` (branche `estran/sa-<mission>`, `.git`
+  hors du bac à sable), supprimé en fin d'épisode ; l'épisode rend branche, commits et
+  fichiers, sans rien publier. Nouvel outil `git_integrer` : après relecture par `git_etat`
+  (paramètre `branche`), fusion sur la branche du parent puis tests dans le bac à sable,
+  annulée s'ils échouent.
 - Plan coché et mémo de l'agent (ADR 0087, issue #137) : outil `plan` pour tenir ses
   étapes (à faire, en cours, fait) et un mémo court (décisions, chemins, pièges), gardés dans
   le point de reprise et remis en fin de contexte à chaque appel du modèle, hors historique :

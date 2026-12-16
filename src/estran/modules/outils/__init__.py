@@ -20,7 +20,7 @@ from estran.interfaces.base import CONTRATS
 from estran.interfaces.erreurs import ErreurConfiguration
 from estran.interfaces.outils import Outil
 from estran.interfaces.types import StatutEvenement
-from estran.modules.outils.base import OutilBase, RessourcesOutils, SourceRag
+from estran.modules.outils.base import MissionSousAgent, OutilBase, RessourcesOutils, SourceRag
 from estran.modules.outils.execution import ExecuterCode, ExecuterCommande
 from estran.modules.outils.fichiers import (
     ChercherFichiers,
@@ -29,7 +29,13 @@ from estran.modules.outils.fichiers import (
     ListerDossier,
     SupprimerFichier,
 )
-from estran.modules.outils.git import GitEnregistrer, GitEtat, GitPreparer, GitPublier
+from estran.modules.outils.git import (
+    GitEnregistrer,
+    GitEtat,
+    GitIntegrer,
+    GitPreparer,
+    GitPublier,
+)
 from estran.modules.outils.internes import (
     ChercherDocuments,
     CreerCarte,
@@ -51,12 +57,14 @@ __all__ = [
     "ExecuterCommande",
     "GitEnregistrer",
     "GitEtat",
+    "GitIntegrer",
     "GitPreparer",
     "GitPublier",
     "LireFichier",
     "LirePage",
     "ListerCartes",
     "ListerDossier",
+    "MissionSousAgent",
     "NotifierProprietaire",
     "OutilBase",
     "RessourcesOutils",

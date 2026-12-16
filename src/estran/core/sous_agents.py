@@ -57,6 +57,8 @@ OUTILS_EXCLUS = frozenset({
     "sous_agent", "deleguer", "annuaire", "publier_forum", "ecrire_agents", "lire_messages",
     "partager_carte", "rappel", "competence", "creer_carte", "lister_cartes",
     "notifier_proprietaire", "envoyer_message_agent",
+    # Git : le sous-agent ne publie ni n'intègre ; il rend sa branche au parent (ADR 0094).
+    "git_publier", "git_integrer",
 })  # fmt: skip
 
 #: Longueur maximale du résultat rendu au parent, en caractères.
@@ -110,6 +112,9 @@ class Episode(BaseModel):
     tours: int = 0
     duree_s: float = 0.0
     outils: list[str] = Field(default_factory=list)
+    #: Par dépôt touché : branche éphémère (``None`` si aucun commit), commit de départ,
+    #: commits, fichiers modifiés et travail non enregistré perdu (ADR 0094).
+    git: list[dict[str, Any]] = Field(default_factory=list)
 
     def resume(self) -> dict[str, Any]:
         """Ce que garde le reçu du parent : sans le résultat complet."""
@@ -117,6 +122,11 @@ class Episode(BaseModel):
             "mission": self.mission, "statut": self.statut.value, "motif": self.motif,
             "cout": self.cout, "tours": self.tours, "duree_s": self.duree_s,
             "actions": len(self.actions), "outils": list(self.outils),
+            "git": [
+                {"depot": g.get("depot"), "branche": g.get("branche"),
+                 "commits": len(g.get("commits") or [])}
+                for g in self.git
+            ],
         }  # fmt: skip
 
 
@@ -213,7 +223,10 @@ class OutilSousAgent:
                 "contexte vide (il ne voit ni ta conversation ni ta mémoire : donne-lui tout "
                 "ce qu'il faut). Il rend un épisode : résultat, actions, coût (imputé à ta "
                 "carte). Il n'a que les outils demandés parmi les tiens, ne peut pas attendre "
-                "d'approbation ni lancer d'autres sous-agents. Attend sa fin."
+                "d'approbation ni lancer d'autres sous-agents. Attend sa fin. Sur un dépôt "
+                "git déjà préparé, il travaille dans un arbre à lui (plusieurs sous-agents "
+                "en parallèle sans collision) et rend une branche estran/sa-… : la relire "
+                "avec git_etat (branche) puis l'intégrer avec git_integrer."
             ),
             "parametres": {
                 "type": "object",
@@ -299,6 +312,7 @@ class OutilSousAgent:
             "mission": mission.id, "statut": episode.statut.value, "motif": episode.motif,
             "resultat": episode.resultat[:RESULTAT_MAX], "decisions": episode.decisions,
             "actions": episode.actions, "cout": round(episode.cout, 6), "tours": episode.tours,
+            **({"git": episode.git} if episode.git else {}),
         }  # fmt: skip
 
 

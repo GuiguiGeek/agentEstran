@@ -1,6 +1,7 @@
 """ADR 0070 : outils git (préparer, état, enregistrer, publier) sur un dépôt déclaré."""
 
 import asyncio
+import dataclasses
 import json
 import shutil
 import subprocess
@@ -18,12 +19,15 @@ from estran.modules.bac_a_sable import BacRestreint
 from estran.modules.outils import (
     GitEnregistrer,
     GitEtat,
+    GitIntegrer,
     GitPreparer,
     GitPublier,
+    MissionSousAgent,
     RessourcesOutils,
     construire_catalogue,
 )
 from estran.modules.outils import git as module_git
+from estran.modules.outils.git import cloturer_arbres_git, nettoyer_arbres_mission
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git absent")
 
@@ -260,3 +264,130 @@ def test_git_etat_sans_mutation_index_et_mise_a_jour_origin(
     git = GitPreparer(res2)._git("projet", depot_v2, ctx)
     _, url_lue, _ = run(git("config", "--get", "remote.origin.url"))
     assert url_lue.strip() == nouvelle_url
+
+
+# --- Sous-agents : arbres éphémères et intégration contrôlée (ADR 0094) ---------------------
+
+
+def _mission(ressources: RessourcesOutils, id_mission: str) -> RessourcesOutils:
+    return dataclasses.replace(
+        ressources, sous_agent=MissionSousAgent(id_mission, "web"), relus_git=set()
+    )
+
+
+async def _travailler(sa: RessourcesOutils, fichier: str, contenu: str) -> str:
+    pret = await GitPreparer(sa).executer({}, CTX)
+    assert sa.sous_agent is not None
+    arbre = sa.dossier_travail("web") / "depots" / f"projet--{sa.sous_agent.id}"
+    (arbre / fichier).write_text(contenu, encoding="utf-8")
+    await GitEnregistrer(sa).executer({"message": f"Écrit {fichier}"}, CTX)
+    return pret
+
+
+def test_deux_sous_agents_en_parallele_puis_integration(
+    ressources: RessourcesOutils, distant: Path
+) -> None:
+    run(GitPreparer(ressources).executer({}, CTX))
+    principal = ressources.dossier_travail("web") / "depots" / "projet"
+    dossier_git = ressources.dossier_agent / "git" / "web" / "projet.git"
+    sa1, sa2 = _mission(ressources, "m1"), _mission(ressources, "m2")
+
+    async def ensemble() -> list[str]:
+        return list(
+            await asyncio.gather(_travailler(sa1, "a.txt", "a\n"), _travailler(sa2, "b.txt", "b\n"))
+        )
+
+    prets = run(ensemble())
+    assert "branche estran/sa-m1" in prets[0] and "depots/projet--m1" in prets[0]
+    for nom in ("m1", "m2"):
+        arbre = ressources.dossier_travail("web") / "depots" / f"projet--{nom}"
+        assert (arbre / "README.md").is_file()
+        # Métadonnées hors de l'arbre, donc hors du bac à sable.
+        assert not (arbre / ".git").exists()
+        assert (dossier_git / "worktrees" / f"projet--{nom}" / "HEAD").is_file()
+    assert not (principal / "a.txt").exists() and not (principal / "b.txt").exists()
+    # Un sous-agent ne publie jamais.
+    with pytest.raises(ErreurPermanente, match="ne publie pas"):
+        run(GitPublier(sa1).executer({"titre": "x"}, CTX))
+
+    resume1, resume2 = run(cloturer_arbres_git(sa1)), run(cloturer_arbres_git(sa2))
+    assert resume1[0]["branche"] == "estran/sa-m1" and resume1[0]["fichiers"] == ["A\ta.txt"]
+    assert len(resume1[0]["commits"]) == 1 and not resume1[0]["non_enregistre"]
+    assert resume2[0]["branche"] == "estran/sa-m2"
+    for nom in ("m1", "m2"):
+        assert not (ressources.dossier_travail("web") / "depots" / f"projet--{nom}").exists()
+    assert not (dossier_git / "worktrees").exists() or not any(
+        (dossier_git / "worktrees").iterdir()
+    )
+
+    integrer = GitIntegrer(ressources)
+    with pytest.raises(ErreurPermanente, match="Relire d'abord"):
+        run(integrer.executer({"branche": "estran/sa-m1"}, CTX))
+    relu = run(GitEtat(ressources).executer({"branche": "estran/sa-m1"}, CTX))
+    assert "Écrit a.txt" in relu and "+a" in relu
+    fait = run(integrer.executer({"branche": "estran/sa-m1", "tests": "test -f a.txt"}, CTX))
+    assert "intégrée sur estran/C1 (tests réussis)" in fait
+    assert (principal / "a.txt").is_file()
+    with pytest.raises(ErreurPermanente, match="introuvable"):
+        run(GitEtat(ressources).executer({"branche": "estran/sa-m1"}, CTX))
+
+    run(GitEtat(ressources).executer({"branche": "estran/sa-m2"}, CTX))
+    avant = (principal / "a.txt").read_text()
+    echec = run(integrer.executer({"branche": "estran/sa-m2", "tests": "false"}, CTX))
+    assert "Tests en échec" in echec and not (principal / "b.txt").exists()
+    assert (principal / "a.txt").read_text() == avant
+    fait = run(integrer.executer({"branche": "estran/sa-m2"}, CTX))
+    assert "(sans tests)" in fait and (principal / "b.txt").is_file()
+
+
+def test_integration_en_conflit_ne_change_rien(ressources: RessourcesOutils, distant: Path) -> None:
+    run(GitPreparer(ressources).executer({}, CTX))
+    principal = ressources.dossier_travail("web") / "depots" / "projet"
+    sa1, sa2 = _mission(ressources, "c1"), _mission(ressources, "c2")
+    run(_travailler(sa1, "README.md", "# Un\n"))
+    run(_travailler(sa2, "README.md", "# Deux\n"))
+    run(cloturer_arbres_git(sa1))
+    run(cloturer_arbres_git(sa2))
+    integrer = GitIntegrer(ressources)
+    for branche in ("estran/sa-c1", "estran/sa-c2"):
+        run(GitEtat(ressources).executer({"branche": branche}, CTX))
+    run(integrer.executer({"branche": "estran/sa-c1"}, CTX))
+    with pytest.raises(ErreurPermanente, match=r"conflits dans README\.md"):
+        run(integrer.executer({"branche": "estran/sa-c2"}, CTX))
+    assert (principal / "README.md").read_text() == "# Un\n"
+    assert "(aucun)" in run(GitEtat(ressources).executer({}, CTX)).split("fichiers_modifies")[1]
+
+
+def test_mission_sans_commit_et_depot_non_prepare(
+    ressources: RessourcesOutils, distant: Path
+) -> None:
+    sa = _mission(ressources, "vide")
+    with pytest.raises(ErreurPermanente, match="doit appeler git_preparer"):
+        run(GitPreparer(sa).executer({}, CTX))
+    run(GitPreparer(ressources).executer({}, CTX))
+    run(GitPreparer(sa).executer({}, CTX))
+    arbre = ressources.dossier_travail("web") / "depots" / "projet--vide"
+    (arbre / "brouillon.txt").write_text("x", encoding="utf-8")
+    resume = run(cloturer_arbres_git(sa))
+    # Pas de commit : la branche éphémère est supprimée, le travail perdu est signalé.
+    assert resume == [
+        {"depot": "projet", "branche": None, "depart": resume[0]["depart"], "commits": [],
+         "fichiers": [], "non_enregistre": True}
+    ]  # fmt: skip
+    assert not arbre.exists()
+    assert "estran/sa-vide" not in run(GitEtat(ressources).executer({}, CTX))
+    with pytest.raises(ErreurPermanente, match="introuvable"):
+        run(GitEtat(ressources).executer({"branche": "estran/sa-vide"}, CTX))
+    with pytest.raises(ErreurPermanente, match="seules les branches"):
+        run(GitEtat(ressources).executer({"branche": "estran/C1"}, CTX))
+
+
+def test_nettoyage_force_apres_arret(ressources: RessourcesOutils, distant: Path) -> None:
+    run(GitPreparer(ressources).executer({}, CTX))
+    sa = _mission(ressources, "tuee")
+    run(_travailler(sa, "c.txt", "c\n"))
+    assert nettoyer_arbres_mission(ressources.dossier_agent, "tuee") == 1
+    assert not (ressources.dossier_travail("web") / "depots" / "projet--tuee").exists()
+    # La branche et ses commits restent : le parent peut encore l'intégrer.
+    run(GitEtat(ressources).executer({"branche": "estran/sa-tuee"}, CTX))
+    assert "intégrée" in run(GitIntegrer(ressources).executer({"branche": "estran/sa-tuee"}, CTX))

@@ -21,6 +21,14 @@ Garde-fous :
 - le jeton, limité à un dépôt, est lu dans le coffre au moment de l'appel et passé à git par
   l'environnement (jamais dans la ligne de commande ni dans l'adresse) ;
 - un commit qui contient une clé reconnue (motifs du filtre de masquage) est refusé.
+
+Sous-agents (ADR 0094) : dans le processus d'un sous-agent, chaque dépôt touché est ouvert
+dans un ``git worktree`` éphémère (``depots/<nom>--<mission>``) sur une branche
+``estran/sa-<mission>`` partant du dernier commit du parent ; ses métadonnées restent dans
+le dossier ``.git`` du parent, hors du bac à sable. Le sous-agent ne publie jamais : à la fin
+de l'épisode, l'arbre est supprimé et le résumé (branche, commits, fichiers) rendu au
+parent, qui relit la branche avec ``git_etat`` puis l'intègre avec ``git_integrer`` (fusion
+sur sa branche, tests dans le bac à sable, retour en arrière s'ils échouent).
 """
 
 from __future__ import annotations
@@ -40,20 +48,27 @@ from estran.core.masquage import MOTIFS_CLES
 from estran.core.outils import DepotGit, baliser, nom_sur
 from estran.interfaces.erreurs import ErreurPermanente, ErreurTemporaire
 from estran.interfaces.types import CategorieAction
-from estran.modules.outils.base import OutilBase, RessourcesOutils
+from estran.modules.outils.base import MissionSousAgent, OutilBase, RessourcesOutils
+from estran.modules.outils.execution import ExecuterCommande, formater_execution
 
 __all__ = [
     "API_GITHUB",
     "PREFIXE_BRANCHE",
+    "PREFIXE_SOUS_AGENT",
     "GitEnregistrer",
     "GitEtat",
+    "GitIntegrer",
     "GitPreparer",
     "GitPublier",
     "cles_ajoutees",
+    "cloturer_arbres_git",
+    "nettoyer_arbres_mission",
 ]
 
 C = CategorieAction
 PREFIXE_BRANCHE = "estran/"
+#: Branches éphémères des sous-agents, intégrées par le parent avec ``git_integrer``.
+PREFIXE_SOUS_AGENT = PREFIXE_BRANCHE + "sa-"
 API_GITHUB = "https://api.github.com"
 DELAI_RESEAU_S = 300.0
 DELAI_LOCAL_S = 60.0
@@ -86,15 +101,24 @@ def _tronquer(texte: str, maximum: int = SORTIE_MAX) -> str:
 class _Git:
     """Lance git sur un dépôt dont le dossier ``.git`` est séparé de l'arbre de travail."""
 
-    def __init__(self, depot: DepotGit, dossier_git: Path, arbre: Path, jeton: str | None):
+    def __init__(
+        self,
+        depot: DepotGit,
+        dossier_git: Path,
+        arbre: Path,
+        jeton: str | None,
+        annexe: Path | None = None,
+    ):
         self.depot = depot
         self.dossier_git = dossier_git
         self.arbre = arbre
         self.jeton = jeton
+        #: Dossier des fichiers annexes (configuration vide, crochets vides), hors de l'arbre.
+        self.annexe = annexe or dossier_git.parent
 
     def _config_vide(self) -> Path:
         """Fichier vide à la place de ~/.gitconfig (``os.devnull`` est mal lu sous Windows)."""
-        vide = self.dossier_git.parent / ".gitconfig-vide"
+        vide = self.annexe / ".gitconfig-vide"
         if not vide.is_file():
             vide.parent.mkdir(parents=True, exist_ok=True)
             vide.write_text("", encoding="utf-8")
@@ -103,7 +127,7 @@ class _Git:
     def _environnement(self) -> dict[str, str]:
         env = {
             "PATH": os.environ.get("PATH", ""),
-            "HOME": str(self.dossier_git.parent),
+            "HOME": str(self.annexe),
             "LANG": "C",
             "LC_ALL": "C",
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -130,7 +154,7 @@ class _Git:
         return env
 
     def _commande(self, arguments: tuple[str, ...]) -> list[str]:
-        sans_crochets = self.dossier_git.parent / ".sans-crochets"
+        sans_crochets = self.annexe / ".sans-crochets"
         sans_crochets.mkdir(parents=True, exist_ok=True)
         return [
             "git",
@@ -155,7 +179,7 @@ class _Git:
         try:
             processus = await asyncio.create_subprocess_exec(
                 *self._commande(arguments),
-                cwd=str(self.arbre if self.arbre.is_dir() else self.dossier_git.parent),
+                cwd=str(self.arbre if self.arbre.is_dir() else self.annexe),
                 env=self._environnement(),
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
@@ -233,10 +257,11 @@ class _OutilGit(OutilBase):
     def _git(
         self, nom: str, depot: DepotGit, contexte: dict[str, Any], *, jeton: str | None = None
     ) -> _Git:
-        projet = contexte.get("projet")
-        arbre = self.r.dossier_travail(projet) / "depots" / nom
-        dossier_git = self.r.dossier_agent / "git" / nom_sur(projet or "general") / f"{nom}.git"
-        return _Git(depot, dossier_git, arbre, jeton)
+        """Dépôt de l'agent ; dans un sous-agent, son arbre éphémère (ADR 0094)."""
+        mission = self.r.sous_agent
+        if mission is not None:
+            return _arbre_mission(self.r, mission, nom, depot)
+        return _principal(self.r, contexte.get("projet"), nom, depot, jeton)
 
     @staticmethod
     async def _branche(git: _Git) -> str:
@@ -247,6 +272,130 @@ class _OutilGit(OutilBase):
     def _pret(git: _Git) -> None:
         if not (git.dossier_git / "HEAD").is_file():
             raise ErreurPermanente("Dépôt pas encore préparé : appeler d'abord git_preparer.")
+
+
+def _principal(
+    r: RessourcesOutils, projet: str | None, nom: str, depot: DepotGit, jeton: str | None = None
+) -> _Git:
+    arbre = r.dossier_travail(projet) / "depots" / nom
+    dossier_git = r.dossier_agent / "git" / nom_sur(projet or "general") / f"{nom}.git"
+    return _Git(depot, dossier_git, arbre, jeton)
+
+
+def _nom_arbre(nom: str, mission: str) -> str:
+    return f"{nom}--{nom_sur(mission)}"
+
+
+def _arbre_mission(
+    r: RessourcesOutils, mission: MissionSousAgent, nom: str, depot: DepotGit
+) -> _Git:
+    """Worktree du sous-agent : son ``.git`` d'administration reste chez le parent."""
+    principal = _principal(r, mission.projet, nom, depot)
+    nom_arbre = _nom_arbre(nom, mission.id)
+    return _Git(
+        depot,
+        principal.dossier_git / "worktrees" / nom_arbre,
+        r.dossier_travail(mission.projet) / "depots" / nom_arbre,
+        None,
+        annexe=principal.annexe,
+    )
+
+
+async def _ouvrir_arbre_mission(
+    r: RessourcesOutils, mission: MissionSousAgent, nom: str, depot: DepotGit
+) -> tuple[_Git, str]:
+    """Crée (ou reprend) l'arbre éphémère du sous-agent ; rend aussi la branche de départ."""
+    principal = _principal(r, mission.projet, nom, depot)
+    if not (principal.dossier_git / "HEAD").is_file():
+        raise ErreurPermanente(
+            f"Le dépôt « {nom} » n'est pas encore préparé : l'agent principal doit appeler "
+            "git_preparer avant de confier la mission."
+        )
+    depart = (await principal("symbolic-ref", "--short", "HEAD"))[1].strip()
+    arbre = _arbre_mission(r, mission, nom, depot)
+    if nom in mission.arbres_git and (arbre.dossier_git / "HEAD").is_file():
+        return arbre, depart
+    commit = (await principal("rev-parse", "--verify", "HEAD"))[1].strip()
+    branche = PREFIXE_SOUS_AGENT + nom_sur(mission.id)
+    if arbre.arbre.exists() or arbre.dossier_git.exists():
+        raise ErreurPermanente(f"Un arbre de la mission {mission.id} existe déjà pour « {nom} ».")
+    arbre.arbre.parent.mkdir(parents=True, exist_ok=True)
+    # --lock : un « git worktree prune » du parent ne l'efface pas pendant la mission.
+    await principal(
+        "worktree", "add", "-q", "--lock", "--no-checkout", "-b", branche,
+        str(arbre.arbre), commit,
+    )  # fmt: skip
+    # Le fichier .git posé par git dans l'arbre est retiré : l'arbre est visible du bac à
+    # sable, les métadonnées non (git est toujours lancé avec --git-dir).
+    (arbre.arbre / ".git").unlink(missing_ok=True)
+    mission.arbres_git[nom] = commit
+    await arbre("reset", "-q", "--hard", commit)
+    return arbre, depart
+
+
+async def _resumer_arbre(arbre: _Git, depart: str) -> dict[str, Any]:
+    branche = (await arbre("symbolic-ref", "--short", "HEAD", verifier=False))[1].strip()
+    statut = (await arbre("status", "--porcelain", verifier=False))[1]
+    commits = (await arbre("log", "--format=%h %s", f"{depart}..HEAD", verifier=False))[1]
+    fichiers = (await arbre("diff", "--name-status", depart, "HEAD", verifier=False))[1]
+    return {
+        "branche": branche,
+        "depart": depart[:12],
+        "commits": [ligne for ligne in commits.splitlines() if ligne.strip()][:50],
+        "fichiers": [ligne for ligne in fichiers.splitlines() if ligne.strip()][:200],
+        "non_enregistre": bool(statut.strip()),
+    }
+
+
+async def cloturer_arbres_git(r: RessourcesOutils) -> list[dict[str, Any]]:
+    """Fin d'épisode : résume chaque arbre éphémère, le supprime et rend le résumé.
+
+    La branche n'est gardée que si elle porte des commits ; le travail non enregistré est
+    perdu (le résumé le signale). Rien n'est poussé.
+    """
+    mission = r.sous_agent
+    if mission is None:
+        return []
+    resumes: list[dict[str, Any]] = []
+    depots = r.config().depots
+    for nom, depart in list(mission.arbres_git.items()):
+        depot = depots.get(nom)
+        if depot is None:
+            continue
+        arbre = _arbre_mission(r, mission, nom, depot)
+        principal = _principal(r, mission.projet, nom, depot)
+        resume: dict[str, Any] = {"depot": nom}
+        try:
+            resume |= await _resumer_arbre(arbre, depart)
+        except Exception as exc:  # le nettoyage passe avant le résumé
+            resume["erreur"] = str(exc)
+        await _supprimer_arbre(principal, arbre)
+        if not resume.get("commits") and resume.get("branche"):
+            await principal("branch", "-D", str(resume["branche"]), verifier=False)
+            resume["branche"] = None
+        mission.arbres_git.pop(nom, None)
+        resumes.append(resume)
+    return resumes
+
+
+async def _supprimer_arbre(principal: _Git, arbre: _Git) -> None:
+    shutil.rmtree(arbre.arbre, ignore_errors=True)
+    shutil.rmtree(arbre.dossier_git, ignore_errors=True)
+    await principal("worktree", "prune", verifier=False)
+
+
+def nettoyer_arbres_mission(dossier_agent: Path, mission: str) -> int:
+    """Filet de sécurité du parent (sous-agent arrêté de force) : efface les arbres
+    éphémères de la mission et leurs métadonnées ; leurs branches restent. Rend leur nombre.
+    """
+    suffixe = "--" + nom_sur(mission)
+    supprimes = 0
+    for admin in (dossier_agent / "git").glob(f"*/*.git/worktrees/*{suffixe}"):
+        shutil.rmtree(admin, ignore_errors=True)
+        supprimes += 1
+    for arbre in (dossier_agent / "travail").glob(f"*/depots/*{suffixe}"):
+        shutil.rmtree(arbre, ignore_errors=True)
+    return supprimes
 
 
 class GitPreparer(_OutilGit):
@@ -272,6 +421,8 @@ class GitPreparer(_OutilGit):
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> str:
         nom, depot = self._depot(parametres, contexte)
+        if self.r.sous_agent is not None:
+            return await self._preparer_mission(self.r.sous_agent, nom, depot)
         suffixe = str(parametres.get("branche") or "").removeprefix(PREFIXE_BRANCHE)
         if not suffixe:
             suffixe = nom_sur(str(contexte.get("carte") or "travail"))[:80]
@@ -324,6 +475,18 @@ class GitPreparer(_OutilGit):
             + baliser("journal_git", journal.strip() or "(aucun commit)", depot=nom)
         )
 
+    async def _preparer_mission(self, mission: MissionSousAgent, nom: str, depot: DepotGit) -> str:
+        arbre, depart = await _ouvrir_arbre_mission(self.r, mission, nom, depot)
+        branche = await self._branche(arbre)
+        dossier = arbre.arbre.name
+        return (
+            f"Dépôt « {nom} » prêt dans un arbre à toi seul, branche {branche} (depuis le "
+            f"dernier commit de {depart}).\n"
+            f"Fichiers : depots/{dossier} (dans le bac à sable : /travail/depots/{dossier}).\n"
+            "Enregistre ton travail avec git_enregistrer : à la fin de la mission, l'arbre est "
+            "supprimé et seuls les commits sont rendus à l'agent principal (pas de publication)."
+        )
+
     @staticmethod
     async def _a_un_commit(git: _Git) -> bool:
         return (await git("rev-parse", "-q", "--verify", "HEAD", verifier=False))[0] == 0
@@ -340,6 +503,13 @@ class GitEtat(_OutilGit):
         "properties": {
             "depot": {"type": "string"},
             "fichier": {"type": "string", "description": "Chemin dans le dépôt (facultatif)."},
+            "branche": {
+                "type": "string",
+                "description": (
+                    "Branche estran/sa-… rendue par un sous-agent : montre ses commits et "
+                    "son diff par rapport à ta branche, avant git_integrer."
+                ),
+            },
         },
     }
     CATEGORIES = (C.LECTURE,)
@@ -347,7 +517,12 @@ class GitEtat(_OutilGit):
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> str:
         nom, depot = self._depot(parametres, contexte)
         git = self._git(nom, depot, contexte)
+        if self.r.sous_agent is not None and not (git.dossier_git / "HEAD").is_file():
+            git, _ = await _ouvrir_arbre_mission(self.r, self.r.sous_agent, nom, depot)
         self._pret(git)
+        branche_sa = self.texte(parametres, "branche", requis=False).strip()
+        if branche_sa:
+            return await self._relire(git, nom, branche_sa)
         fichier = self.texte(parametres, "fichier", requis=False)
         if fichier:
             if fichier.startswith(("-", "/")) or ".." in Path(fichier).parts:
@@ -373,6 +548,42 @@ class GitEtat(_OutilGit):
             + "\n"
             + baliser("commits_depuis_la_base", a_publier.strip() or "(aucun)", depot=nom)
         )
+
+    async def _relire(self, git: _Git, nom: str, branche: str) -> str:
+        if self.r.sous_agent is not None:
+            raise ErreurPermanente("Un sous-agent ne relit pas les branches des autres.")
+        commit = await _commit_sous_agent(git, branche)
+        _, commits, _ = await git("log", "--format=%h %s", f"HEAD..{commit}")
+        _, stat, _ = await git("diff", "--stat", f"HEAD...{commit}")
+        _, diff, _ = await git("diff", "--no-color", f"HEAD...{commit}")
+        self.r.relus_git.add(f"{nom}:{commit}")
+        return (
+            f"Branche {branche} du dépôt « {nom} », à intégrer sur "
+            f"{await self._branche(git)}.\n"
+            + baliser("commits_a_integrer", commits.strip() or "(aucun)", depot=nom)
+            + "\n"
+            + baliser("resume_diff", _tronquer(stat.rstrip(), 4000) or "(aucun)", depot=nom)
+            + "\n"
+            + baliser("diff_git", _tronquer(diff) or "(aucun changement)", depot=nom)
+            + "\nSi ce travail convient : git_integrer avec cette branche (et la commande de "
+            "tests)."
+        )
+
+
+async def _commit_sous_agent(git: _Git, branche: str) -> str:
+    if not branche.startswith(PREFIXE_SOUS_AGENT) or not _SUFFIXE.match(
+        branche.removeprefix(PREFIXE_BRANCHE)
+    ):
+        raise ErreurPermanente(
+            f"Branche « {branche} » : seules les branches {PREFIXE_SOUS_AGENT}… des "
+            "sous-agents se relisent et s'intègrent."
+        )
+    code, sortie, _ = await git(
+        "rev-parse", "-q", "--verify", f"refs/heads/{branche}^{{commit}}", verifier=False
+    )
+    if code != 0:
+        raise ErreurPermanente(f"Branche {branche} introuvable (déjà intégrée ?).")
+    return sortie.strip()
 
 
 class GitEnregistrer(_OutilGit):
@@ -447,6 +658,10 @@ class GitPublier(_OutilGit):
         return super().disponible(ressources) and ressources.lire_secret is not None
 
     async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> str:
+        if self.r.sous_agent is not None:
+            raise ErreurPermanente(
+                "Un sous-agent ne publie pas : ses commits sont rendus à l'agent principal."
+            )
         nom, depot = self._depot(parametres, contexte)
         titre = self.texte(parametres, "titre").strip()[:250]
         description = self.texte(parametres, "description", requis=False)
@@ -545,3 +760,110 @@ class GitPublier(_OutilGit):
             f"Demande de fusion refusée par GitHub ({reponse.status_code}) : "
             + _tronquer(reponse.text, 1000)
         )
+
+
+class GitIntegrer(_OutilGit):
+    NOM = "git_integrer"
+    DESCRIPTION = (
+        "Intègre sur ta branche estran/… la branche estran/sa-… rendue par un sous-agent, "
+        "après l'avoir relue avec git_etat (paramètre branche). Avec « tests », la commande "
+        "est lancée dans le bac à sable depuis le dossier du dépôt une fois la fusion faite : "
+        "si elle échoue, la fusion est annulée."
+    )
+    PARAMETRES: ClassVar[dict[str, Any]] = {
+        "type": "object",
+        "properties": {
+            "depot": {"type": "string"},
+            "branche": {"type": "string", "description": "Branche estran/sa-… à intégrer."},
+            "tests": {
+                "type": "string",
+                "description": "Commande de tests (ex. « uv run pytest -q ») ; recommandée.",
+            },
+        },
+        "required": ["branche"],
+    }
+    CATEGORIES = (C.ECRITURE, C.EXECUTION)
+
+    async def executer(self, parametres: dict[str, Any], contexte: dict[str, Any]) -> str:
+        if self.r.sous_agent is not None:
+            raise ErreurPermanente("Un sous-agent n'intègre pas de branche.")
+        nom, depot = self._depot(parametres, contexte)
+        branche_sa = self.texte(parametres, "branche").strip()
+        tests = self.texte(parametres, "tests", requis=False).strip()
+        if tests and self.r.bac is None:
+            raise ErreurPermanente("Pas de bac à sable : impossible de lancer les tests.")
+        git = self._git(nom, depot, contexte)
+        self._pret(git)
+        branche = await self._branche(git)
+        if not branche.startswith(PREFIXE_BRANCHE) or branche.startswith(PREFIXE_SOUS_AGENT):
+            raise ErreurPermanente(
+                f"Branche courante {branche} : l'intégration se fait sur ta branche estran/…."
+            )
+        commit = await _commit_sous_agent(git, branche_sa)
+        if f"{nom}:{commit}" not in self.r.relus_git:
+            raise ErreurPermanente(
+                f"Relire d'abord la branche : git_etat avec branche={branche_sa}."
+            )
+        _, modifs, _ = await git("status", "--porcelain")
+        if modifs.strip():
+            raise ErreurPermanente("Travail non enregistré : appeler git_enregistrer d'abord.")
+        avant = (await git("rev-parse", "--verify", "HEAD"))[1].strip()
+        code, sortie, erreurs = await git(
+            "merge", "--no-ff", "--no-edit", "-m", f"Intègre {branche_sa} (sous-agent)", commit,
+            verifier=False,
+        )  # fmt: skip
+        if code != 0:
+            _, conflits, _ = await git("diff", "--name-only", "--diff-filter=U", verifier=False)
+            await git("merge", "--abort", verifier=False)
+            await git("reset", "-q", "--hard", avant, verifier=False)
+            raise ErreurPermanente(
+                "Fusion impossible, rien n'a changé : "
+                + (
+                    "conflits dans " + ", ".join(conflits.split())
+                    if conflits.strip()
+                    else _tronquer((erreurs or sortie).strip(), 2000)
+                )
+                + ". Reprendre ces changements à la main ou relancer un sous-agent."
+            )
+        rapport = ""
+        if tests:
+            resultat = await self._tests(contexte, git.arbre, tests)
+            rapport = formater_execution(resultat, tests)
+            if resultat.get("code") != 0 or resultat.get("delai_depasse"):
+                await git("reset", "-q", "--hard", avant)
+                return (
+                    f"Tests en échec : fusion de {branche_sa} annulée, {branche} inchangée "
+                    "(la branche du sous-agent reste disponible).\n" + rapport
+                )
+        await git("branch", "-D", branche_sa, verifier=False)
+        self.r.relus_git.discard(f"{nom}:{commit}")
+        _, resume, _ = await git("show", "--stat", "--format=%h %s", "HEAD")
+        return (
+            f"{branche_sa} intégrée sur {branche}"
+            + (" (tests réussis)" if tests else " (sans tests)")
+            + ".\n"
+            + baliser("commit_git", _tronquer(resume.strip(), 4000))
+            + ("\n" + rapport if rapport else "")
+        )
+
+    def decrire(self) -> dict[str, Any]:
+        fiche = super().decrire()
+        if self.r.bac is not None and not self.r.bac.isolation_forte:
+            # Comme executer_commande : sans isolation, les tests passent par le propriétaire.
+            fiche["approbation_requise"] = True
+            fiche["consequences"] = (
+                "Mode restreint : la commande de tests n'est pas isolée du système."
+            )
+        return fiche
+
+    async def _tests(self, contexte: dict[str, Any], arbre: Path, tests: str) -> dict[str, Any]:
+        execution = ExecuterCommande(self.r)
+        # Le bac restreint part d'un dossier jetable : y aller par le chemin de l'arbre ;
+        # ailleurs, chemin relatif au dossier de travail vu par le bac.
+        restreint = execution.bac.mecanisme == "restreint"
+        dossier = str(arbre) if restreint else f"depots/{arbre.name}"
+        if execution.bac.mecanisme == "restreint" and sys.platform == "win32":
+            commande = ["cmd", "/d", "/s", "/c", f'cd /d "{dossier}" && {tests}']
+        else:
+            commande = ["sh", "-c", f"cd '{dossier}' && {tests}"]
+        return await execution._lancer(contexte, commande)
