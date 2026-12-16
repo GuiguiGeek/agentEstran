@@ -138,6 +138,41 @@ def test_ef_gui_04_modifier_exige_une_consigne(
     assert ok.json()["demande"]["commentaire"] == "Pousse sur la branche de test."
 
 
+def test_question_non_bloquante_repondue_depuis_l_interface(
+    client: TestClient,
+    dossier: DossierDonnees,
+    contexte: ContexteApi,
+    commandes: list[tuple[str, TypeMessage]],
+) -> None:
+    """ADR 0092 : une question se règle par une réponse écrite, remise à la carte."""
+    from estran.interfaces.types import NatureDemande
+
+    async def preparer() -> str:
+        registre = RegistreApprobationsSQLite(dossier.commun_db)
+        try:
+            demande = await registre.creer(DemandeApprobation(
+                agent="principal", carte="C1", boucle="B1", cle="q",
+                nature=NatureDemande.QUESTION, outil="interpeller_proprietaire",
+                raison="Quel ton pour le courriel ?", parametres={"categorie": "arbitrage"},
+            ))  # fmt: skip
+        finally:
+            registre.fermer()
+        return demande.id
+
+    id_demande = asyncio.run(preparer())
+    assert [d["nature"] for d in client.get("/api/approbations").json()["demandes"]] == ["question"]
+    url = f"/api/approbations/{id_demande}"
+    assert client.post(url, json={"reponse": "approuvee"}, headers=ECRITURE).status_code == 422
+    vide = client.post(url, json={"reponse": "repondue"}, headers=ECRITURE)
+    assert vide.status_code == 422
+    ok = client.post(
+        url, json={"reponse": "repondue", "commentaire": "Ton cordial."}, headers=ECRITURE
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["demande"]["reponse"] == "repondue"
+    assert commandes == [("principal", TypeMessage.MESSAGE)]  # pas de reprise de carte
+
+
 def test_ef_qua_03_bible_retrouvable_depuis_le_tableau_de_bord(
     client: TestClient, dossier: DossierDonnees
 ) -> None:

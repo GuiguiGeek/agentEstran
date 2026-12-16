@@ -128,8 +128,10 @@ class TravailleurAgent:
                 signaler("superviseur.reprise")
         elif type_ == TypeMessage.MESSAGE:
             texte = message.get("texte")
+            carte = message.get("carte")
             if isinstance(texte, str) and texte:
-                self.boucle.messages.deposer(texte)
+                # Adressé à une carte (réponse à une question, ADR 0092) : lu par sa boucle.
+                self.boucle.messages.deposer(texte, carte if isinstance(carte, str) else None)
         elif type_ == TypeMessage.REVEILLER:
             # Nouvelle carte probable : la recherche suivante repart du délai minimal.
             self._attente = self.config.attente_min_s

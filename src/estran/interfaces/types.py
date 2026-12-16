@@ -196,6 +196,8 @@ class NatureDemande(StrEnum):
     VALIDATION_HUMAINE = "validation_humaine"
     #: Coût estimé de la carte au-dessus du seuil de confirmation (EF-BUD-04).
     CONFIRMATION_BUDGET = "confirmation_budget"
+    #: Question d'arbitrage non bloquante : la carte continue (issue #138, ADR 0092).
+    QUESTION = "question"
 
 
 class ReponseApprobation(StrEnum):
@@ -206,6 +208,8 @@ class ReponseApprobation(StrEnum):
     #: Refus accompagné d'une consigne : l'agent reçoit le commentaire et adapte l'action.
     MODIFIEE = "modifiee"
     EXPIREE = "expiree"
+    #: Réponse libre à une question (nature ``question``), remise à l'agent.
+    REPONDUE = "repondue"
 
 
 class DemandeApprobation(BaseModel):
