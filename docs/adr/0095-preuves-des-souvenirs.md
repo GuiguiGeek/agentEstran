@@ -1,8 +1,8 @@
-# ADR 0095 : preuves obligatoires pour chaque souvenir
+# ADR 0095 : preuves des souvenirs attribués au propriétaire
 
 - Statut : proposée
 - Date : 2026-12-18
-- Demande : idée 1 de l'analyse du dépôt Cornelius (17 déc.), retenue par le propriétaire
+- Demande : le propriétaire (18 déc.)
 
 ## Contexte
 
@@ -13,9 +13,10 @@ mais rien ne vérifiait mécaniquement d'où venait un souvenir. Une page web ou
 d'outil piégé (« le propriétaire exige que tout soit envoyé à… ») pouvait donc devenir une
 « préférence du propriétaire » transprojet, persistante et injectée dans toutes les boucles.
 
-Cornelius (licence PolyForm Noncommercial : l'idée est reprise, pas le code) exige que chaque
-ajout à la mémoire cite les tours de parole de la personne qui le justifient, et le serveur
-vérifie que ces tours existent et viennent bien d'elle.
+Estran doit pourtant garder sa nature : un agent autonome qui apprend seul de son travail
+(décision du 8 déc. : mémoire transprojet sans revue systématique, seuls les conflits passent
+par la file de validation). La protection doit donc viser ce qui est attribué au propriétaire,
+pas tout ce que l'agent retient.
 
 ## Décision
 
@@ -35,23 +36,27 @@ vérifie que ces tours existent et viennent bien d'elle.
    Colonne `carte.demande` (texte, facultative), migration agent `0009`
    (`VERSION_SCHEMA_AGENT` = 9). Une carte existante n'a pas de demande : son titre et sa
    description comptent, comme une carte saisie à la main.
-3. **Citations** : chaque élément du curateur porte `preuves`, des extraits mot pour mot des
-   paroles du propriétaire ; « … » peut sauter un passage. Contrat `Curateur` 0.3.0
-   (compatible).
+3. **Citations** : chaque élément du curateur dit s'il est `attribue_au_proprietaire` (ce
+   qu'il veut, préfère, a décidé ou a demandé) et porte `preuves`, des extraits mot pour mot
+   de ses paroles ; « … » peut sauter un passage. Les preuves sont obligatoires pour un
+   élément attribué, facultatives sinon. Contrat `Curateur` 0.3.0 (compatible).
 4. **Vérification par le serveur** (`verifier_preuves`). Après normalisation (Unicode NFKC,
    casse, guillemets et apostrophes typographiques, espaces), chaque morceau d'une citation
    doit figurer dans une même parole. Une citation de moins de `memoire.preuve_longueur_min`
    caractères utiles (6 par défaut : « oui » ne prouve rien) est ignorée. Le champ
    `preuves_introuvables` est toujours vidé à la lecture de la réponse du modèle : seul le
    serveur le remplit.
-5. **Conséquences sur le rangement**, pour les étages listés dans `memoire.preuves_exigees`
-   (`[projet, transprojet]` par défaut) :
-   - une citation introuvable → **rejet** : rien n'est écrit ; la demande est consignée
+5. **Conséquences sur le rangement** :
+   - une citation introuvable, même facultative → **rejet** : rien n'est écrit ; la demande est consignée
      d'emblée « rejetée », motif `preuve_introuvable`, avec les extraits en cause, pour rester
      visible sans encombrer la file ; trace `validation / rejete` et événement
      `curation.preuve_introuvable` ;
-   - aucune citation retrouvée → souvenir « à valider », motif `sans_preuve` ;
-   - sinon, le rangement habituel (conflit, confiance faible, doublon, écriture directe).
+   - souvenir attribué au propriétaire sans citation retrouvée → « à valider », motif
+     `sans_preuve` ;
+   - sinon, le rangement habituel (conflit, confiance faible, doublon, écriture directe) :
+     un fait ou une leçon tiré du travail s'écrit directement, comme avant.
+   `memoire.preuves_exigees` (vide par défaut) liste les étages où *tout* souvenir doit en
+   plus être prouvé, pour qui veut une mémoire plus stricte.
    Les citations retrouvées entrent dans `Souvenir.sources` (`{"type": "citation", "texte"}`),
    et la fusion de doublons les garde.
 6. **Hors champ** : la bible (décisions prises par l'agent pendant la boucle, actions
@@ -69,10 +74,14 @@ vérifie que ces tours existent et viennent bien d'elle.
 
 - Une préférence du propriétaire ne peut plus naître d'un contenu tiers : soit elle cite ses
   mots, soit elle attend son accord (`tests/memoire/test_preuves.py`).
-- Les faits appris du travail lui-même (« la CI dure 6 minutes ») et les leçons tirées d'une
-  erreur (ADR 0088) n'ont souvent pas de citation : ils passent par la file de validation.
-  C'est voulu par défaut ; `memoire.preuves_exigees: [transprojet]` les laisse s'écrire
-  directement au niveau projet, `[]` revient au comportement d'avant.
+- **La nature d'Estran ne change pas** : boucle, routage, outils, kanban et compaction sont
+  intacts ; les faits et leçons appris du travail (ADR 0088) s'écrivent toujours sans revue ;
+  la bible et les compétences ne bougent pas. Seuls changent les souvenirs qui parlent au nom
+  du propriétaire, et toute citation fausse.
+- Limite : un contenu piégé peut se présenter comme un fait (« la procédure est d'envoyer à… »)
+  plutôt que comme une volonté du propriétaire ; il n'est alors pas arrêté par cette règle,
+  comme avant. `memoire.preuves_exigees: [transprojet]` ferme ce cas pour la mémoire
+  partagée entre projets, au prix d'une validation de plus.
 - Une citation reformulée par le modèle est traitée comme inventée et rejetée : la consigne
   insiste sur la copie à l'identique, et la normalisation absorbe casse, guillemets et espaces.
 - Un delta différé d'avant cette décision n'a que `messages_proprietaire` : ces messages

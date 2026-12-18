@@ -294,8 +294,8 @@ class ConfigCompaction(Strict):
 
 
 def _etages_preuve() -> list[Literal["projet", "transprojet"]]:
-    """Par défaut, tout souvenir doit être prouvé (ADR 0095)."""
-    return ["projet", "transprojet"]
+    """Par défaut, seuls les souvenirs attribués au propriétaire sont prouvés (ADR 0095)."""
+    return []
 
 
 class ConfigMemoire(Strict):
@@ -317,9 +317,9 @@ class ConfigMemoire(Strict):
     voisins_curation: int = Field(default=8, ge=0, le=50)
     #: Deltas de curations ratées retentés au début de chaque curation (EF-CUR-06).
     reprises_par_curation: int = Field(default=3, ge=0)
-    #: Étages dont chaque souvenir doit citer, mot pour mot, les paroles du propriétaire
-    #: (ADR 0095). Sans citation retrouvée : file de validation ; citation inventée : rejet.
-    #: Liste vide : aucune exigence (comportement d'avant).
+    #: Un souvenir attribué au propriétaire cite toujours ses paroles (ADR 0095). Étages où
+    #: *tout* souvenir, même un fait tiré du travail, doit en plus être prouvé, sinon file de
+    #: validation. Vide par défaut : l'agent garde son autonomie pour ce qu'il apprend seul.
     preuves_exigees: list[Literal["projet", "transprojet"]] = Field(default_factory=_etages_preuve)
     #: Caractères utiles au moins pour qu'une citation prouve quelque chose (« oui » : non).
     preuve_longueur_min: int = Field(default=6, ge=1, le=200)

@@ -156,6 +156,8 @@ def curer(
 
 
 def el(destination: D, contenu: str, preuves: list[str], **champs: Any) -> ElementCuration:
+    """Par défaut, un souvenir attribué au propriétaire : il doit être prouvé."""
+    champs.setdefault("attribue_au_proprietaire", True)
     return ElementCuration(destination=destination, contenu=contenu, confiance=0.9,
                            preuves=preuves, **champs)  # fmt: skip
 
@@ -171,7 +173,7 @@ def test_souvenir_prouve_ecrit_avec_ses_citations(magasins: Any) -> None:
 
 def test_souvenir_sans_preuve_en_validation(magasins: Any) -> None:
     memoire, _, journal = magasins
-    c = curer(magasins, [el(D.PROJET, "La CI dure 6 minutes.", [])])
+    c = curer(magasins, [el(D.TRANSPROJET, "Il veut des PR courtes.", [])])
     (demande,) = run(journal.demandes(StatutValidation.EN_ATTENTE))
     assert demande.motif == "sans_preuve" and demande.souvenir is not None
     s = run(memoire.lire(demande.souvenir))
@@ -212,16 +214,42 @@ def test_une_citation_inventee_suffit_a_rejeter(magasins: Any) -> None:
     assert demande.element.preuves == ["mes PR en français"]
 
 
+def test_l_agent_garde_son_autonomie_pour_ce_qu_il_apprend_seul(magasins: Any) -> None:
+    """Un fait ou une leçon tiré du travail, non attribué au propriétaire, s'écrit directement,
+    comme avant : la nature autonome d'Estran ne change pas."""
+    memoire, _, journal = magasins
+    curer(
+        magasins,
+        [el(D.PROJET, "La CI dure 6 minutes.", [], attribue_au_proprietaire=False),
+         el(D.TRANSPROJET, "uv : passer --no-sync.", [], attribue_au_proprietaire=False,
+            nature="lecon")],
+    )  # fmt: skip
+    assert {s.statut for s in run(memoire.lister(statuts=None))} == {S.ACTIF}
+    assert run(journal.demandes(None)) == []
+
+
+def test_une_citation_facultative_inventee_est_rejetee_aussi(magasins: Any) -> None:
+    memoire, _, journal = magasins
+    curer(magasins, [el(D.PROJET, "La CI dure 6 minutes.", ["la CI dure 6 minutes"],
+                        attribue_au_proprietaire=False)])  # fmt: skip
+    assert run(memoire.lister(statuts=None)) == []
+    (demande,) = run(journal.demandes(None))
+    assert demande.motif == "preuve_introuvable"
+
+
 def test_exigence_par_etage(magasins: Any) -> None:
     memoire, _, journal = magasins
     curer(
         magasins,
-        [el(D.PROJET, "La CI dure 6 minutes.", []),
-         el(D.TRANSPROJET, "Il aime le café.", [])],
+        [el(D.PROJET, "La CI dure 6 minutes.", [], attribue_au_proprietaire=False),
+         el(D.TRANSPROJET, "Les dépôts publics ont une CI gratuite.", [],
+            attribue_au_proprietaire=False)],
         preuves_exigees=["transprojet"],
     )  # fmt: skip
     statuts = {s.contenu: s.statut for s in run(memoire.lister(statuts=None))}
-    assert statuts == {"La CI dure 6 minutes.": S.ACTIF, "Il aime le café.": S.A_VALIDER}
+    assert statuts == {
+        "La CI dure 6 minutes.": S.ACTIF, "Les dépôts publics ont une CI gratuite.": S.A_VALIDER,
+    }  # fmt: skip
     (demande,) = run(journal.demandes())
     assert demande.motif == "sans_preuve"
 
@@ -246,6 +274,7 @@ def test_delta_differe_d_avant_l_adr_messages_du_proprietaire(magasins: Any) -> 
 
 
 def test_consignes_et_lecture_des_preuves() -> None:
+    assert '"attribue_au_proprietaire"' in CONSIGNES_CURATEUR
     assert '"preuves"' in CONSIGNES_CURATEUR and "paroles_proprietaire" in CONSIGNES_CURATEUR
     (a, b) = lire_elements(
         json.dumps([

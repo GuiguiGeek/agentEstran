@@ -759,6 +759,9 @@ class ElementCuration(BaseModel):
     doublon_de: list[str] = Field(default_factory=list)
     #: Identifiants d'entrées existantes que l'élément contredit (EF-MEM-05, EF-BIB-04).
     contredit: list[str] = Field(default_factory=list)
+    #: Souvenir qui dit ce que le propriétaire veut, préfère, a décidé ou a demandé : il
+    #: doit être prouvé par ses paroles (ADR 0095).
+    attribue_au_proprietaire: bool = False
     #: Souvenir : extraits mot pour mot des paroles du propriétaire qui le justifient
     #: (ADR 0095). Après vérification, seuls les extraits retrouvés y restent.
     preuves: list[str] = Field(default_factory=list)

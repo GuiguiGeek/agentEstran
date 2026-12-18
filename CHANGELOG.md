@@ -7,10 +7,12 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
-- Preuves obligatoires pour chaque souvenir (ADR 0095) : le curateur cite mot pour mot les
-  paroles du propriétaire (messages, carte qu'il a créée, `Carte.demande` pour l'accueil
-  conversationnel) ; le serveur vérifie les citations. Citation inventée (page web, résultat
-  d'outil) : rejet visible ; aucune citation : file de validation, motif `sans_preuve`.
+- Preuves des souvenirs attribués au propriétaire (ADR 0095) : une préférence, consigne ou
+  décision du propriétaire doit citer mot pour mot ses paroles (messages, carte qu'il a
+  créée, `Carte.demande` pour l'accueil conversationnel) ; le serveur vérifie toute citation.
+  Citation inventée (page web, résultat d'outil) : rejet visible ; souvenir attribué sans
+  citation : file de validation, motif `sans_preuve`. Les faits et leçons appris du travail
+  restent écrits sans revue.
   Réglages `memoire.preuves_exigees` et `memoire.preuve_longueur_min`. Page Connaissances :
   bloc « À valider » avec citations, Accepter / Refuser, et « Écartés faute de preuve » ;
   API `/api/agents/{agent}/memoire/validations`. Contrat `Curateur` 0.3.0, migration agent

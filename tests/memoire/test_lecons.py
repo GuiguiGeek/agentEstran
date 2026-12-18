@@ -219,9 +219,7 @@ def test_le_curateur_propose_des_lecons(base: Path, memoire: MemoireSQLite) -> N
     bible, journal = BibleSQLite(base), JournalCurationSQLite(base)
     try:
         curateur = FauxCurateur(elements)
-        c = Curation(
-            curateur, memoire, bible, journal, ConfigMemoire(preuves_exigees=[]), agent="principal"
-        )
+        c = Curation(curateur, memoire, bible, journal, ConfigMemoire(), agent="principal")
         delta = {"boucle": "B1", "carte": "C1", "projet": "Estran", "titre": "uv no-sync"}
         ecritures = run(c.traiter(delta))
         assert ecritures is not None

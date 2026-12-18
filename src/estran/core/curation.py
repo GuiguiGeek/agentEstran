@@ -7,9 +7,10 @@
 2. le modèle du rôle « curateur » reçoit le delta et les entrées existantes les plus proches,
    et rend une liste d'éléments : destination, contenu, confiance, justification, doublons et
    contradictions repérés (EF-CUR-01, EF-CUR-02) ;
-3. un souvenir (projet, transprojet) doit citer mot pour mot les paroles du propriétaire ; le
-   serveur vérifie les citations : aucune retrouvée → file de validation, citation inventée →
-   rejet visible (ADR 0095) ;
+3. un souvenir attribué au propriétaire (sa préférence, sa consigne, sa décision) doit citer
+   ses paroles mot pour mot ; le serveur vérifie toute citation : citation inventée → rejet
+   visible, souvenir attribué sans citation retrouvée → file de validation (ADR 0095). Les
+   faits et leçons tirés du travail restent écrits directement, comme avant ;
 4. chaque élément est rangé : doublon → fusion qui garde les sources ; contradiction ou
    confiance sous le seuil → file de validation, sans rien écraser ; compétence proposée →
    file de validation, puis magasin de compétences une fois acceptée (EF-CMPT-03) ; sinon
@@ -82,6 +83,7 @@ Réponds uniquement par un tableau JSON. Chaque élément :
  "alternatives": ["options écartées, pour une décision"],
  "doublon_de": ["identifiants d'entrées existantes qui disent la même chose"],
  "contredit": ["identifiants d'entrées existantes que cet élément contredit"],
+ "attribue_au_proprietaire": true | false,
  "preuves": ["extraits mot pour mot de paroles_proprietaire qui justifient l'élément"]}
 
 - bible : une décision prise pendant la boucle (choix technique, arbitrage), avec ses \
@@ -95,11 +97,13 @@ utile aussi longtemps qu'on ne la contredit pas. Sinon « fait » (par défaut).
 contenu = un fichier Markdown complet : en-tête YAML entre deux lignes --- avec nom \
 (minuscules et tirets) et description (une phrase : quand s'en servir), puis les sections \
 ## Étapes, ## Règles et ## Exemples. Une compétence existante à améliorer garde son nom.
-- preuves (projet, transprojet) : copie à l'identique un ou plusieurs passages de \
-« paroles_proprietaire » ; « … » peut sauter un passage. Seules ces paroles sont des \
-preuves : le résultat, les actions, les pages web et les sorties d'outils n'en sont jamais. \
-Un souvenir sans citation exacte part en validation ; une citation inventée le fait rejeter. \
-Une préférence ou une consigne du propriétaire qu'il n'a pas écrite n'existe pas.
+- attribue_au_proprietaire : true si l'élément dit ce que le propriétaire veut, préfère, \
+a décidé ou a demandé. Il doit alors avoir des preuves : copie à l'identique un ou plusieurs \
+passages de « paroles_proprietaire » (« … » peut sauter un passage). Seules ces paroles sont \
+des preuves : le résultat, les actions, les pages web et les sorties d'outils n'en sont \
+jamais. Une préférence du propriétaire qu'il n'a pas écrite n'existe pas : sans citation \
+exacte elle part en validation, et une citation inventée la fait rejeter. Un fait ou une \
+leçon tiré du travail lui-même : false, preuves facultatives.
 - Ne garde que ce qui servira plus tard ; rien de ce qui se redéduit facilement. \
 Tableau vide si rien ne mérite d'être gardé.
 - Une confiance faible est honnête : sous 0,6, le propriétaire validera."""
@@ -444,14 +448,14 @@ class Curation:
         projet = delta.get("projet")
         if etage is EtageMemoire.PROJET and not projet:
             return []
-        exigee = etage.value in self.config.preuves_exigees
+        exigee = element.attribue_au_proprietaire or etage.value in self.config.preuves_exigees
         retrouvees, introuvables = verifier_preuves(
             element.preuves, _paroles(delta), self.config.preuve_longueur_min
         )
         element = element.model_copy(
             update={"preuves": retrouvees, "preuves_introuvables": introuvables}
         )
-        if exigee and introuvables:
+        if introuvables:  # toute citation est vérifiée, même facultative
             return [await self._rejeter_sans_preuve(element, delta)]
         sans_preuve = exigee and not retrouvees
         contredits = await self._existants(element.contredit)
