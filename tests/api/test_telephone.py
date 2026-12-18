@@ -113,6 +113,9 @@ def test_funnel_toujours_refuse(publie: tuple[ContexteApi, FauxTailscale]) -> No
             client.get("/api/session", headers={"Tailscale-Funnel-Request": "?1"}).status_code
             == 403
         )
+        # Même une route à jeton d'API (ADR 0096) ne passe pas.
+        entetes = {"Tailscale-Funnel-Request": "?1", "Authorization": "Bearer inconnu"}
+        assert client.get("/api/client", headers=entetes).status_code == 403
 
 
 def test_https_obligatoire_par_le_tailnet(publie: tuple[ContexteApi, FauxTailscale]) -> None:
