@@ -92,4 +92,5 @@ celle qui la remplace.
 | [0092](0092-interpellation-non-bloquante.md) | Interpellation non bloquante du propriétaire | proposée |
 | [0093](0093-epopees-a-statut-calcule.md) | Épopées du kanban à statut et avancement calculés | proposée |
 | [0094](0094-sous-agents-sur-arbres-git-ephemeres.md) | Sous-agents sur arbres git éphémères et intégration contrôlée | proposée |
+| [0095](0095-preuves-des-souvenirs.md) | Preuves des souvenirs attribués au propriétaire : citations vérifiées | proposée |
 | [0096](0096-api-a-jeton-pour-les-programmes-clients.md) | API à jeton pour les programmes clients : créer et suivre des cartes | proposée |

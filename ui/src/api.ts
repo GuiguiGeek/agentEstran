@@ -740,6 +740,27 @@ export type Souvenir = {
   statut: string;
   cree_le: string | null;
   modifie_le: string | null;
+  /** Origine : boucle, carte, et citations vérifiées du propriétaire (ADR 0095). */
+  sources?: { type: string; id?: string; texte?: string }[];
+};
+
+/** Proposition du curateur en attente, ou écartée faute de preuve (ADR 0095). */
+export type DemandeValidation = {
+  id: string;
+  motif: string;
+  statut: "en_attente" | "acceptee" | "rejetee";
+  projet: string | null;
+  souvenir: string | null;
+  concernees: string[];
+  boucle: string | null;
+  reponse: string | null;
+  cree_le: string | null;
+  destination: string;
+  contenu: string;
+  confiance: number;
+  justification: string;
+  preuves: string[];
+  preuves_introuvables: string[];
 };
 
 export type FichierConfig = {
@@ -952,6 +973,15 @@ export const api = {
     requete<unknown>(`/api/agents/${encodeURIComponent(agent)}/memoire/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
+  validationsMemoire: (agent: string) =>
+    requete<{ en_attente: DemandeValidation[]; rejets_preuve: DemandeValidation[] }>(
+      `/api/agents/${encodeURIComponent(agent)}/memoire/validations`,
+    ),
+  deciderValidation: (agent: string, id: string, decision: "accepter" | "rejeter") =>
+    requete<DemandeValidation>(
+      `/api/agents/${encodeURIComponent(agent)}/memoire/validations/${encodeURIComponent(id)}`,
+      { method: "POST", body: JSON.stringify({ decision }) },
+    ),
   sourcesRag: () => requete<{ sources: SourceRag[] }>("/api/rag/sources"),
   retirerSource: (agent: string, nom: string) =>
     requete<{ portions_retirees: number }>(

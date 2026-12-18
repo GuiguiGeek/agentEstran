@@ -1,10 +1,13 @@
 // Ce que savent les agents : souvenirs de la mémoire, sources du RAG et compétences (partagées
 // dans l'annuaire, EF-AGT-06, ou propres à un agent). Supprimer un souvenir ou retirer une
-// source passe par une confirmation qui le nomme (EF-GUI-05).
+// source passe par une confirmation qui le nomme (EF-GUI-05). Les propositions du curateur
+// en attente se tranchent ici, avec les citations du propriétaire qui les justifient ; celles
+// qu'il a écartées faute de preuve restent visibles (ADR 0095).
 
 import { useCallback, useEffect, useState } from "react";
+import { Button } from "react-aria-components";
 import { api, dateLisible } from "../api";
-import type { Competence, SourceRag, Souvenir } from "../api";
+import type { Competence, DemandeValidation, SourceRag, Souvenir } from "../api";
 import { Liste } from "../composants/Champs";
 import { BoutonSuppression } from "../composants/Confirmation";
 import { useDirect } from "../direct";
@@ -17,6 +20,21 @@ const LIBELLES_STATUT: Record<string, string> = {
   remplace: "Remplacé",
   fusionne: "Fusionné",
 };
+/** Pourquoi le curateur demande votre avis (ADR 0016, 0095). */
+const LIBELLES_MOTIF: Record<string, string> = {
+  sans_preuve: "Aucune de vos phrases ne le justifie",
+  confiance_faible: "Curateur peu sûr de lui",
+  conflit: "Contredit un souvenir existant",
+  competence: "Nouvelle compétence",
+  preuve_introuvable: "Citation introuvable dans vos messages",
+};
+const LIBELLES_DESTINATION: Record<string, string> = {
+  projet: "projet",
+  transprojet: "tous les projets",
+  bible: "bible",
+  competence: "compétence",
+};
+
 const LIBELLES_TYPE_SOURCE: Record<string, string> = {
   dossier: "Dossier",
   depot: "Dépôt git",
@@ -77,6 +95,7 @@ function Memoire() {
         />
       ) : null}
       <Erreur message={erreur} />
+      {choisi ? <Validation agent={choisi} apresDecision={lire} /> : null}
       {!choisi ? (
         <p>Aucun agent.</p>
       ) : souvenirs === null ? (
@@ -100,7 +119,10 @@ function Memoire() {
             <tbody>
               {souvenirs.map((s) => (
                 <tr key={s.id}>
-                  <th scope="row">{s.contenu}</th>
+                  <th scope="row">
+                    {s.contenu}
+                    <Citations textes={(s.sources ?? []).flatMap((x) => (x.type === "citation" && x.texte ? [x.texte] : []))} />
+                  </th>
                   <td>
                     {LIBELLES_ETAGE[s.etage] ?? s.etage}
                     {s.projet ? ` (${s.projet})` : ""}
@@ -128,6 +150,113 @@ function Memoire() {
           </table>
         </div>
       )}
+    </section>
+  );
+}
+
+function Citations({ textes, introuvables = false }: { textes: string[]; introuvables?: boolean }) {
+  if (!textes.length) return null;
+  return (
+    <ul className="liste-simple petit attenue">
+      {textes.map((c) => (
+        <li key={c}>
+          {introuvables ? "Citation introuvable" : "Vous avez écrit"} : « {c} »
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Validation({ agent, apresDecision }: { agent: string; apresDecision: () => void }) {
+  const { annoncer } = useDirect();
+  const [donnees, setDonnees] = useState<{ en_attente: DemandeValidation[]; rejets_preuve: DemandeValidation[] } | null>(
+    null,
+  );
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState<string | null>(null);
+
+  const lire = useCallback(() => {
+    api
+      .validationsMemoire(agent)
+      .then((r) => {
+        setDonnees(r);
+        setErreur(null);
+      })
+      .catch((e: Error) => setErreur(e.message));
+  }, [agent]);
+  useEffect(lire, [lire]);
+
+  async function decider(d: DemandeValidation, accepter: boolean) {
+    setEnCours(d.id);
+    try {
+      await api.deciderValidation(agent, d.id, accepter ? "accepter" : "rejeter");
+      annoncer(`Proposition « ${extrait(d.contenu, 40)} » ${accepter ? "acceptée" : "refusée"}.`);
+      lire();
+      apresDecision();
+    } catch (e) {
+      setErreur((e as Error).message);
+    } finally {
+      setEnCours(null);
+    }
+  }
+
+  if (donnees === null) return <Erreur message={erreur} />;
+  const { en_attente: attente, rejets_preuve: rejets } = donnees;
+  return (
+    <section aria-labelledby="titre-validation-memoire">
+      <h3 id="titre-validation-memoire">À valider ({attente.length})</h3>
+      <Erreur message={erreur} />
+      {attente.length === 0 ? (
+        <p className="petit attenue">Rien en attente : le curateur n'a besoin de vous pour aucun souvenir.</p>
+      ) : (
+        <ul className="liste-propositions">
+          {attente.map((d) => (
+            <li key={d.id}>
+              <article className="fiche-carte" aria-labelledby={`validation-${d.id}`}>
+                <p id={`validation-${d.id}`}>
+                  <strong>{d.contenu}</strong>
+                </p>
+                <p className="petit attenue">
+                  {LIBELLES_MOTIF[d.motif] ?? d.motif} · {LIBELLES_DESTINATION[d.destination] ?? d.destination}
+                  {d.projet ? ` (${d.projet})` : ""} · confiance {Math.round(d.confiance * 100)} % ·{" "}
+                  {dateLisible(d.cree_le)}
+                </p>
+                <Citations textes={d.preuves} />
+                {d.justification ? <p className="petit">{d.justification}</p> : null}
+                <div className="actions">
+                  <Button className="bouton" isDisabled={enCours === d.id} onPress={() => void decider(d, true)}>
+                    Accepter<span className="visuellement-cache"> : {extrait(d.contenu)}</span>
+                  </Button>
+                  <Button
+                    className="bouton secondaire"
+                    isDisabled={enCours === d.id}
+                    onPress={() => void decider(d, false)}
+                  >
+                    Refuser<span className="visuellement-cache"> : {extrait(d.contenu)}</span>
+                  </Button>
+                </div>
+              </article>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rejets.length ? (
+        <details className="petit">
+          <summary>Écartés faute de preuve ({rejets.length})</summary>
+          <p className="attenue">
+            Le curateur vous a prêté des mots que vous n'avez pas écrits (erreur du modèle ou page piégée) : rien
+            n'a été retenu.
+          </p>
+          <ul className="liste-simple">
+            {rejets.map((d) => (
+              <li key={d.id}>
+                {d.contenu} ({dateLisible(d.cree_le)})
+                <Citations textes={d.preuves_introuvables} introuvables />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </section>
   );
 }

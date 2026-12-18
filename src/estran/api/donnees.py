@@ -247,7 +247,7 @@ class ContexteApi:
 
     def magasin(self, nature: str, agent: str = "") -> Any:
         """Magasin ouvert à la demande et gardé : approbations, compétences et conversations
-        (``commun.db``), bible et mémoire d'un agent (``agent.db``)."""
+        (``commun.db``), bible, mémoire et journal du curateur d'un agent (``agent.db``)."""
         cle = (nature, agent)
         if (magasin := self._magasins.get(cle)) is not None:
             return magasin
@@ -279,6 +279,10 @@ class ContexteApi:
             from estran.modules.memoire.memoire import MemoireSQLite
 
             return MemoireSQLite(self.dossier.agent_db(agent))
+        if nature == "curation":
+            from estran.modules.memoire.curation import JournalCurationSQLite
+
+            return JournalCurationSQLite(self.dossier.agent_db(agent))
         raise ValueError(f"Magasin inconnu : {nature}")
 
     # --- Kanban --------------------------------------------------------------------------

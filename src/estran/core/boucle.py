@@ -55,6 +55,7 @@ from estran.core.interpellation import (
 from estran.core.non_progres import DetecteurNonProgres
 from estran.core.ordonnanceur import Ordonnanceur
 from estran.core.plan import OUTIL_PLAN, bloc_plan, normaliser
+from estran.core.preuves import paroles_proprietaire
 from estran.core.registre_modeles import Role
 from estran.core.tiroirs import (
     NOYAU,
@@ -1684,7 +1685,8 @@ class BoucleAgentique:
                 }
                 for a in actions
             ],
-            "messages_proprietaire": list(etat.messages_proprietaire),
+            # Seules preuves admises pour un souvenir (ADR 0095).
+            "paroles_proprietaire": paroles_proprietaire(carte, etat.messages_proprietaire),
         }  # fmt: skip
         curation = self._curation
 

@@ -68,6 +68,8 @@ class Carte(BaseAgent):
     mode_validation: Mapped[str] = mapped_column(String(32), default="auto_evaluation")
     #: Qui a créé la carte : « proprietaire » ou le nom d'un agent (EF-KAN-03).
     auteur: Mapped[str] = mapped_column(String(200), default="proprietaire")
+    #: Mots exacts du propriétaire quand un modèle a rédigé titre et description (ADR 0095).
+    demande: Mapped[str | None] = mapped_column(Text)
     #: Agent assigné (EF-KAN-03).
     agent: Mapped[str | None] = mapped_column(String(63))
     #: Ordre choisi par le propriétaire à priorité égale (EF-KAN-05).
