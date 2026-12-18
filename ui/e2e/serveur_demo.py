@@ -584,6 +584,50 @@ def _servir_assistant(racine: Path, port: int) -> int:
     return 0
 
 
+class TailscaleDemo:
+    """« tailscale » simulé (ADR 0097) : connexion à faire, puis machine connectée avec HTTPS
+    après l'ouverture du lien ; publication ``serve`` gardée en mémoire."""
+
+    NOM = "estran-demo.marees.ts.net"
+
+    def __init__(self) -> None:
+        self.connectee = False
+        self.serve: dict[str, Any] = {}
+
+    def executer(self, arguments: Any, delai: float) -> Any:
+        import subprocess
+
+        args = list(arguments[1:])
+        sortie = ""
+        if args == ["status", "--json"]:
+            sortie = json.dumps({
+                "BackendState": "Running" if self.connectee else "NeedsLogin",
+                "Self": {"DNSName": self.NOM + ".", "TailscaleIPs": ["100.64.0.7"]},
+                "CertDomains": [self.NOM],
+                "CurrentTailnet": {"Name": "marees"},
+            })  # fmt: skip
+        elif args == ["serve", "status", "--json"]:
+            sortie = json.dumps(self.serve)
+        elif args[:2] == ["serve", "--bg"]:
+            cible = args[-1]
+            self.serve = {"Web": {f"{self.NOM}:443": {"Handlers": {"/": {"Proxy": cible}}}}}
+        elif args[-1] == "off":
+            self.serve = {}
+        return subprocess.CompletedProcess(list(arguments), 0, sortie, "")
+
+    def connecter(self, arguments: Any, delai: float) -> str:
+        self.connectee = True  # la démonstration « valide » aussitôt le lien
+        return "https://login.tailscale.com/a/demo"
+
+
+def _telephone_demo(racine: Path) -> Any:
+    from estran.modules.plateforme.tailscale import AccesTelephone, ClientTailscale
+
+    faux = TailscaleDemo()
+    client = ClientTailscale("tailscale", executer=faux.executer, connecter=faux.connecter)
+    return AccesTelephone(racine, client)
+
+
 class PlateformeDemo:
     """Dossier de données = dossier jetable de la démonstration (ADR 0077)."""
 
@@ -737,6 +781,7 @@ def main() -> int:
         dossier_config=dossier_config,
         repartition=lambda: RepartiteurDemo(),
         plateforme=PlateformeDemo(racine),
+        telephone=_telephone_demo(racine),
     )
     moteur_rag = _rag_demo(racine)
     contexte.moteur_rag = lambda agent: moteur_rag

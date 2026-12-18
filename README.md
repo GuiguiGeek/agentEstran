@@ -65,6 +65,16 @@ Sur une machine sans écran (Raspberry Pi, serveur) :
 uv run estran assistant --reseau   # ouvre l'assistant sur le réseau local avec code à usage unique
 ```
 
+### Depuis le téléphone
+
+Estran se joint depuis un téléphone par [Tailscale](https://tailscale.com), un réseau privé
+entre vos appareils : en HTTPS avec un certificat reconnu, sans rien ouvrir sur Internet, et
+avec le mot de passe d'Estran (ou une clé d'accès). La page **Paramètres et technique >
+Accès depuis le téléphone** guide pas à pas (connexion de la machine par QR code, publication,
+adresse à scanner), puis l'interface s'installe comme une application sur Android et iPhone.
+Sans écran : `uv run estran telephone etat` puis `connecter` et `activer`. Voir
+[le guide](docs/acces-telephone.md) et l'[ADR 0097](docs/adr/0097-acces-telephone-tailscale-et-application-installable.md).
+
 ## Utilisation courante
 
 La quasi-totalité des réglages et actions se font depuis l'interface web. La ligne de commande
@@ -74,6 +84,7 @@ La quasi-totalité des réglages et actions se font depuis l'interface web. La l
 | --- | --- |
 | Lancer Estran (superviseur + interface) | `uv run estran superviseur` (`--etat` pour vérifier) |
 | Installer le démarrage automatique | `uv run estran demarrage installer` (`--simuler` pour prévisualiser, `--mode systeme` sur Pi/VPS) |
+| Joindre Estran depuis le téléphone (Tailscale) | `uv run estran telephone etat` · `connecter` · `activer` · `retirer` |
 | Déplacer le dossier de données | `uv run estran donnees emplacement --deplacer /chemin/estran` |
 | Créer ou restaurer un point de sauvegarde | `uv run estran sauvegarde creer --nom "avant essai"` · `estran sauvegarde restaurer <point>` |
 | Relier et synchroniser un dépôt distant | `uv run estran depot relier <url-ou-dossier>` · `estran depot synchroniser` |

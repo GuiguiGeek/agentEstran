@@ -96,6 +96,11 @@ from estran.api.emplacement import ajouter_routes_emplacement
 from estran.api.monitoring import alerte_vers_dict, couts, est_proposition, serie_machine
 from estran.api.pilotage import ajouter_routes_pilotage
 from estran.api.taches import ajouter_routes_taches
+from estran.api.telephone import (
+    EN_TETE_FUNNEL,
+    ajouter_routes_telephone,
+    controler_requete_tailnet,
+)
 from estran.api.voix import ajouter_routes_voix
 from estran.core.evenements import signaler
 from estran.core.liaison import TypeMessage
@@ -136,6 +141,12 @@ DOSSIER_STATIQUE = Path(__file__).resolve().parent / "statique"
 EN_TETE_REQUETE = "x-estran"
 HOTES_LOCAUX = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
 METHODES_SURES = frozenset({"GET", "HEAD", "OPTIONS"})
+#: Fichiers de l'application installable servis à la racine (ADR 0097).
+FICHIERS_RACINE = {
+    "manifest.webmanifest": "application/manifest+json",
+    "sw.js": "text/javascript",
+    "hors-ligne.html": "text/html; charset=utf-8",
+}
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; "
@@ -411,9 +422,20 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     ) -> Response:
         distant = contexte.distant
         hotes = distant.hotes if distant is not None else HOTES_LOCAUX
+        telephone = contexte.telephone
+        nom_tailnet = telephone.nom_publie if telephone is not None else None
+        if nom_tailnet:
+            hotes = hotes | {nom_tailnet}
         hote = _nom_hote(request.headers.get("host", "")).lower()
         if hote not in hotes:
             return _erreur(421, "Hôte refusé : l'API locale ne répond qu'aux noms locaux.")
+        if request.headers.get(EN_TETE_FUNNEL):
+            # Relayée par Tailscale Funnel : vient d'Internet, jamais admise (ADR 0097).
+            return _erreur(403, "Accès depuis Internet refusé.")
+        if nom_tailnet and hote == nom_tailnet:
+            refus_tailnet = controler_requete_tailnet(contexte, request)
+            if refus_tailnet is not None:
+                return refus_tailnet
         if request.method not in METHODES_SURES:
             if request.headers.get(EN_TETE_REQUETE) != "1":
                 return _erreur(403, "Requête refusée : en-tête X-Estran manquant.")
@@ -443,6 +465,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     ajouter_routes_taches(app, contexte)
     ajouter_routes_voix(app, contexte)
     ajouter_routes_emplacement(app, contexte)
+    ajouter_routes_telephone(app, contexte)
 
     def agent_connu(agent: str) -> str:
         try:
@@ -1577,6 +1600,20 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     index = DOSSIER_STATIQUE / "index.html"
     if (DOSSIER_STATIQUE / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=DOSSIER_STATIQUE / "assets"), name="assets")
+
+    # Application installable (PWA, ADR 0097) : manifeste, service worker, page hors ligne et
+    # icônes, servis à la racine (portée « / ») et sans session : ils ne contiennent rien de
+    # privé, et le navigateur les demande sans cookie.
+    if (DOSSIER_STATIQUE / "icones").is_dir():
+        app.mount("/icones", StaticFiles(directory=DOSSIER_STATIQUE / "icones"), name="icones")
+
+    @app.get("/{fichier}", include_in_schema=False)
+    async def fichier_racine(fichier: str) -> Response:
+        type_media = FICHIERS_RACINE.get(fichier)
+        chemin = DOSSIER_STATIQUE / fichier
+        if type_media is None or not chemin.is_file():
+            raise HTTPException(404, "Fichier introuvable.")
+        return FileResponse(chemin, media_type=type_media, headers={"Cache-Control": "no-cache"})
 
     @app.get("/", include_in_schema=False)
     async def accueil() -> Response:
