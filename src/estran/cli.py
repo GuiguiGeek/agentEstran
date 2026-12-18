@@ -30,6 +30,7 @@ Commandes du squelette :
   estran journaux afficher|niveaux|niveau|fichiers  (journaux de débogage, ADR 0054)
   estran epopees lister|creer|dependance|rattacher [--agent NOM]  (ADR 0093)
   estran assistant [--reseau] [--port N] [--ouvrir] [--reprendre]
+  estran telephone etat|connecter|activer|retirer [--port N]  (Tailscale, ADR 0097)
   estran rag modele telecharger | etat [--racine DOSSIER]
   estran rag indexer --agent NOM (--dossier CHEMIN | --depot URL | --web URL) [--nom SOURCE]
   estran rag chercher "requête" --agent NOM [-k 5] [--contexte]
@@ -294,6 +295,9 @@ def _analyseur() -> argparse.ArgumentParser:
     assistant.add_argument(
         "--reprendre", action="store_true", help="Rouvrir l'assistant déjà terminé"
     )
+    from estran.cli_telephone import ajouter_parseur as ajouter_parseur_telephone
+
+    ajouter_parseur_telephone(sous)
     rag = sous.add_parser("rag", help="RAG : modèle d'embedding et index")
     sous_rag = rag.add_subparsers(dest="objet", required=True)
     rag_modele = sous_rag.add_parser("modele", help="Modèle d'embedding local")
@@ -522,6 +526,7 @@ def _commande_interface(args: argparse.Namespace) -> int:
         return 0
 
     from estran.api.acces_distant import AccesDistant, hotes_de_la_machine
+    from estran.api.telephone import preparer_telephone
     from estran.modules.assistant.machine import adresses_reseau
     from estran.modules.assistant.service import Assistant
     from estran.modules.superviseur.gestion import GestionAgents
@@ -574,6 +579,12 @@ def _commande_interface(args: argparse.Namespace) -> int:
         depot_etat=config.depot_etat,
         assistant=assistant,
         distant=distant,
+        # Pas d'accès par Tailscale pendant l'assistant ouvert au réseau local (ADR 0097).
+        telephone=None
+        if reseau
+        else preparer_telephone(
+            dossier.racine, config.api.telephone_comptes, sock.getsockname()[1]
+        ),
     )
     serveur = ServeurApi(
         creer_application(contexte),
@@ -1245,6 +1256,10 @@ def main(argv: list[str] | None = None) -> int:
         from estran.cli_migration import commande_depot, commande_migration
 
         return commande_depot(args) if args.commande == "depot" else commande_migration(args)
+    if args.commande == "telephone":
+        from estran.cli_telephone import commande_telephone
+
+        return commande_telephone(args)
     if args.commande == "journaux":
         from estran.cli_journaux import commande_journaux
 

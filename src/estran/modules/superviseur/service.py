@@ -33,6 +33,7 @@ from typing import Any
 from estran.api import NOM_ADRESSE, ContexteApi, ServeurApi, creer_application, ouvrir_socket
 from estran.api.authentification import gardien_pour
 from estran.api.demandes import generateur_depuis_config
+from estran.api.telephone import preparer_telephone
 from estran.api.vues import recus_carte
 from estran.core.alertes import ConfigAlertes, MoteurAlertes, charger_alertes
 from estran.core.budgets import ConfigBudgets, GardienBudgets
@@ -396,6 +397,9 @@ def _serveur_api(
         alertes=controle.alertes if controle is not None else None,
         budgets=controle.budgets if controle is not None else None,
         acces=gardien_pour(api, lancement.dossier.racine),
+        telephone=preparer_telephone(
+            lancement.dossier.racine, api.telephone_comptes, sock.getsockname()[1]
+        ),
         gestion=gestion,
         arreter=superviseur.arreter,
         depot_etat=lancement.config.depot_etat,

@@ -98,6 +98,13 @@ def test_rgaa_na_sans_cadre_ni_media() -> None:
             balises = re.findall(r"<img\b[^>]*>", texte)
             assert len(balises) == 1 and "alt={`Aperçu de ${nom}`}" in balises[0], balises
             texte = texte.replace(balises[0], "")
+        if chemin.name == "Telephone.tsx":
+            # QR code de l'adresse ou du lien de connexion (ADR 0097) : alternative qui le
+            # nomme, adresse aussi écrite dans la légende (figcaption).
+            balises = re.findall(r"<img\b[^>]*>", texte, re.DOTALL)
+            assert len(balises) == 1 and "alt={`QR code de ${texte}`}" in balises[0], balises
+            assert "<figcaption" in texte
+            texte = texte.replace(balises[0], "")
         assert not interdits.search(texte), f"{chemin} : refaire l'audit des thèmes 1, 2 et 4"
 
 

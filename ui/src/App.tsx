@@ -29,6 +29,7 @@ import { PageKanban } from "./pages/Kanban";
 import { PagePlanification, titrePlanification } from "./pages/Planification";
 import { PagePropositions } from "./pages/Propositions";
 import { PageEmplacement } from "./pages/Emplacement";
+import { PageTelephone } from "./pages/Telephone";
 import { PageSauvegardes } from "./pages/Sauvegardes";
 import { PageTableauDeBord } from "./pages/TableauDeBord";
 import { titreObservation, TITRES_VUES } from "./pages/observation/titres";
@@ -103,6 +104,7 @@ const PAGES: Page[] = [
   { chemin: "/apparence", titre: "Apparence", contenu: () => <PageApparence /> },
   { chemin: "/sauvegardes", titre: "Sauvegardes", contenu: () => <PageSauvegardes /> },
   { chemin: "/emplacement", titre: "Emplacement des données", contenu: () => <PageEmplacement /> },
+  { chemin: "/telephone", titre: "Accès depuis le téléphone", contenu: () => <PageTelephone /> },
   { chemin: "/tableau-de-bord", titre: "Tableau de bord", contenu: () => <PageTableauDeBord /> },
   { chemin: "/couts", titre: "Coûts", contenu: () => <PageCouts /> },
   { chemin: "/machine", titre: "Machine", contenu: () => <PageMachine /> },
@@ -163,6 +165,11 @@ export const GROUPES_PARAMETRES: { id: string; titre: string; liens: Lien[] }[] 
         aide: "Ce que les agents font seuls ou après accord.",
       },
       { chemin: "/configuration/estran", titre: tc("estran"), aide: "Langue, Telegram, e-mail." },
+      {
+        chemin: "/telephone",
+        titre: "Accès depuis le téléphone",
+        aide: "Joindre Estran depuis le téléphone par Tailscale, en HTTPS, et l'installer comme une application.",
+      },
       { chemin: "/configuration/proactif", titre: tc("proactif"), aide: "Thèmes et budget de veille." },
     ],
   },

@@ -16,8 +16,9 @@ criteres:
   theme: Images
   critere: Chaque image porteuse d’information a-t-elle une alternative textuelle ?
   statut: C
-  constat: 'Une seule balise img : l''aperçu d''une image produite par un agent, nommée par son fichier
-    (ADR 0084). Graphiques : conteneur role=img avec titre et description ; carte des composants
+  constat: 'Deux balises img : l''aperçu d''une image produite par un agent, nommée par son fichier
+    (ADR 0084), et le QR code de l''accès depuis le téléphone, dont l''alternative donne l''adresse,
+    aussi écrite en légende (ADR 0097). Graphiques : conteneur role=img avec titre et description ; carte des composants
     : nœuds nommés. axe : image-alt, role-img-alt, svg-img-alt.'
   tests:
   - ui/e2e/accessibilite.spec.ts::axe-core
@@ -77,8 +78,9 @@ criteres:
     si possible être remplacée par du texte stylé. Cette règle est-elle respectée (hors cas particuliers)
     ?
   statut: NA
-  constat: 'Aucune image texte dans l''interface : textes rendus en HTML. Seul img : l''aperçu d''une
-    image produite par un agent (contenu de l''utilisateur, ADR 0084).'
+  constat: 'Aucune image texte dans l''interface : textes rendus en HTML. Balises img : l''aperçu d''une
+    image produite par un agent (contenu de l''utilisateur, ADR 0084) et le QR code de l''accès depuis
+    le téléphone, doublé par l''adresse en texte (ADR 0097).'
   tests:
   - tests/conformite/test_rgaa.py::test_rgaa_na_sans_cadre_ni_media
 - id: '1.9'
@@ -86,7 +88,8 @@ criteres:
   critere: Chaque légende d’image est-elle, si nécessaire, correctement reliée à l’image correspondante
     ?
   statut: C
-  constat: 'Graphiques, carte des composants et chronologie : figure et figcaption.'
+  constat: 'Graphiques, carte des composants, chronologie et QR codes de l''accès depuis le téléphone
+    : figure et figcaption.'
 - id: '2.1'
   theme: Cadres
   critere: Chaque cadre a-t-il un titre de cadre ?

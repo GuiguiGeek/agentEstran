@@ -2684,3 +2684,40 @@ code.phrase {
 .epopee-titre {
   font-weight: 600;
 }
+
+/* Accès depuis le téléphone (ADR 0097). */
+.etapes-telephone {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--estran-espace-m);
+}
+
+.etapes-telephone h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--estran-espace-s);
+}
+
+.etapes-telephone h2 .pastille {
+  font-size: var(--estran-typographie-taille-petite);
+  font-weight: normal;
+}
+
+.qr-telephone {
+  margin: var(--estran-espace-m) 0;
+}
+
+.qr-telephone img {
+  display: block;
+  width: 12.5rem;
+  height: 12.5rem;
+  max-width: 100%;
+  /* Le QR code porte son propre fond clair et ses marges : lisible quel que soit le thème. */
+  border-radius: var(--estran-arrondi-petit);
+}
+
+.qr-telephone code {
+  overflow-wrap: anywhere;
+}

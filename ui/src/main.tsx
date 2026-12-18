@@ -36,3 +36,11 @@ createRoot(racine).render(
     </LimiteErreur>
   </StrictMode>,
 );
+
+// Application installable (ADR 0097) : le service worker ne garde que la page hors ligne.
+// Pas dans l'application de bureau (Tauri), qui n'en a pas besoin.
+if ("serviceWorker" in navigator && window.isSecureContext && !("__TAURI_INTERNALS__" in window)) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+  });
+}

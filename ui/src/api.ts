@@ -1597,3 +1597,44 @@ export function taille(octets: number | null | undefined): string {
   }
   return i === 0 ? `${v} octets` : `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${unites[i]}`;
 }
+
+// --- Accès depuis le téléphone (Tailscale, ADR 0097) ------------------------------------------
+
+export type EtapeTelephone = { id: "installer" | "connecter" | "https" | "securite" | "publier"; fait: boolean };
+
+export type EtatTelephone = {
+  tailscale: {
+    etat: "absent" | "injoignable" | "connexion" | "arrete" | "actif";
+    installe: boolean;
+    nom: string | null;
+    adresses: string[];
+    https: boolean;
+    tailnet: string | null;
+    lien_connexion: string | null;
+    detail: string | null;
+  };
+  publication: {
+    active: boolean;
+    nom?: string;
+    url?: string;
+    port?: number;
+    depuis?: string;
+    funnel?: boolean;
+    occupee?: boolean;
+    a_jour?: boolean;
+    cible_actuelle?: string | null;
+  };
+  securite: { pret: boolean; raison: string | null };
+  comptes: string[];
+  etapes: EtapeTelephone[];
+  liens: { telechargement: string; admin_dns: string };
+  depuis_la_machine: boolean;
+};
+
+export const telephone = {
+  etat: () => requete<EtatTelephone>("/api/telephone"),
+  connecter: () => poster<{ lien: string | null }>("/api/telephone/connexion"),
+  publier: () => poster<{ url: string; nom: string }>("/api/telephone/publication"),
+  retirer: () =>
+    requete<{ retiree: boolean; laissee: boolean }>("/api/telephone/publication", { method: "DELETE" }),
+};

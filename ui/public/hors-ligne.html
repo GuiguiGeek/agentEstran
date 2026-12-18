@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#0b6b78" />
+    <title>Estran est injoignable</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        line-height: 1.5;
+        margin: 0;
+        padding: 2rem 1.25rem;
+        max-width: 36rem;
+        margin-inline: auto;
+        color: #1d2a2e;
+        background: #f6f4ee;
+      }
+      @media (prefers-color-scheme: dark) {
+        body { color: #e8eef0; background: #10191c; }
+        a { color: #8fd3de; }
+      }
+      img { width: 4rem; height: 4rem; }
+      a { color: #0b6b78; font-weight: 600; }
+      li { margin-block: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icones/icone.svg" alt="" />
+      <h1>Estran est injoignable</h1>
+      <p>Ce téléphone n'arrive pas à joindre la machine d'Estran. Vérifiez que :</p>
+      <ul>
+        <li>Tailscale est connecté sur ce téléphone ;</li>
+        <li>la machine d'Estran est allumée et connectée à Tailscale ;</li>
+        <li>Estran tourne sur la machine.</li>
+      </ul>
+      <p><a href="/">Réessayer</a></p>
+    </main>
+  </body>
+</html>

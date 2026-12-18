@@ -40,6 +40,8 @@ dependencies = [
     "argon2-cffi>=23.1",
     "keyring>=25.6",
     "cryptography>=46",
+    # QR codes de l'accès depuis le téléphone (ADR 0097) : pur Python, BSD.
+    "segno>=1.6",
 ]
 
 [project.scripts]

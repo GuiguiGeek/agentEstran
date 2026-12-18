@@ -132,6 +132,9 @@ class ContexteApi:
     #: Assistant ouvert au réseau local (installation sans écran, EF-INS-09) : code à usage
     #: unique et invitations (``AccesDistant``) ; ``None`` : bouclage seul.
     distant: Any | None = None
+    #: Accès depuis le téléphone par Tailscale (``AccesTelephone``, ADR 0097) ; ``None`` :
+    #: indisponible (assistant ouvert au réseau, tests).
+    telephone: Any | None = None
     #: Appelé quand l'assistant ouvert au réseau se termine (arrêt du serveur).
     apres_assistant: Callable[[], None] | None = None
     catalogue: Catalogue = field(default_factory=Catalogue)
@@ -431,6 +434,14 @@ class ContexteApi:
         if not hote:
             # Client de test (pas de socket) : traité comme local.
             return True
+        # Une requête relayée par un mandataire local (Tailscale Serve, ADR 0097) arrive du
+        # bouclage mais sous un autre nom : elle vient d'un autre appareil.
+        headers = getattr(request, "headers", None)
+        if headers is not None:
+            nom = str(headers.get("host", "")).lower()
+            nom = nom.split("]")[0] + "]" if nom.startswith("[") else nom.rsplit(":", 1)[0]
+            if nom and nom not in {"127.0.0.1", "localhost", "[::1]", "testclient"}:
+                return False
         try:
             return ipaddress.ip_address(hote).is_loopback
         except ValueError:

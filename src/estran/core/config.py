@@ -54,6 +54,9 @@ class ConfigApi(Strict):
     #: Session fermée après ce délai sans activité, et au plus tard après ``session_max_h``.
     session_inactivite_min: int = Field(default=120, ge=5, le=7 * 24 * 60)
     session_max_h: int = Field(default=12, ge=1, le=24 * 30)
+    #: Accès depuis le téléphone par Tailscale (ADR 0097) : comptes Tailscale admis
+    #: (« nom@exemple.fr »). Vide : tout appareil du tailnet, le mot de passe restant exigé.
+    telephone_comptes: list[str] = Field(default_factory=list, max_length=50)
 
 
 class ConfigTelegram(Strict):
