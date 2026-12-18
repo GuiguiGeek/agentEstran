@@ -119,6 +119,9 @@ class ContexteApi:
     #: Jeton de l'application de bureau (routes /api/bureau/*, ADR 0044), tiré à chaque
     #: démarrage et publié dans <racine>/bureau.jeton par le serveur.
     jeton_bureau: str = field(default_factory=nouveau_jeton)
+    #: Jetons d'API des programmes clients (``RegistreJetonsApi``, ADR 0096) ; créé à la demande
+    #: sous la racine des données.
+    jetons_api: Any | None = None
     #: Arrêt propre du superviseur demandé par l'application de bureau (ADR 0044) ; absent
     #: quand l'API tourne seule.
     arreter: Callable[[], None] | None = None

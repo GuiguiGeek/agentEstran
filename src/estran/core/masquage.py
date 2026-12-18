@@ -29,6 +29,7 @@ MOTIFS_CLES: tuple[re.Pattern[str], ...] = tuple(
         r"sk-(?:proj-)?[A-Za-z0-9_\-]{20,}",  # OpenAI et compatibles
         r"gh[pousr]_[A-Za-z0-9]{30,}",  # GitHub
         r"github_pat_[A-Za-z0-9_]{30,}",
+        r"estran_[A-Za-z0-9_\-]{40,}",  # jetons d'API des programmes clients (ADR 0096)
         r"AIza[0-9A-Za-z_\-]{30,}",  # Google
         r"xox[abpors]-[A-Za-z0-9\-]{10,}",  # Slack
         r"AKIA[0-9A-Z]{16}",  # AWS

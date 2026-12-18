@@ -27,6 +27,9 @@ Routes, toutes sous ``/api`` sauf les fichiers :
   ``carte``, ``module``) : ``GET /api/vues/carte``, ``/chronologie``, ``/contexte``,
   ``/routage``, ``/memoire``, ``/rag``, ``/kanban``, ``/inter-agents`` ; ``GET
   /api/traces/{id}`` (cascade) ; ``GET /api/agents/{agent}/cartes/{id}/recus`` (EF-TDB-06) ;
+- ``/api/client/*`` : programmes clients munis d'un jeton (créer une carte, la suivre,
+  l'annuler) ; ``/api/jetons-api`` : gestion de ces jetons (ADR 0096, voir
+  :mod:`estran.api.clients`) ;
 - ``GET /api/flux`` : flux SSE (état, journal, kanban, alertes) pour l'actualisation en
   direct ;
 - ``GET|PUT /api/interface``, ``GET /api/theme.css`` : apparence (thèmes et réglages) ;
@@ -83,6 +86,7 @@ from estran.api.bureau import (
     ajouter_routes_bureau,
     jeton_valide,
 )
+from estran.api.clients import ajouter_routes_clients, est_route_client, registre_jetons
 from estran.api.conversations import ajouter_routes_conversations
 from estran.api.debogage import ajouter_routes_debogage
 from estran.api.demandes import ajouter_routes_demandes
@@ -409,6 +413,24 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     async def securite(
         request: Request, suivant: Callable[[Request], Awaitable[Response]]
     ) -> Response:
+        if est_route_client(request.url.path):
+            # Programmes clients (ADR 0096) : le jeton porteur est la seule clé. Ni cookie, ni
+            # contrôle de l'hôte (un client distant passe par un mandataire TLS qui garde son
+            # nom) : une page piégée ne connaît pas le jeton et ne peut pas l'ajouter sans
+            # pré-vérification CORS, que l'API ne satisfait jamais.
+            jeton = await asyncio.to_thread(
+                registre_jetons(contexte).verifier, request.headers.get("authorization")
+            )
+            if jeton is None:
+                return JSONResponse(
+                    {"detail": "Jeton d'API manquant, inconnu ou retiré."}, status_code=401,
+                    headers={"WWW-Authenticate": "Bearer"},
+                )  # fmt: skip
+            request.state.jeton_api = jeton
+            reponse = await suivant(request)
+            reponse.headers.setdefault("Cache-Control", "no-store")
+            reponse.headers.setdefault("X-Content-Type-Options", "nosniff")
+            return reponse
         distant = contexte.distant
         hotes = distant.hotes if distant is not None else HOTES_LOCAUX
         hote = _nom_hote(request.headers.get("host", "")).lower()
@@ -443,6 +465,7 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
     ajouter_routes_taches(app, contexte)
     ajouter_routes_voix(app, contexte)
     ajouter_routes_emplacement(app, contexte)
+    ajouter_routes_clients(app, contexte)
 
     def agent_connu(agent: str) -> str:
         try:

@@ -81,6 +81,24 @@ La quasi-totalité des réglages et actions se font depuis l'interface web. La l
 | Consulter les journaux ou passer en DEBUG | `uv run estran journaux afficher --niveau WARN` · `estran journaux niveau estran.api DEBUG` |
 | Vérifier ou tester un modèle | `uv run estran modeles lister` · `estran modeles tester <nom>` |
 
+### Confier du travail depuis un programme (API à jeton)
+
+Un programme à vous (script, domotique, autre machine) peut créer des cartes pour un agent :
+créez un jeton dans **Configuration › Jetons d'API** (un programme, un agent, un projet ; le
+jeton n'est affiché qu'une fois). La carte suit le chemin habituel (budgets, règles
+d'approbation) et les décisions restent les vôtres : le programme suit l'état, lit le livrable
+et peut annuler sa carte, rien d'autre.
+
+```sh
+curl -H "Authorization: Bearer $JETON" -H "Content-Type: application/json" \
+     -d '{"demande": "Résume les nouveautés du dépôt"}' http://127.0.0.1:8765/api/client/cartes
+curl -H "Authorization: Bearer $JETON" http://127.0.0.1:8765/api/client/cartes/<id>
+```
+
+Depuis une autre machine, passez par un mandataire TLS (Tailscale Serve, Caddy) ou un tunnel
+SSH : l'API n'écoute que sur la boucle locale. Détails :
+[ADR 0096](docs/adr/0096-api-a-jeton-pour-les-programmes-clients.md).
+
 ## Configuration et secrets
 
 - Les fichiers de `config/` sont éditables depuis **Configuration** dans l'interface web et
