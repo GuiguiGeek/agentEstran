@@ -39,6 +39,14 @@
           "minimum": 1,
           "title": "Session Max H",
           "type": "integer"
+        },
+        "telephone_comptes": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Telephone Comptes",
+          "type": "array"
         }
       },
       "title": "ConfigApi",

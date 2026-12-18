@@ -153,9 +153,9 @@ def test_premier_mot_de_passe_jamais_par_le_tailnet(
         assert reponse.status_code == 403
         assert client.get("/api/assistant").status_code == 403
     assert contexte.acces is not None and not contexte.acces.configure
-    # Depuis la machine, la publication est refusée tant que le mot de passe manque.
+    # Depuis la machine non plus : aucune session possible tant que le mot de passe manque.
     with _client(contexte, LOCAL) as client:
-        assert client.post("/api/telephone/publication", headers=ECRITURE).status_code == 409
+        assert client.post("/api/telephone/publication", headers=ECRITURE).status_code == 401
 
 
 def test_authentification_coupee(dossier: DossierDonnees, tmp_path: Path) -> None:

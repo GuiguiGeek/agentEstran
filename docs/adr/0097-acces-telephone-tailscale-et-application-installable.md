@@ -3,8 +3,6 @@
 - Statut : proposée
 - Date : 2026-12-18
 - Exigences : EF-GUI-02, ET-SEC-06, ET-SEC-07, EF-TDB-07
-- Origine : idée 4 de l'analyse du dépôt Cornelius (17 décembre ; idées seulement, aucun code
-  repris : sa licence PolyForm Noncommercial est incompatible avec l'Apache 2.0 d'Estran)
 
 ## Contexte
 
