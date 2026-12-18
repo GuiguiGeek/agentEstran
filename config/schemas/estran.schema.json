@@ -489,6 +489,24 @@
           "minimum": 0,
           "title": "Reprises Par Curation",
           "type": "integer"
+        },
+        "preuves_exigees": {
+          "items": {
+            "enum": [
+              "projet",
+              "transprojet"
+            ],
+            "type": "string"
+          },
+          "title": "Preuves Exigees",
+          "type": "array"
+        },
+        "preuve_longueur_min": {
+          "default": 6,
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Preuve Longueur Min",
+          "type": "integer"
         }
       },
       "title": "ConfigMemoire",

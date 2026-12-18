@@ -268,7 +268,11 @@ def test_boucle_complete_jusqu_au_recu(banc: Banc) -> None:
     # leurs erreurs, retours du propriétaire).
     run(boucle.attendre_curations())
     delta = curation.deltas[0]
-    assert {"resultat", "verdict", "actions", "messages_proprietaire"} <= set(delta)
+    assert {"resultat", "verdict", "actions", "paroles_proprietaire"} <= set(delta)
+    # ADR 0095 : la carte créée par le propriétaire compte parmi ses paroles, pas le résultat.
+    titre = run(banc.kanban().lire(id_carte)).titre  # type: ignore[union-attr]
+    assert titre in delta["paroles_proprietaire"]
+    assert "Rapport écrit." not in delta["paroles_proprietaire"]
     assert (delta["resultat"], delta["boucle"], delta["projet"]) == (
         "Rapport écrit.",
         resultat.boucle,

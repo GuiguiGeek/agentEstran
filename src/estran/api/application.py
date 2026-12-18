@@ -200,6 +200,24 @@ class NouvelleCarte(BaseModel):
         return valeur or None
 
 
+class _SansCurateur:
+    """L'interface ne rappelle jamais le modèle curateur : elle ne fait que trancher."""
+
+    async def proposer(self, delta: dict[str, Any], voisins: Any = ()) -> list[Any]:
+        raise ErreurPermanente("Pas de modèle curateur dans l'interface.")
+
+
+class DecisionValidation(BaseModel):
+    """Le propriétaire tranche une proposition du curateur (EF-MEM-05, ADR 0095)."""
+
+    decision: Literal["accepter", "rejeter"]
+    reponse: str | None = Field(default=None, max_length=2000)
+
+
+#: Rejets récents montrés à côté de la file : citations inventées (ADR 0095).
+REJETS_PREUVE_AFFICHES = 20
+
+
 class OuvertureFichier(BaseModel):
     """Fichier produit à ouvrir sur la machine d'Estran (ADR 0084)."""
 
@@ -1103,6 +1121,56 @@ def creer_application(contexte: ContexteApi) -> FastAPI:
             raise HTTPException(404, "Souvenir introuvable.")
         await magasin.supprimer(id_souvenir)
         return {"agent": agent, "supprime": id_souvenir}
+
+    def demande_vers_dict(d: Any) -> dict[str, Any]:
+        e = d.element
+        return {
+            "id": d.id, "motif": d.motif, "statut": d.statut.value, "projet": d.projet,
+            "souvenir": d.souvenir, "concernees": list(d.concernees), "boucle": d.boucle,
+            "reponse": d.reponse, "cree_le": d.cree_le.isoformat() if d.cree_le else None,
+            "destination": e.destination.value, "contenu": e.contenu,
+            "confiance": e.confiance, "justification": e.justification,
+            "preuves": list(e.preuves), "preuves_introuvables": list(e.preuves_introuvables),
+        }  # fmt: skip
+
+    @app.get("/api/agents/{agent}/memoire/validations")
+    async def validations_memoire(agent: str) -> dict[str, Any]:
+        """File de validation du curateur, et les derniers rejets faute de preuve (ADR 0095)."""
+        from estran.interfaces.types import StatutValidation
+
+        agent_connu(agent)
+        journal = contexte.magasin("curation", agent)
+        en_attente = await journal.demandes(StatutValidation.EN_ATTENTE)
+        rejetees = await journal.demandes(StatutValidation.REJETEE, 200)
+        rejets = [d for d in rejetees if d.motif == "preuve_introuvable"]
+        rejets.sort(key=lambda d: str(d.cree_le or ""), reverse=True)
+        return {
+            "agent": agent,
+            "en_attente": [demande_vers_dict(d) for d in en_attente],
+            "rejets_preuve": [demande_vers_dict(d) for d in rejets[:REJETS_PREUVE_AFFICHES]],
+        }
+
+    @app.post("/api/agents/{agent}/memoire/validations/{id_demande}")
+    async def decider_validation(
+        agent: str, id_demande: str, decision: DecisionValidation
+    ) -> dict[str, Any]:
+        """Accepter ou refuser une proposition, comme ``estran memoire accepter|rejeter``."""
+        from estran.core.curation import Curation
+
+        agent_connu(agent)
+        curation = Curation(
+            _SansCurateur(), contexte.magasin("memoire", agent), contexte.magasin("bible", agent),
+            contexte.magasin("curation", agent), agent=agent,
+            competences=contexte.magasin("competences"),
+        )  # fmt: skip
+        try:
+            if decision.decision == "accepter":
+                demande = await curation.accepter(id_demande, decision.reponse)
+            else:
+                demande = await curation.rejeter(id_demande, decision.reponse)
+        except ErreurPermanente as exc:
+            raise HTTPException(409 if "déjà conclue" in str(exc) else 404, str(exc)) from None
+        return demande_vers_dict(demande)
 
     @app.get("/api/rag/sources")
     async def sources_rag() -> dict[str, Any]:
