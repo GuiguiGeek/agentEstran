@@ -814,6 +814,17 @@ export function signalerErreurInterface(erreur: { message: string; page: string;
   }).catch(() => undefined);
 }
 
+/** Jeton d'API d'un programme client (ADR 0096) ; la valeur n'est rendue qu'à la création. */
+export type JetonApi = {
+  id: string;
+  nom: string;
+  agent: string;
+  projet: string;
+  debut: string;
+  cree_le: string;
+  derniere_utilisation: string | null;
+};
+
 export const api = {
   session: () => requete<Session>("/api/session"),
   connecter: (mot_de_passe: string) =>
@@ -831,6 +842,10 @@ export const api = {
   optionsInscriptionCle: () => requete<any>("/api/session/cles/options", { method: "POST" }),
   inscrireCle: (nom: string, reponse: unknown) =>
     requete<unknown>("/api/session/cles", { method: "POST", body: JSON.stringify({ nom, reponse }) }),
+  jetonsApi: () => requete<{ jetons: JetonApi[] }>("/api/jetons-api"),
+  creerJetonApi: (jeton: { nom: string; agent: string; projet: string }) =>
+    requete<{ jeton: JetonApi; valeur: string }>("/api/jetons-api", { method: "POST", body: JSON.stringify(jeton) }),
+  retirerJetonApi: (id: string) => requete<unknown>(`/api/jetons-api/${encodeURIComponent(id)}`, { method: "DELETE" }),
   retirerCle: (id: string) => requete<unknown>(`/api/session/cles/${encodeURIComponent(id)}`, { method: "DELETE" }),
   optionsConnexionCle: () => requete<any>("/api/session/cle/options", { method: "POST" }),
   connecterCle: (reponse: unknown) =>

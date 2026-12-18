@@ -11,6 +11,7 @@ import type { Erreur, Listes } from "../composants/FormulaireSchema";
 import { useDirect } from "../direct";
 import { BoutonSuppression } from "../composants/Confirmation";
 import { ChampTexte } from "../composants/Champs";
+import { JetonsApi } from "../composants/JetonsApi";
 import { ModelesLocauxProposes } from "../composants/ModelesLocaux";
 import { useAcces } from "../Portail";
 import { clesPossibles, inscrireCle } from "../webauthn";
@@ -46,6 +47,7 @@ export function PageConfiguration({ chemin }: { chemin: string }) {
     <>
       <ListeFichiers />
       <ClesAcces />
+      <JetonsApi />
       <Assistant />
     </>
   );
