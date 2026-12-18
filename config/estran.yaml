@@ -128,6 +128,8 @@ memoire:
   seuil_confiance: 0.6              # en dessous : file de validation humaine
   voisins_curation: 8               # entrées proches montrées au curateur
   reprises_par_curation: 3          # curations ratées retentées à chaque fin de boucle
+  preuves_exigees: []               # étages où tout souvenir cite vos mots (ADR 0095)
+  preuve_longueur_min: 6            # une citation plus courte (« oui ») ne prouve rien
 
 # Compaction du contexte de travail : mesurée après chaque tour avec le tokenizer du modèle.
 compaction:

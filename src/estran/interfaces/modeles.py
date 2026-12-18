@@ -91,12 +91,14 @@ class Compacteur(Protocol):
 
 
 @runtime_checkable
-@contrat("Curateur", "0.2.0")
+@contrat("Curateur", "0.3.0")
 class Curateur(Protocol):
     """Ranger le delta d'une boucle en fin de cycle (EF-CUR, ADR 0016).
 
     0.2.0 : reçoit les entrées existantes les plus proches (``voisins`` : ``id``, ``type``,
     ``contenu``) pour signaler doublons et contradictions, et rend des éléments typés.
+    0.3.0 (compatible) : le delta porte ``paroles_proprietaire`` ; chaque souvenir cite dans
+    ``preuves`` des extraits mot pour mot de ces paroles, vérifiés par la curation (ADR 0095).
     """
 
     async def proposer(
