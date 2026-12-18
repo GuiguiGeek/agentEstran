@@ -81,6 +81,10 @@ class Carte(BaseModel):
     criteres: list[str] = Field(default_factory=list)
     mode_validation: ModeValidation | None = None
     auteur: str = "proprietaire"
+    #: Mots exacts du propriétaire à l'origine de la carte quand le titre et la description
+    #: ont été rédigés par un modèle (accueil conversationnel) ; ``None`` : le propriétaire a
+    #: écrit lui-même le titre et la description. Sert de preuve au curateur (ADR 0095).
+    demande: str | None = None
     agent: str | None = None
     parent: str | None = None
     #: Épopée de rattachement (ADR 0093).
@@ -755,6 +759,12 @@ class ElementCuration(BaseModel):
     doublon_de: list[str] = Field(default_factory=list)
     #: Identifiants d'entrées existantes que l'élément contredit (EF-MEM-05, EF-BIB-04).
     contredit: list[str] = Field(default_factory=list)
+    #: Souvenir : extraits mot pour mot des paroles du propriétaire qui le justifient
+    #: (ADR 0095). Après vérification, seuls les extraits retrouvés y restent.
+    preuves: list[str] = Field(default_factory=list)
+    #: Extraits cités par le curateur mais introuvables dans les paroles du propriétaire ;
+    #: rempli par le serveur, jamais par le modèle (ADR 0095).
+    preuves_introuvables: list[str] = Field(default_factory=list)
 
 
 class StatutValidation(StrEnum):
@@ -768,7 +778,8 @@ class DemandeValidation(BaseModel):
 
     id: str = ""
     projet: str | None = None
-    #: « conflit », « confiance_faible » ou « competence ».
+    #: « conflit », « confiance_faible », « competence », « sans_preuve » ou
+    #: « preuve_introuvable » (ADR 0095, conclue « rejetee » dès sa création).
     motif: str
     element: ElementCuration
     #: Entrées existantes concernées (contredites), et l'entrée créée « à valider » s'il y en a.

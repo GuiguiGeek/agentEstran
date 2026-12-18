@@ -240,6 +240,7 @@ class KanbanSQLite(MagasinSQLite):
                 criteres=list(ligne.criteres),
                 mode_validation=ModeValidation(ligne.mode_validation),
                 auteur=ligne.auteur,
+                demande=ligne.demande,
                 agent=ligne.agent,
                 parent=ligne.parent_id,
                 epopee=ligne.epopee_id,
@@ -340,6 +341,7 @@ class KanbanSQLite(MagasinSQLite):
                 carte.mode_validation or mode_par_defaut(carte.niveau, self._modes)
             ).value,
             auteur=carte.auteur,
+            demande=carte.demande,
             agent=carte.agent,
             rang=int(rang or 0) + 1,
         )

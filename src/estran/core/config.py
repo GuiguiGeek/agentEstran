@@ -15,7 +15,7 @@ import os
 from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 
 import yaml
 from dotenv import load_dotenv
@@ -293,6 +293,11 @@ class ConfigCompaction(Strict):
     element_max_caracteres: int = Field(default=1500, ge=200)
 
 
+def _etages_preuve() -> list[Literal["projet", "transprojet"]]:
+    """Par défaut, tout souvenir doit être prouvé (ADR 0095)."""
+    return ["projet", "transprojet"]
+
+
 class ConfigMemoire(Strict):
     """Mémoire, bible et curateur (lot 2, EF-MEM, EF-BIB, EF-CUR, ADR 0016)."""
 
@@ -312,6 +317,12 @@ class ConfigMemoire(Strict):
     voisins_curation: int = Field(default=8, ge=0, le=50)
     #: Deltas de curations ratées retentés au début de chaque curation (EF-CUR-06).
     reprises_par_curation: int = Field(default=3, ge=0)
+    #: Étages dont chaque souvenir doit citer, mot pour mot, les paroles du propriétaire
+    #: (ADR 0095). Sans citation retrouvée : file de validation ; citation inventée : rejet.
+    #: Liste vide : aucune exigence (comportement d'avant).
+    preuves_exigees: list[Literal["projet", "transprojet"]] = Field(default_factory=_etages_preuve)
+    #: Caractères utiles au moins pour qu'une citation prouve quelque chose (« oui » : non).
+    preuve_longueur_min: int = Field(default=6, ge=1, le=200)
 
 
 class ConfigCompetences(Strict):

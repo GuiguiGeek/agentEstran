@@ -34,7 +34,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "9999"
-down_revision = "0008"
+down_revision = "0009"
 branch_labels = None
 depends_on = None
 
@@ -105,9 +105,9 @@ def test_et_don_04_sauvegarde_avant_migration_puis_retour(
     initialiser(dossier)
 
     assert "note" in _colonnes(base_agent, "projet")
-    copies = list(dossier.sauvegardes_avant_migration.glob("principal-agent-0008-*.db"))
+    copies = list(dossier.sauvegardes_avant_migration.glob("principal-agent-0009-*.db"))
     assert len(copies) == 1
     assert "note" not in _colonnes(copies[0], "projet")
 
-    assert revenir(base_agent, Base.AGENT, "0008").actuelle == "0008"
+    assert revenir(base_agent, Base.AGENT, "0009").actuelle == "0009"
     assert "note" not in _colonnes(base_agent, "projet")

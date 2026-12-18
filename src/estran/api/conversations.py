@@ -40,6 +40,7 @@ from estran.api.pilotage import Pilotage
 from estran.core.evenements import signaler
 from estran.core.liaison import TypeMessage
 from estran.core.pilotage import ActionDemandee
+from estran.core.preuves import MARQUE_CONTEXTE_CONVERSATION
 from estran.interfaces.erreurs import (
     CarteIntrouvable,
     ConflitConcurrent,
@@ -114,7 +115,8 @@ def contexte_conversation(
                 lignes.append(f"- Tâche confiée à {e.agent} : « {titre} » (sans livrable final)")
     if not lignes:
         return ""
-    entete = f"Contexte de la conversation « {conversation.titre} » (échanges précédents) :\n"
+    # Repère que le curateur sait couper : ce rappel n'est pas la parole du propriétaire.
+    entete = f"{MARQUE_CONTEXTE_CONVERSATION}{conversation.titre} » (échanges précédents) :\n"
     selection: list[str] = []
     total = len(entete)
     for ligne in reversed(lignes):
@@ -219,7 +221,9 @@ def ajouter_routes_conversations(app: FastAPI, contexte: Any, pilotage: Pilotage
             echanges.append(d)
         return {"conversation": conversation.model_dump(mode="json"), "echanges": echanges}
 
-    async def creer_carte(agent: str, proposition: dict[str, Any], contexte_texte: str) -> Carte:
+    async def creer_carte(
+        agent: str, proposition: dict[str, Any], contexte_texte: str, demande: str
+    ) -> Carte:
         p = proposition["carte"]
         description = p.get("description") or ""
         if contexte_texte:
@@ -232,6 +236,9 @@ def ajouter_routes_conversations(app: FastAPI, contexte: Any, pilotage: Pilotage
                 description=description,
                 priorite=int(p.get("priorite") or 3),
                 criteres=[c.strip() for c in p.get("criteres") or [] if c.strip()],
+                # Titre et description viennent du modèle de pilotage : seuls ces mots-ci
+                # sont ceux du propriétaire, preuves admises par le curateur (ADR 0095).
+                demande=demande,
             )
         )
         carte: Carte = await tableau.lire(id_carte)
@@ -307,7 +314,7 @@ def ajouter_routes_conversations(app: FastAPI, contexte: Any, pilotage: Pilotage
         if proposition:
             agent = proposition["agent"]
             try:
-                carte = await creer_carte(agent, proposition, rappel)
+                carte = await creer_carte(agent, proposition, rappel, texte)
             except (ErreurConfiguration, ValueError) as exc:
                 await reg.ajouter(conversation.id, "estran", "reponse",
                                   f"La tâche n'a pas pu être créée : {exc}",

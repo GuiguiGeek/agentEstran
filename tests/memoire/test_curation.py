@@ -103,6 +103,8 @@ def delta(**champs: Any) -> dict[str, Any]:
 
 
 def curation(m: Magasins, curateur: Any, **config: Any) -> Curation:
+    # Ces essais portent sur le rangement ; l'exigence de preuves a les siens (ADR 0095).
+    config.setdefault("preuves_exigees", [])
     return Curation(
         curateur, m.memoire, m.bible, m.journal, ConfigMemoire(**config), agent="principal"
     )

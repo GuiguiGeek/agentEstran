@@ -7,6 +7,14 @@ sémantique du produit, des contrats de modules et du format du dépôt d'état 
 
 ### Ajouté
 
+- Preuves obligatoires pour chaque souvenir (ADR 0095) : le curateur cite mot pour mot les
+  paroles du propriétaire (messages, carte qu'il a créée, `Carte.demande` pour l'accueil
+  conversationnel) ; le serveur vérifie les citations. Citation inventée (page web, résultat
+  d'outil) : rejet visible ; aucune citation : file de validation, motif `sans_preuve`.
+  Réglages `memoire.preuves_exigees` et `memoire.preuve_longueur_min`. Page Connaissances :
+  bloc « À valider » avec citations, Accepter / Refuser, et « Écartés faute de preuve » ;
+  API `/api/agents/{agent}/memoire/validations`. Contrat `Curateur` 0.3.0, migration agent
+  `0009`.
 - Leçons opérationnelles (ADR 0088) : un souvenir de nature « leçon » (correction
   réutilisable, convention d'outil) ne perd pas de priorité avec l'âge, dans la limite de
   `memoire.part_lecons_max` du budget d'injection (40 %). Le curateur peut en proposer ;
