@@ -30,7 +30,8 @@ navigateurs, et une application sur iPhone et Android.
 2. **Dans le tailnet seulement, jamais sur Internet.** `funnel` n'est jamais appelé. La
    publication est refusée si Funnel est ouvert sur l'adresse, et toute requête portant
    l'en-tête `Tailscale-Funnel-Request` (posé par `tailscaled` sur ce qui vient d'Internet)
-   est refusée par l'intergiciel, quel que soit le nom demandé.
+   est refusée par l'intergiciel, quel que soit le nom demandé, y compris sur les routes
+   des programmes clients à jeton (ADR 0096).
 3. **Ne retirer que ce qu'Estran a créé.** La publication est notée dans
    `<racine>/telephone.json` (nom, cible, port, date). Estran refuse de remplacer une
    publication du port 443 qui sert autre chose ; au retrait, il n'éteint la publication que
